@@ -1,17 +1,22 @@
 #!/usr/bin/env node
-// Human-gate runner v2: append-only ledger (gates.log.jsonl) + review packets.
+// Human-gate runner v3: append-only ledger (gates.log.jsonl) + review packets +
+// fresh-critic verdict events + fsync durability + a coarse project lock.
 // A gate is an EVENT, not a state - the request/reject/re-approve trail IS the
 // authorship record. Nothing is ever overwritten; state is derived (gates-lib.mjs).
 //   videocrafter gates <project-dir> status
 //   videocrafter gates <project-dir> request <stage>      # agent: build review packet + stage it
 //   videocrafter gates <project-dir> approve <stage> [--packet <name>] [--pick <slug>] [--note "..."]
-//       # THE human act - run it in YOUR terminal (tty -> confirm prompt + checklist).
+//       # THE human act - run it in YOUR terminal (tty -> confirm prompt + checklist)
 //   videocrafter gates <project-dir> reject <stage> --note "why" [--packet <name>]
-//   videocrafter gates <project-dir> require <stage>      # chain + pins + board freshness (pipeline guard)
-//   videocrafter gates <project-dir> pick --batch <id> --picked <id1,id2> [--note]   # ComfyUI candidate picks
-//   videocrafter gates <project-dir> migrate              # v1 timeline gates[] -> event log (one-shot)
+//   videocrafter gates <project-dir> verdict <stage> --packet <name> (--ship|--rework)
+//       [--findings findings.json] [--attest "..."] [--note "..."] [--by critic:<session-id>]
+//   videocrafter gates <project-dir> require <stage>      # chain + pins + board freshness
+//   videocrafter gates <project-dir> pick --batch <id> --picked <id1,id2> [--note]
+//   videocrafter gates <project-dir> migrate              # v1 timeline gates[] -> event log
+// All MUTATIONS (request/approve/reject/verdict/pick/migrate) hold .vc-lock and
+// append with fsync before answering. --lock-timeout <ms> (default 120000).
 //
-// Provenance: interactive approve records origin "tty". Agents run non-interactive,
+// Provenance: interactive acts record origin "tty". Agents run non-interactive,
 // so an agent may only ATTEST: --attest "what the human said" -> origin
 // "agent-attested", recorded second-hand and visible in status. Non-interactive
 // without --attest is refused - the dishonest path does not exist, only the honest
@@ -29,15 +34,22 @@ const argv = process.argv.slice(2);
 const [dirArg, cmd, stage] = argv;
 const has = n => argv.includes('--' + n);
 const opt = (n, d = '') => { const i = argv.indexOf('--' + n); return i >= 0 ? argv[i + 1] : d; };
-const USAGE = `usage: gates.mjs <project-dir> <status|request|approve|reject|require|pick|migrate> [stage] [--packet name] [--pick slug] [--note "..."] [--attest "..."] [--by name]`;
-const die = (m, code = 1) => { console.error('gates: ' + m); process.exit(code); };
+const USAGE = `usage: gates.mjs <project-dir> <status|request|approve|reject|require|pick|migrate|verdict> [stage] [--packet name] [--pick slug] [--note "..."] [--attest "..."] [--by name] [--lock-timeout ms]`;
+// exceptions, not process.exit: withLock's finally MUST release even on refusal
+class CliError extends Error { constructor(code, message) { super(message); this.code = code; } }
+const die = (m, code = 1) => { throw new CliError(code, m); };
 const at = () => new Date().toISOString().replace(/\..*/, 'Z');
+const lockTimeout = () => { const n = +opt('lock-timeout', '120000'); return Number.isFinite(n) && n >= 0 ? n : 120000; };
 
-if (!dirArg || !cmd || cmd === 'help' || has('h')) die(USAGE, 2);
-const dir = path.resolve(dirArg);
+const dir = path.resolve(dirArg ?? '.');
 const tlPath = path.join(dir, 'timeline.json');
-if (!fs.existsSync(tlPath)) die(`no timeline.json in ${dirArg}`, 2);
-const tl = JSON.parse(fs.readFileSync(tlPath, 'utf8'));
+let tl;
+// all early checks live in the same try/catch as main() so refusals stay clean
+function checkEnv() {
+  if (!dirArg || !cmd || cmd === 'help' || has('h')) die(USAGE, 2);
+  if (!fs.existsSync(tlPath)) die(`no timeline.json in ${dirArg}`, 2);
+  tl = JSON.parse(fs.readFileSync(tlPath, 'utf8'));
+}
 const legacy = () => Array.isArray(tl.gates) && tl.gates.length > 0;
 const migrated = () => fs.existsSync(G.logPath(dir));
 
@@ -48,7 +60,7 @@ const needLedger = forWhat => {
   return []; // fresh project: empty ledger is legitimate
 };
 
-/* ---- provenance: the human-act check (approve / reject / pick) ---- */
+/* ---- provenance: the human-act check (approve / reject / verdict / pick) ---- */
 const tty = () => !!process.stdin.isTTY && !!process.stdout.isTTY;
 const confirm = async q => {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
@@ -68,8 +80,8 @@ async function gateKeep(label, lines) {
 }
 
 /* ---- packets: the review bundle (packet.json hashes everything it names) ---- */
-const packetNums = (dir2, stage) => fs.existsSync(path.join(dir2, 'packets'))
-  ? fs.readdirSync(path.join(dir2, 'packets')).filter(d => d.startsWith(stage + '-'))
+const packetNums = (dir2, s) => fs.existsSync(path.join(dir2, 'packets'))
+  ? fs.readdirSync(path.join(dir2, 'packets')).filter(d => d.startsWith(s + '-'))
       .map(d => +d.match(/-(\d+)$/)?.[1] || 0) : [];
 const runNode = (script, args) => spawnSync(process.execPath, [path.join(ENGINE, script), ...args], { encoding: 'utf8' });
 const runFF = args => spawnSync('ffmpeg', ['-y', '-loglevel', 'error', ...args], { encoding: 'utf8' });
@@ -84,6 +96,13 @@ const collectJson = (script, args) => {
   } catch { return null; }
 };
 
+// Q4: an override is never silent - the NEXT stage's packet carries it as a finding.
+function overrideFinding(events, upto) {
+  const upstream = G.STAGES.slice(0, G.STAGES.indexOf(upto));
+  const ev = events.filter(e => e.event === 'approve' && e.verdict_override && upstream.includes(e.stage)).at(-1);
+  return ev ? `${ev.stage} was approved with a verdict override ("${ev.verdict_override.note}") - re-check what the critic missed` : null;
+}
+
 // gather findings + build the packet for a stage. Findings fail soft (they become
 // checklist items the human verifies); missing REQUIRED artifacts refuse staging.
 function buildRequest(events, st) {
@@ -94,6 +113,8 @@ function buildRequest(events, st) {
   if (st[stage].state === 'approve' && G.verifyPins(dir, st[stage].lastApprove.pins).ok)
     die(`request ${stage}: approved at ${st[stage].approvedAt} and nothing pinned has changed - nothing to review (edit first, then request)`);
   if (st[stage].state === 'approve') findings.push('pins changed since last approval - this request RE-GATES the stage');
+  const ov = overrideFinding(events, stage);
+  if (ov) findings.push(ov);
 
   if (stage === 'brief') {
     const p = path.join(dir, 'brief.md');
@@ -198,12 +219,14 @@ function buildRequest(events, st) {
 
   const packetJson = {
     tool: 'videocrafter-gates', stage, n, name, built_at: at(),
+    // Q4: the requirement binds at REQUEST time; pre-upgrade packets lack the field
+    ...(G.VERDICT_POLICY[stage] === 'required' ? { verdict_required: true } : {}),
     contents: artifacts, checklist: G.buildChecklist(stage, findings), pins,
   };
   fs.writeFileSync(path.join(pktDir, 'packet.json'), JSON.stringify(packetJson, null, 2) + '\n');
   const packetHash = G.sha256File(path.join(pktDir, 'packet.json'));
   G.appendEvent(dir, { event: 'request', stage, at: at(), by: opt('by', 'agent'), packet: name, packet_hash: packetHash, note: opt('note') });
-  console.log(`request: staged ${name} for ${stage} (${pins.length} pins, ${artifacts.length} packet artifacts)`);
+  console.log(`request: staged ${name} for ${stage} (${pins.length} pins, ${artifacts.length} packet artifacts)${packetJson.verdict_required ? ', verdict required' : ''}`);
 
   // the reminder is structurally unavoidable: it rides the output the agent relays
   console.log('\nForward to the human:');
@@ -212,156 +235,259 @@ function buildRequest(events, st) {
   packetJson.checklist.forEach((c, i) =>
     console.log(`  ${i + 1}. ${c.item.replace(/\n/g, '\n      ')}${c.kind === 'doctrine' ? '   [check]' : ''}`));
   console.log(`Approve in YOUR terminal:  videocrafter gates ${dirArg} approve ${stage} --packet ${name}${stage === 'concept' ? ' --pick <slug>' : ''}`);
+  console.log(`Fresh-critic verdict:      videocrafter gates ${dirArg} verdict ${stage} --packet ${name} --ship|--rework`);
   console.log('─'.repeat(64));
 }
 
-switch (cmd) {
-  case 'status': {
-    if (!migrated() && legacy()) {
-      console.log(`gates: ${tl.project ?? dirArg} — LEGACY slot ledger (timeline gates[]) — migrate to the event log:`);
-      console.log(`  videocrafter gates ${dirArg} migrate`);
+/* ---- verdict: judgment as an event, chained to the pinned packet by hash ---- */
+function loadVerdictFindings() {
+  const p = opt('findings');
+  if (!p) return [];
+  if (!fs.existsSync(p)) die(`verdict: --findings file not found: ${p}`, 2);
+  let raw;
+  try { raw = JSON.parse(fs.readFileSync(p, 'utf8')); }
+  catch (e) { die(`verdict: --findings is not valid JSON: ${e.message}`, 2); }
+  const list = Array.isArray(raw) ? raw : raw?.findings;
+  if (!Array.isArray(list)) die('verdict: --findings must be an array or a findings envelope', 2);
+  const check = F.validateEnvelope({ tool: 'critic', findings: list });
+  if (!check.ok) die(`verdict: --findings violate the findings schema: ${check.errors.join('; ')}`, 2);
+  return list;
+}
+async function runVerdict(events, st) {
+  if (!G.STAGES.includes(stage)) die(`verdict: stage must be one of ${G.STAGES.join(', ')}`, 2);
+  const ship = has('ship'), rework = has('rework');
+  if (ship === rework) die('verdict: exactly one of --ship or --rework is required', 2);
+  const decision = ship ? 'ship' : 'rework';
+  const name = opt('packet') || st[stage]?.packet;
+  if (!name) die(`verdict ${stage}: nothing staged - run: videocrafter gates ${dirArg} request ${stage}`, 2);
+  const pjPath = path.join(dir, 'packets', name, 'packet.json');
+  if (!fs.existsSync(pjPath)) die(`verdict: packet ${name} not found (${pjPath})`, 2);
+  const req = events.find(e => e.event === 'request' && e.packet === name);
+  if (!req) die(`verdict: packet ${name} has no request event in the ledger`, 2);
+  const packetHash = G.sha256File(pjPath);
+  if (req.packet_hash && req.packet_hash !== packetHash)
+    die(`verdict: packet ${name} was modified after staging (hash mismatch) - re-request`, 2);
+  if (G.verdictExists(events, name, decision))
+    die(`verdict.duplicate: ${decision} verdict already recorded for ${name} - a different decision on the same packet supersedes`, 2);
+  const findings = loadVerdictFindings();
+  const evidencePath = path.join(dir, 'packets', name, 'evidence.json');
+  const evidenceHash = fs.existsSync(evidencePath) ? G.sha256File(evidencePath) : undefined;
+  const sess = opt('by') || process.env.VC_SESSION_ID || process.env.OPENCODE_SESSION_ID || `pid-${process.pid}`;
+  const by = String(sess).startsWith('critic:') ? sess : `critic:${sess}`;
+  const { origin, attest } = await gateKeep(`CRITIC VERDICT ${stage} — ${decision} on ${name}`, [
+    `packet: ${pjPath} @ ${String(packetHash).slice(0, 12)}`,
+    `findings: ${findings.length}${findings.length ? ' (' + findings.map(f => f.code).join(', ') + ')' : ''}`,
+    `evidence: ${evidenceHash ? String(evidenceHash).slice(0, 12) : 'none yet (S4 writes evidence.json)'}`,
+    'a ship verdict means: I would stake delivery on this',
+  ]);
+  G.appendEvent(dir, {
+    event: 'verdict', stage, at: at(), by, origin, packet: name, packet_hash: packetHash,
+    decision, findings, ...(evidenceHash ? { evidence_hash: evidenceHash } : {}),
+    note: opt('note') || attest || '',
+  });
+  console.log(`gates: verdict ${decision} on ${name} for ${stage} [${origin}] — ${by}${evidenceHash ? ' (evidence bound)' : ''}`);
+}
+
+/* ---- CLI ---- */
+async function main() {
+  switch (cmd) {
+    case 'status': {
+      if (!migrated() && legacy()) {
+        console.log(`gates: ${tl.project ?? dirArg} — LEGACY slot ledger (timeline gates[]) — migrate to the event log:`);
+        console.log(`  videocrafter gates ${dirArg} migrate`);
+        for (const s of G.STAGES) {
+          const g = tl.gates.filter(x => x.stage === s).at(-1);
+          console.log(`  ${g?.status === 'approved' ? '✓' : g?.status === 'rejected' ? '✗' : '·'} ${s.padEnd(8)} ${g?.status ?? 'pending'}${g?.at ? '  ' + g.at : ''}`);
+        }
+        break;
+      }
+      const events = migrated() ? G.readLog(dir) : [];
+      const st = G.derive(events);
+      console.log(`gates: ${tl.project ?? dirArg} — ledger ${migrated() ? 'gates.log.jsonl' : '(empty, all pending)'}`);
+      const mark = { approve: '✓', reject: '✗', request: '▸', pending: '·' };
       for (const s of G.STAGES) {
-        const g = tl.gates.filter(x => x.stage === s).at(-1);
-        console.log(`  ${g?.status === 'approved' ? '✓' : g?.status === 'rejected' ? '✗' : '·'} ${s.padEnd(8)} ${g?.status ?? 'pending'}${g?.at ? '  ' + g.at : ''}`);
+        const g = st[s];
+        const bits = [
+          g.state === 'request' ? `staged ${g.packet} - awaiting human` : g.state,
+          g.approvedAt ?? '', g.by ? `${g.by}·${g.origin}` : '',
+          `verdict:${g.lastVerdict?.decision ?? '–'}`, g.verdictOverride ? '⚠ override' : '',
+          g.pick ? `pick=${g.pick}` : '', (g.last?.note ?? '').slice(0, 60),
+        ].filter(Boolean);
+        console.log(`  ${mark[g.state] ?? '·'} ${s.padEnd(8)} ${bits.join('  ')}`);
       }
-      process.exit(0);
+      for (const p of events.filter(e => e.event === 'gen-pick'))
+        console.log(`  ⭑ gen-pick ${p.batch}: picked ${[].concat(p.picked ?? []).join(', ')} [${p.origin}]${p.note ? ' — ' + p.note : ''}`);
+      break;
     }
-    const events = migrated() ? G.readLog(dir) : [];
-    const st = G.derive(events);
-    console.log(`gates: ${tl.project ?? dirArg} — ledger ${migrated() ? 'gates.log.jsonl' : '(empty, all pending)'}`);
-    const mark = { approve: '✓', reject: '✗', request: '▸', pending: '·' };
-    for (const s of G.STAGES) {
-      const g = st[s];
-      const bits = [
-        g.state === 'request' ? `staged ${g.packet} - awaiting human` : g.state,
-        g.approvedAt ?? '', g.by ? `${g.by}·${g.origin}` : '',
-        g.pick ? `pick=${g.pick}` : '', (g.last?.note ?? '').slice(0, 60),
-      ].filter(Boolean);
-      console.log(`  ${mark[g.state] ?? '·'} ${s.padEnd(8)} ${bits.join('  ')}`);
+
+    case 'request': {
+      await G.withLock(dir, cmd, async () => {
+        const events = needLedger('request');
+        if (!G.STAGES.includes(stage)) die(`request: stage must be one of ${G.STAGES.join(', ')}`, 2);
+        buildRequest(events, G.derive(events));
+      }, { timeoutMs: lockTimeout() });
+      break;
     }
-    for (const p of events.filter(e => e.event === 'gen-pick'))
-      console.log(`  ⭑ gen-pick ${p.batch}: picked ${[].concat(p.picked ?? []).join(', ')} [${p.origin}]${p.note ? ' — ' + p.note : ''}`);
-    break;
-  }
 
-  case 'request': {
-    const events = needLedger('request');
-    if (!G.STAGES.includes(stage)) die(`request: stage must be one of ${G.STAGES.join(', ')}`, 2);
-    buildRequest(events, G.derive(events));
-    break;
-  }
+    case 'approve': {
+      await G.withLock(dir, cmd, async () => {
+        const events = needLedger('approve');
+        if (!G.STAGES.includes(stage)) die(`approve: stage must be one of ${G.STAGES.join(', ')}`, 2);
+        const st = G.derive(events);
+        const gaps = G.chainGaps(st, stage).filter(s => s !== stage);
+        if (gaps.length) die(`approve ${stage}: upstream gates pending: ${gaps.join(', ')} - the spine is ordered`);
+        const name = opt('packet') || st[stage].packet;
+        if (!name) die(`approve ${stage}: nothing staged - run: videocrafter gates ${dirArg} request ${stage}`);
+        const pjPath = path.join(dir, 'packets', name, 'packet.json');
+        if (!fs.existsSync(pjPath)) die(`approve ${stage}: packet ${name} not found (${pjPath})`);
+        const pj = JSON.parse(fs.readFileSync(pjPath, 'utf8'));
+        // packet integrity: the human approves exactly what was staged, nothing else
+        const packetHash = G.sha256File(pjPath);
+        const req = events.find(e => e.event === 'request' && e.packet === name);
+        if (req?.packet_hash && req.packet_hash !== packetHash)
+          die(`packet ${name} was modified after staging (packet.json hash mismatch) - re-request`);
+        for (const c of pj.contents ?? [])
+          if (G.sha256File(path.join(dir, c.path)) !== c.hash)
+            die(`packet ${name} content drifted since staging: ${c.path} - re-request`);
+        for (const pin of pj.pins ?? [])
+          if (!G.UNPINNED.has(pin.hash) && G.sha256File(path.join(dir, pin.path)) !== pin.hash)
+            die(`approve ${stage}: pinned ${pin.role} (${pin.path}) changed since staging - re-request`);
+        const pick = stage === 'concept' ? opt('pick') : undefined;
+        if (stage === 'concept' && !pick)
+          die('approve concept: a structured pick is required (--pick a-terminal) - style and board work read it');
+        if (pick) {
+          const choices = G.conceptChoices(fs.readFileSync(path.join(dir, 'concepts.md'), 'utf8'));
+          if (choices.length && !choices.some(c => c.slug === pick))
+            die(`approve concept: --pick ${pick} is not one of: ${choices.map(c => c.slug).join(', ')}`);
+        }
 
-  case 'approve': {
-    const events = needLedger('approve');
-    if (!G.STAGES.includes(stage)) die(`approve: stage must be one of ${G.STAGES.join(', ')}`, 2);
-    const st = G.derive(events);
-    const gaps = G.chainGaps(st, stage).filter(s => s !== stage);
-    if (gaps.length) die(`approve ${stage}: upstream gates pending: ${gaps.join(', ')} - the spine is ordered`);
-    const name = opt('packet') || st[stage].packet;
-    if (!name) die(`approve ${stage}: nothing staged - run: videocrafter gates ${dirArg} request ${stage}`);
-    const pjPath = path.join(dir, 'packets', name, 'packet.json');
-    if (!fs.existsSync(pjPath)) die(`approve ${stage}: packet ${name} not found (${pjPath})`);
-    const pj = JSON.parse(fs.readFileSync(pjPath, 'utf8'));
-    // packet integrity: the human approves exactly what was staged, nothing else
-    const packetHash = G.sha256File(pjPath);
-    const req = events.find(e => e.event === 'request' && e.packet === name);
-    if (req?.packet_hash && req.packet_hash !== packetHash)
-      die(`packet ${name} was modified after staging (packet.json hash mismatch) - re-request`);
-    for (const c of pj.contents ?? [])
-      if (G.sha256File(path.join(dir, c.path)) !== c.hash)
-        die(`packet ${name} content drifted since staging: ${c.path} - re-request`);
-    for (const pin of pj.pins ?? [])
-      if (!G.UNPINNED.has(pin.hash) && G.sha256File(path.join(dir, pin.path)) !== pin.hash)
-        die(`approve ${stage}: pinned ${pin.role} (${pin.path}) changed since staging - re-request`);
-    const pick = stage === 'concept' ? opt('pick') : undefined;
-    if (stage === 'concept' && !pick)
-      die('approve concept: a structured pick is required (--pick a-terminal) - style and board work read it');
-    if (pick) {
-      const choices = G.conceptChoices(fs.readFileSync(path.join(dir, 'concepts.md'), 'utf8'));
-      if (choices.length && !choices.some(c => c.slug === pick))
-        die(`approve concept: --pick ${pick} is not one of: ${choices.map(c => c.slug).join(', ')}`);
+        // Q4: the PACKET's flag binds (not a global policy); pre-upgrade packets
+        // have no field and keep the old rule. Override is an honest, recorded act.
+        let verdictOverride = null;
+        if (has('override-verdict')) {
+          const note = (opt('note') || '').trim();
+          if (!note) die('approve --override-verdict requires --note "why" - an override is never silent', 2);
+          verdictOverride = { note };
+        } else if (pj.verdict_required) {
+          const v = G.latestVerdict(events, name);
+          if (!v || v.decision !== 'ship') {
+            const label = v ? `verdict:${v.decision}` : 'verdict:missing';
+            const lines = [
+              `approve ${stage}: ${label} on ${name} - a ship verdict is required (escape honestly: --override-verdict --note "…")`,
+              ...(v?.findings ?? []).map(f => `  ${f.severity} ${f.code} ${f.message} → ${f.fix}`),
+              ...((v?.findings ?? []).length ? [`  findings: ${v.findings.map(f => f.code).join(', ')}`] : []),
+              ...(!v ? ['  run: videocrafter gates <dir> verdict <stage> --packet <name> --ship'] : []),
+              ...((pj.checklist ?? []).filter(c => c.kind === 'derived').slice(0, 6).map(c => `  checklist: ${c.item.split('\n')[0]}`)),
+            ];
+            die(lines.join('\n'), 2);
+          }
+        }
+        const { origin, attest } = await gateKeep(`GATE ${stage} — approving packet ${name}`, [
+          `packet: ${pjPath}`,
+          ...(pj.pins ?? []).map(p => `pins ${p.role} = ${p.path} @ ${String(p.hash).slice(0, 12)}`),
+          ...(pj.checklist ?? []).filter(c => c.kind === 'derived').slice(0, 6).map(c => '• ' + c.item.split('\n')[0]),
+          ...(verdictOverride ? [`⚠ verdict override: ${verdictOverride.note}`] : []),
+          'full checklist lives in packet.json - check it before confirming',
+        ]);
+        G.appendEvent(dir, {
+          event: 'approve', stage, at: at(), by: opt('by', 'human'), origin,
+          packet: name, packet_hash: packetHash, pins: pj.pins,
+          ...(pick ? { pick } : {}), ...(verdictOverride ? { verdict_override: verdictOverride } : {}),
+          note: opt('note') || attest || '',
+        });
+        console.log(`gates: ${stage} APPROVED — ${name} pinned (${pj.pins?.length ?? 0} pins) [${origin}]${verdictOverride ? ' ⚠ override' : ''}${opt('note') ? ' — ' + opt('note') : ''}`);
+      }, { timeoutMs: lockTimeout() });
+      break;
     }
-    const { origin, attest } = await gateKeep(`GATE ${stage} — approving packet ${name}`, [
-      `packet: ${pjPath}`,
-      ...(pj.pins ?? []).map(p => `pins ${p.role} = ${p.path} @ ${String(p.hash).slice(0, 12)}`),
-      ...(pj.checklist ?? []).filter(c => c.kind === 'derived').slice(0, 6).map(c => '• ' + c.item.split('\n')[0]),
-      'full checklist lives in packet.json - check it before confirming',
-    ]);
-    G.appendEvent(dir, {
-      event: 'approve', stage, at: at(), by: opt('by', 'human'), origin,
-      packet: name, packet_hash: packetHash, pins: pj.pins,
-      ...(pick ? { pick } : {}), note: opt('note') || attest || '',
-    });
-    console.log(`gates: ${stage} APPROVED — ${name} pinned (${pj.pins?.length ?? 0} pins) [${origin}]${opt('note') ? ' — ' + opt('note') : ''}`);
-    break;
-  }
 
-  case 'reject': {
-    const events = needLedger('reject');
-    if (!G.STAGES.includes(stage)) die(`reject: stage must be one of ${G.STAGES.join(', ')}`, 2);
-    const note = opt('note');
-    if (!note) die('reject: a note is REQUIRED - the feedback drives the revision, and the next packet answers it');
-    const st = G.derive(events);
-    const name = opt('packet') || st[stage].packet;
-    if (!name) die(`reject ${stage}: nothing staged to reject (request first, or name --packet)`);
-    const { origin } = await gateKeep(`GATE ${stage} — rejecting packet ${name}`, [`reason: ${note}`]);
-    G.appendEvent(dir, { event: 'reject', stage, at: at(), by: opt('by', 'human'), origin, packet: name, note });
-    console.log(`gates: ${stage} REJECTED — ${name} [${origin}] — ${note}`);
-    break;
-  }
+    case 'reject': {
+      await G.withLock(dir, cmd, async () => {
+        const events = needLedger('reject');
+        if (!G.STAGES.includes(stage)) die(`reject: stage must be one of ${G.STAGES.join(', ')}`, 2);
+        const note = opt('note');
+        if (!note) die('reject: a note is REQUIRED - the feedback drives the revision, and the next packet answers it');
+        const st = G.derive(events);
+        const name = opt('packet') || st[stage].packet;
+        if (!name) die(`reject ${stage}: nothing staged to reject (request first, or name --packet)`);
+        const { origin } = await gateKeep(`GATE ${stage} — rejecting packet ${name}`, [`reason: ${note}`]);
+        G.appendEvent(dir, { event: 'reject', stage, at: at(), by: opt('by', 'human'), origin, packet: name, note });
+        console.log(`gates: ${stage} REJECTED — ${name} [${origin}] — ${note}`);
+      }, { timeoutMs: lockTimeout() });
+      break;
+    }
 
-  case 'require': {
-    const events = needLedger('require');
-    if (!G.STAGES.includes(stage)) die(`require: stage must be one of ${G.STAGES.join(', ')}`, 2);
-    const st = G.derive(events);
-    let blocked = false;
-    for (const s of G.STAGES.slice(0, G.STAGES.indexOf(stage) + 1)) {
-      const g = st[s];
-      if (g.state !== 'approve') {
-        const w = g.state === 'reject' ? 'rejected' : g.state === 'request' ? `staged (${g.packet}) - awaiting human` : 'pending';
-        console.error(`gates: BLOCKED - ${s} is ${w} (use: videocrafter gates ${dirArg} request ${s})`);
-        blocked = true; continue;
+    case 'verdict': {
+      await G.withLock(dir, cmd, async () => {
+        const events = needLedger('verdict');
+        await runVerdict(events, G.derive(events));
+      }, { timeoutMs: lockTimeout() });
+      break;
+    }
+
+    case 'require': {
+      const events = needLedger('require');
+      if (!G.STAGES.includes(stage)) die(`require: stage must be one of ${G.STAGES.join(', ')}`, 2);
+      const st = G.derive(events);
+      let blocked = false;
+      for (const s of G.STAGES.slice(0, G.STAGES.indexOf(stage) + 1)) {
+        const g = st[s];
+        if (g.state !== 'approve') {
+          const w = g.state === 'reject' ? 'rejected' : g.state === 'request' ? `staged (${g.packet}) - awaiting human` : 'pending';
+          console.error(`gates: BLOCKED - ${s} is ${w} (use: videocrafter gates ${dirArg} request ${s})`);
+          blocked = true; continue;
+        }
+        const ev = g.lastApprove;
+        const v = G.verifyPins(dir, ev.pins);
+        if (!v.ok) { console.error(`gates: BLOCKED - ${s} pins drifted since approval: ${v.drift.map(p => `${p.role} (${p.path})`).join(', ')} - re-gate`); blocked = true; continue; }
+        if (s === 'concept' && !ev.pick && ev.origin !== 'migrated') {
+          console.error('gates: BLOCKED - concept approved without a structured pick (re-request, then approve --pick)'); blocked = true; continue;
+        }
+        if (s === 'board' && fs.existsSync(path.join(dir, 'board.xlsx'))) {
+          const c = collectJson('board-import.mjs', [path.join(dir, 'board.xlsx'), dir, '--check']);
+          if (!c || c.status) { console.error('gates: BLOCKED - board.json does not match board.xlsx (the composition may be authored from a stale plan)'); blocked = true; continue; }
+        }
+        if (s === 'look' && ev.origin === 'migrated' && !(ev.pins ?? []).some(p => p.role === 'composition'))
+          console.log(`  warn  ${s}: legacy approval does not pin the composition - re-request look to bind it`);
+        for (const u of v.unpinned) console.log(`  warn  ${s}: ${u.role} unpinned (${u.hash ?? 'no hash'}) - legacy/fixture`);
+        console.log(`  ✓ ${s}${g.approvedAt ? ' ' + g.approvedAt : ''}${g.origin ? ' [' + g.origin + ']' : ''}${g.pick ? ' pick=' + g.pick : ''} — pins hold`);
       }
-      const ev = g.lastApprove;
-      const v = G.verifyPins(dir, ev.pins);
-      if (!v.ok) { console.error(`gates: BLOCKED - ${s} pins drifted since approval: ${v.drift.map(p => `${p.role} (${p.path})`).join(', ')} - re-gate`); blocked = true; continue; }
-      if (s === 'concept' && !ev.pick && ev.origin !== 'migrated') {
-        console.error('gates: BLOCKED - concept approved without a structured pick (re-request, then approve --pick)'); blocked = true; continue;
-      }
-      if (s === 'board' && fs.existsSync(path.join(dir, 'board.xlsx'))) {
-        const c = collectJson('board-import.mjs', [path.join(dir, 'board.xlsx'), dir, '--check']);
-        if (!c || c.status) { console.error('gates: BLOCKED - board.json does not match board.xlsx (the composition may be authored from a stale plan)'); blocked = true; continue; }
-      }
-      if (s === 'look' && ev.origin === 'migrated' && !(ev.pins ?? []).some(p => p.role === 'composition'))
-        console.log(`  warn  ${s}: legacy approval does not pin the composition - re-request look to bind it`);
-      for (const u of v.unpinned) console.log(`  warn  ${s}: ${u.role} unpinned (${u.hash ?? 'no hash'}) - legacy/fixture`);
-      console.log(`  ✓ ${s}${g.approvedAt ? ' ' + g.approvedAt : ''}${g.origin ? ' [' + g.origin + ']' : ''}${g.pick ? ' pick=' + g.pick : ''} — pins hold`);
+      if (blocked) { process.exitCode = 1; break; }
+      console.log(`gates: ${stage} cleared (chain + pins verified)`);
+      break;
     }
-    if (blocked) process.exit(1);
-    console.log(`gates: ${stage} cleared (chain + pins verified)`);
-    break;
-  }
 
-  case 'pick': {
-    needLedger('pick');
-    const batch = opt('batch'), picked = opt('picked').split(',').map(s => s.trim()).filter(Boolean);
-    if (!batch || !picked.length) die('pick: usage: gates <dir> pick --batch <id> --picked <id1,id2> [--note "..."]', 2);
-    const { origin, attest } = await gateKeep(`gen-pick — batch ${batch}`, [`picked: ${picked.join(', ')}`, opt('note')]);
-    G.appendEvent(dir, { event: 'gen-pick', at: at(), by: opt('by', 'human'), origin, batch, picked, note: opt('note') || attest });
-    console.log(`gates: gen-pick ${batch} recorded [${origin}] — ${picked.join(', ')}`);
-    break;
-  }
+    case 'pick': {
+      await G.withLock(dir, cmd, async () => {
+        const events = needLedger('pick');
+        const batch = opt('batch'), picked = opt('picked').split(',').map(s => s.trim()).filter(Boolean);
+        if (!batch || !picked.length) die('pick: usage: gates <dir> pick --batch <id> --picked <id1,id2> [--note "..."]', 2);
+        if (G.pickDuplicate(events, batch, picked)) die(`pick.duplicate: batch ${batch} with the same picked set is already in the ledger`, 2);
+        const { origin, attest } = await gateKeep(`gen-pick — batch ${batch}`, [`picked: ${picked.join(', ')}`, opt('note')]);
+        G.appendEvent(dir, { event: 'gen-pick', at: at(), by: opt('by', 'human'), origin, batch, picked, note: opt('note') || attest });
+        console.log(`gates: gen-pick ${batch} recorded [${origin}] — ${picked.join(', ')}`);
+      }, { timeoutMs: lockTimeout() });
+      break;
+    }
 
-  case 'migrate': {
-    if (!legacy()) die(fs.existsSync(G.logPath(dir)) ? 'migrate: already on the event log - nothing to do' : 'migrate: no legacy gates[] in timeline.json', 2);
-    if (fs.existsSync(G.logPath(dir))) die('migrate: gates.log.jsonl exists AND timeline gates[] present - remove the stale gates[] by hand first');
-    const { events, timeline } = G.migrateLegacy(tl);
-    for (const e of events) G.appendEvent(dir, e);
-    fs.writeFileSync(tlPath, JSON.stringify(timeline, null, 2) + '\n');
-    console.log(`gates: migrated ${events.length} legacy ${events.length === 1 ? 'entry' : 'entries'} -> gates.log.jsonl; timeline.json -> v0.3 (gates[] removed)`);
-    break;
-  }
+    case 'migrate': {
+      await G.withLock(dir, cmd, async () => {
+        if (!legacy()) die(fs.existsSync(G.logPath(dir)) ? 'migrate: already on the event log - nothing to do' : 'migrate: no legacy gates[] in timeline.json', 2);
+        if (fs.existsSync(G.logPath(dir))) die('migrate: gates.log.jsonl exists AND timeline gates[] present - remove the stale gates[] by hand first');
+        const { events, timeline } = G.migrateLegacy(tl);
+        for (const e of events) G.appendEvent(dir, e);
+        fs.writeFileSync(tlPath, JSON.stringify(timeline, null, 2) + '\n');
+        console.log(`gates: migrated ${events.length} legacy ${events.length === 1 ? 'entry' : 'entries'} -> gates.log.jsonl; timeline.json -> v0.3 (gates[] removed)`);
+      }, { timeoutMs: lockTimeout() });
+      break;
+    }
 
-  default:
-    die(`unknown command "${cmd}" - ${USAGE}`, 2);
+    default:
+      die(`unknown command "${cmd}" - ${USAGE}`, 2);
+  }
+}
+
+try { checkEnv(); await main(); }
+catch (e) {
+  console.error('gates: ' + (e?.message ?? String(e)));
+  process.exitCode = e instanceof CliError ? e.code : 1;
 }

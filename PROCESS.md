@@ -49,6 +49,16 @@ with human text preserved save for `[code]` tags. `gates.mjs` and `status` consu
 those envelopes as data — no stdout scraping. `videocrafter status <dir>` is the
 daily gates+findings ladder; `bash scripts/gates.sh` pins the structural invariants.
 
+Ledger v3 (S2): request → fresh-critic `verdict` → approve. The verdict is an
+append-only event keyed to the packet (`packet_hash`, `evidence_hash`, `by:
+critic:<session-id>`), never a mutable packet artifact. `look`/`final` packets
+staged now carry `verdict_required: true`; `approve` needs the latest `ship`
+verdict for that packet, or an honest `--override-verdict --note` recorded in the
+ledger and shown as `⚠ override`. Ledger appends are fsync-durable, and all gate
+mutations hold the coarse `.vc-lock/` project lock (`--lock-timeout`, `lock.busy`,
+stale steal). Unknown valid events remain ignored; a corrupt JSON line fails loud
+(`ledger.corrupt-line`).
+
 ## Audio
 
 synth-music.py (local, deterministic) → mix → masters via mix-audio.py **two-pass
@@ -98,7 +108,7 @@ See `skills/backends/comfyui`.
 
 ```
 videocrafter new|lint|check|stills|draft|master|probe|sheet|gates|plan|board|status|doctor
-gates subcommands: status|request|approve|reject|require|pick|migrate   (see README "Gates")
+gates subcommands: status|request|approve|reject|require|pick|migrate|verdict   (see README "Gates")
 engine/: seek-render.mjs  stills.mjs  contact-sheet.mjs  probe.mjs  check.mjs  qc-motion.mjs
          onsets.py  comfy.mjs  gates.mjs  gates-lib.mjs  board-import.mjs  assemble-plan.mjs
          init.mjs  synth-music.py  mix-audio.py  motion-kit.js

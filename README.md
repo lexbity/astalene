@@ -44,6 +44,21 @@ re-verifies every pin plus the whole upstream chain.
   recorded second-hand). Non-interactive approve without attest is refused.
 - `gates migrate` converts v1 `timeline.json gates[]` projects (one-shot).
 - `gates pick` records ComfyUI candidate picks (the human selection act) in the ledger.
+- **Verdicts (v3)**: a fresh critic's judgment is a `verdict` **ledger event**, not a
+  mutable packet file. `videocrafter gates <dir> verdict <stage> --packet <name>
+  --ship|--rework [--findings f.json] [--attest "…"]` records `{decision, findings,
+  evidence_hash, packet_hash, by: "critic:<session-id>", origin}`. The requirement
+  binds at **request time**: packets staged now carry `verdict_required: true` for
+  `look`/`final`, and `approve` refuses unless the latest verdict for that exact
+  packet is `ship`. A duplicate `(packet, decision)` is refused; a different decision
+  supersedes. Escape hatch (never silent): `approve --override-verdict --note "…"`
+  records `verdict_override`, shows `⚠ override` in status, and the next packet's
+  checklist names it.
+- **Durability & concurrency**: ledger appends are `write → fsync → close` before the
+  CLI answers; all gate mutations hold a `mkdir`-atomic `.vc-lock/` (poll 100 ms,
+  `--lock-timeout` default 120 s, stale steal when the holder pid is dead and >60 s
+  old). `lock.busy` names the holder. Locks are advisory and local-FS only.
+  `gates status` renders `verdict:ship|rework|–` and `⚠ override` per stage.
 
 ## Findings standard (`--json`)
 

@@ -27,4 +27,23 @@ else
   bad "historical text anchor lost"
 fi
 
+# --- S2: ledger v3 (durability, locking, verdicts) ---
+hits=$(grep -n "appendFileSync" engine/gates-lib.mjs 2>/dev/null || true)
+[ -z "$hits" ] && ok "no appendFileSync in gates-lib (fsync append)" || bad "ledger append lost durability" "$hits"
+
+if grep -q "fsyncSync" engine/gates-lib.mjs; then
+  ok "fsyncSync present in gates-lib"
+else
+  bad "fsyncSync missing from ledger append"
+fi
+
+n=$(grep -c "G.withLock(" engine/gates.mjs 2>/dev/null || true)
+[ "${n:-0}" -ge 6 ] && ok "all 6 mutating subcommands hold withLock ($n)" || bad "expected >=6 withLock mutations, found ${n:-0}"
+
+if grep -q "VERDICT_POLICY" engine/gates-lib.mjs && grep -q "verdict_required" engine/gates.mjs; then
+  ok "verdict policy + request-time binding present"
+else
+  bad "verdict policy/binding missing"
+fi
+
 exit "$bad"

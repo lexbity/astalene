@@ -11,7 +11,7 @@
 //   (human gate review = play out/draft.mp4 in any player; sheets are the agent's eyes)
 //   videocrafter probe <dir|file> [--expect ...]
 //   videocrafter sheet <file-or-dir>
-//   videocrafter gates <dir> <status|request|approve|reject|require|pick|migrate> [stage]
+//   videocrafter gates <dir> <status|request|approve|reject|require|pick|migrate|verdict> [stage]
 //                                            human gate ledger (append-only events + packets)
 //   videocrafter plan <dir>                  filmcraft assembly plan
 //   videocrafter status <dir> [--json]      consolidated gates + findings ladder (S1 v1)
@@ -162,7 +162,11 @@ switch (cmd) {
     const findings = collectFindings(dir, statusTools(dir));
     const gateFindings = G.STAGES.map(s => F.finding('status.gate', 'info',
       `${s}: ${st[s].state === 'request' ? `staged ${st[s].packet} - awaiting human` : st[s].state}${st[s].approvedAt ? ' ' + st[s].approvedAt : ''}`,
-      'see: videocrafter gates <dir> status', { at: s, evidence: { state: st[s].state, packet: st[s].packet, by: st[s].by, origin: st[s].origin } }));
+      'see: videocrafter gates <dir> status', { at: s, evidence: {
+        state: st[s].state, packet: st[s].packet, by: st[s].by, origin: st[s].origin,
+        verdict: st[s].lastVerdict?.decision ?? null,
+        verdict_override: st[s].verdictOverride?.note ?? null,
+      } }));
     if (rest.includes('--json')) {
       F.emit('status', project, [...gateFindings, ...findings], { json: true });
       process.exitCode = F.exitCode(findings);
@@ -175,6 +179,7 @@ switch (cmd) {
       const bits = [
         g.state === 'request' ? `staged ${g.packet} - awaiting human` : g.state,
         g.approvedAt ?? '', g.by ? `${g.by}·${g.origin}` : '',
+        `verdict:${g.lastVerdict?.decision ?? '–'}`, g.verdictOverride ? '⚠ override' : '',
         g.pick ? `pick=${g.pick}` : '', (g.last?.note ?? '').slice(0, 60),
       ].filter(Boolean);
       console.log(`  ${mark[g.state] ?? '·'} ${s.padEnd(8)} ${bits.join('  ')}`);
@@ -304,5 +309,5 @@ switch (cmd) {
     break;
   }
   default:
-    die(`unknown command "${cmd ?? ''}" - new | lint | check | stills | draft | master | probe | sheet | qc | gates | plan | status | doctor`); // gates subcommands: status|request|approve|reject|require|pick|migrate
+    die(`unknown command "${cmd ?? ''}" - new | lint | check | stills | draft | master | probe | sheet | qc | gates | plan | status | doctor`); // gates subcommands: status|request|approve|reject|require|pick|migrate|verdict
 }

@@ -3,6 +3,7 @@
 // only - the CLI (gates.mjs) is covered by gates-cli.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,7 +11,12 @@ import {
   sha256File, readLog, appendEvent, derive, chainGaps, prevPacket,
   buildPins, verifyPins, buildChecklist, doctrineFor,
   briefGaps, briefDuration, conceptChoices, migrateLegacy,
+  VERDICT_POLICY, verdictExists, latestVerdict, pickDuplicate, pickKey,
+  withLock, LOCK_DIR, cliError,
 } from '../gates-lib.mjs';
+
+const HERE = path.dirname(new URL(import.meta.url).pathname);
+const GATES_CLI = path.join(HERE, '..', 'gates.mjs');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'vc-gates-lib-'));
 const write = (dir, name, content) => {
@@ -162,6 +168,145 @@ test('conceptChoices: slugs from "## A — Name" headings', () => {
   assert.deepEqual(choices.map(c => c.letter), ['A', 'B']);
   assert.equal(choices[0].slug, 'a-terminal-cinema');
   assert.equal(choices[1].slug, 'b-blueprint');
+});
+
+/* ---- S2: ledger v3 (durability, locking, verdicts) ---- */
+
+test('appendEvent: write -> fsync -> close ordering (fsync before reply)', t => {
+  const dir = tmp();
+  const calls = [];
+  const wr = fs.writeSync, fsy = fs.fsyncSync, cl = fs.closeSync;
+  t.mock.method(fs, 'writeSync', (...a) => { calls.push('write'); return wr(...a); });
+  t.mock.method(fs, 'fsyncSync', (...a) => { calls.push('fsync'); return fsy(...a); });
+  t.mock.method(fs, 'closeSync', (...a) => { calls.push('close'); return cl(...a); });
+  const e = ev({ stage: 'brief' });
+  appendEvent(dir, e);
+  // checked AFTER appendEvent returned: fsync happened before the CLI could reply
+  assert.deepEqual(calls, ['write', 'fsync', 'close']);
+  assert.deepEqual(readLog(dir), [e]); // durable bytes are on disk
+});
+
+test('derive: verdicts annotate packets without changing gate state; override is captured', () => {
+  const events = [
+    ev({ event: 'request', stage: 'look', packet: 'look-001' }),
+    { event: 'verdict', stage: 'look', packet: 'look-001', decision: 'rework', at: 'T1' },
+    { event: 'verdict', stage: 'look', packet: 'look-001', decision: 'ship', at: 'T2' },
+    ev({ stage: 'look', packet: 'look-001', verdict_override: { note: 'human accepted in chat' } }),
+  ];
+  const st = derive(events);
+  assert.equal(st.look.state, 'approve');
+  assert.equal(st.look.last.event, 'approve');
+  assert.equal(st.look.lastIdx, 3);
+  assert.equal(st.look.lastVerdict.decision, 'ship');
+  assert.equal(st.look.verdictOverride.note, 'human accepted in chat');
+  assert.equal(st.brief.lastVerdict, null);
+  assert.equal(st.brief.verdictOverride, null);
+});
+
+test('VERDICT_POLICY binds at request time for look/final only', () => {
+  assert.deepEqual(VERDICT_POLICY, { brief: null, concept: null, board: null, look: 'required', final: 'required' });
+});
+
+test('verdictExists / latestVerdict: exact-pair duplicate detection and append-order supersede', () => {
+  const events = [
+    { event: 'verdict', packet: 'look-001', decision: 'rework' },
+    { event: 'verdict', packet: 'look-001', decision: 'ship' },
+    { event: 'verdict', packet: 'look-002', decision: 'ship' },
+  ];
+  assert.equal(verdictExists(events, 'look-001', 'rework'), true);
+  assert.equal(verdictExists(events, 'look-001', 'ship'), true);
+  assert.equal(verdictExists(events, 'look-002', 'rework'), false);
+  assert.equal(latestVerdict(events, 'look-001').decision, 'ship'); // different decision supersedes
+  assert.equal(latestVerdict(events, 'look-003'), null);
+});
+
+test('prevPacket: numeric suffix ordering (look-12 > look-9 > look-002)', () => {
+  const p = arr => arr.map(packet => ({ stage: 'look', packet }));
+  assert.equal(prevPacket(p(['look-002', 'look-12']), 'look', 'look-001'), 'look-12');
+  assert.equal(prevPacket(p(['look-9', 'look-12']), 'look'), 'look-12');
+  assert.equal(prevPacket(p(['look-002', 'look-9']), 'look'), 'look-9');
+  assert.equal(prevPacket(p(['look-002']), 'look', 'look-002'), null);
+});
+
+test('readLog: corrupt JSON line is reported as ledger.corrupt-line with its line number', () => {
+  const dir = tmp();
+  write(dir, 'timeline.json', JSON.stringify({ version: '0.3', project: 'p' }));
+  appendEvent(dir, ev({ stage: 'brief' }));
+  fs.appendFileSync(path.join(dir, 'gates.log.jsonl'), '{not-json}\n');
+  assert.throws(() => readLog(dir), e => e.code === 'ledger.corrupt-line' && /:2\b/.test(e.message));
+  const r = spawnSync(process.execPath, [GATES_CLI, dir, 'status'], { encoding: 'utf8' });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /ledger\.corrupt-line/);
+  assert.match(r.stderr, /:2\b/);
+});
+
+test('unknown ledger events stay ignored (forward-compat) and status exits 0', () => {
+  const dir = tmp();
+  write(dir, 'timeline.json', JSON.stringify({ version: '0.3', project: 'p' }));
+  appendEvent(dir, ev({ stage: 'brief' }));
+  fs.appendFileSync(path.join(dir, 'gates.log.jsonl'), JSON.stringify({ event: 'future-thing', stage: 'look' }) + '\n');
+  const st = derive(readLog(dir));
+  assert.equal(st.brief.state, 'approve');
+  assert.equal(st.look.state, 'pending');
+  assert.equal(st.look.last, null);
+  const r = spawnSync(process.execPath, [GATES_CLI, dir, 'status'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /✓ brief/);
+  assert.match(r.stdout, /verdict:–/);
+});
+
+test('withLock: serializes two concurrent mutations and always releases', async () => {
+  const dir = tmp();
+  const order = [];
+  await Promise.all([
+    withLock(dir, 'a', async () => { order.push('a-in'); await new Promise(r => setTimeout(r, 60)); order.push('a-out'); }),
+    withLock(dir, 'b', async () => { order.push('b-in'); order.push('b-out'); }),
+  ]);
+  const at = x => order.indexOf(x);
+  assert.ok(at('a-out') < at('b-in') || at('b-out') < at('a-in'), `interleaved: ${order}`);
+  assert.equal(fs.existsSync(path.join(dir, LOCK_DIR)), false);
+});
+
+test('withLock: busy lock is refused with lock.busy naming the holder', async () => {
+  const dir = tmp();
+  const lock = path.join(dir, LOCK_DIR);
+  fs.mkdirSync(lock);
+  fs.writeFileSync(path.join(lock, 'holder.json'), JSON.stringify({ pid: process.pid, cmd: 'sleeper', at: new Date().toISOString() }));
+  await assert.rejects(withLock(dir, 'x', async () => 'should not run', { timeoutMs: 150 }),
+    e => e.code === 'lock.busy' && e.message.includes(String(process.pid)));
+  assert.equal(fs.existsSync(lock), true); // someone else's lock is never removed
+  assert.equal(fs.readFileSync(path.join(lock, 'holder.json'), 'utf8').includes('sleeper'), true);
+  fs.rmSync(lock, { recursive: true });
+});
+
+test('withLock: stale lock (dead pid + >60s) is stolen with a printed warning', async () => {
+  const dir = tmp();
+  const lock = path.join(dir, LOCK_DIR);
+  fs.mkdirSync(lock);
+  fs.writeFileSync(path.join(lock, 'holder.json'), JSON.stringify({ pid: 2147483647, cmd: 'dead', at: '2020-01-01T00:00:00Z' }));
+  const warns = [];
+  const orig = console.warn;
+  console.warn = s => warns.push(s);
+  try { assert.equal(await withLock(dir, 'x', async () => 42, { timeoutMs: 500 }), 42); }
+  finally { console.warn = orig; }
+  assert.match(warns.join(' '), /stealing stale lock from pid 2147483647 \(dead\)/);
+  assert.equal(fs.existsSync(lock), false);
+});
+
+test('withLock: a throwing fn still releases the lock; cliError carries a code', async () => {
+  const dir = tmp();
+  await assert.rejects(withLock(dir, 'x', async () => { throw new Error('boom'); }), /boom/);
+  assert.equal(fs.existsSync(path.join(dir, LOCK_DIR)), false);
+  assert.equal(cliError('lock.busy', 'held').code, 'lock.busy');
+});
+
+test('pickDuplicate: identical (batch, picked) hash is deduped within a ledger', () => {
+  assert.equal(pickKey('b1', ['x', 'y']), pickKey('b1', ['x', 'y']));
+  assert.notEqual(pickKey('b1', ['x', 'y']), pickKey('b2', ['x', 'y']));
+  const events = [{ event: 'gen-pick', batch: 'b1', picked: ['x', 'y'] }];
+  assert.equal(pickDuplicate(events, 'b1', ['x', 'y']), true);
+  assert.equal(pickDuplicate(events, 'b1', ['y', 'x']), false); // order is part of the pick
+  assert.equal(pickDuplicate(events, 'b2', ['x', 'y']), false);
 });
 
 /* ---- legacy migration ---- */
