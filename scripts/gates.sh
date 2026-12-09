@@ -123,4 +123,23 @@ else
   bad "init style stubs or tracked config missing"
 fi
 
+# --- S8: board -> composition compiler + scene contract ---
+hits=$(grep -rn "writeFileSync" engine/compile.mjs 2>/dev/null | grep -v atomicWrite || true)
+[ -z "$hits" ] && ok "compile.mjs uses atomicWrite for every write" || bad "non-atomic write in compile.mjs" "$hits"
+
+if grep -q "sections-manifest" engine/scene-build.mjs; then
+  ok "scene-build consumes the hash-pinned sections manifest"
+else
+  bad "scene-build does not consume sections-manifest.json"
+fi
+
+n=$(grep -c "compile\\." engine/compile.mjs 2>/dev/null || true)
+[ "${n:-0}" -ge 8 ] && ok "compile.mjs carries >= 8 compile.* codes ($n)" || bad "compile rule table missing, found ${n:-0}"
+
+if test -f skills/core/SCENE-CONTRACT.md && test -f engine/templates/scene-seek.html && test -f engine/templates/scene-hyperframes.html && test -f examples/fixture-compile/board.xlsx && grep -q "case 'compile'" bin/astalene.mjs && grep -q "compile:" PROCESS.md && grep -q "SCENE-CONTRACT.md" skills/core/SKILL.md; then
+  ok "scene contract, templates, fixture, dispatcher + PROCESS/skill references present"
+else
+  bad "S8 compiler surface is incomplete"
+fi
+
 exit "$bad"

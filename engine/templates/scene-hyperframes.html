@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- {{ID}}: SCAFFOLD from engine/compile.mjs. Own this folder only; read
+     sections-manifest.json for text/intent/motion/refs (skills/core/SCENE-CONTRACT.md). -->
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width={{WIDTH}}, height={{HEIGHT}}" />
+<script src="vendor/gsap.min.js"></script>
+<style>
+  :root { --bg:#0d0f14; --ink:#eef2f5; --accent:#8a7cf6; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:{{WIDTH}}px; height:{{HEIGHT}}px; overflow:hidden;
+              background:var(--bg); color:var(--ink); font-family:'DejaVu Sans',sans-serif; }
+  .scene { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; }
+  .display { font-weight:800; line-height:1.05; }
+</style></head><body>
+<div id="main" data-composition-id="main" data-width="{{WIDTH}}" data-height="{{HEIGHT}}"
+     data-start="0" data-duration="{{DURATION}}">
+  <div class="scene clip" id="{{ID}}" data-start="0" data-duration="{{DURATION}}" data-track-index="0">
+    <h1 class="display" id="{{ID}}-title" style="font-size:{{FONT}}px">{{TEXT}}</h1>
+  </div>
+</div>
+<script>
+  const tl = gsap.timeline({ paused: true });
+  tl.from('#{{ID}}-title', { y: 40, autoAlpha: 0, duration: 0.5, ease: 'power2.out' }, 0.1);
+  window.__timelines = { main: tl };
+</script></body></html>

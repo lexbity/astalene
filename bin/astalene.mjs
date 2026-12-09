@@ -17,6 +17,7 @@
 //   astalene qc <dir> [video.mp4]        post-assembly QC (probe + motion + sheet)
 //   astalene status <dir> [--json]       consolidated gates + findings ladder (S1 v1)
 //   astalene style <dir> lint|render     style pack: house rules / MOTION.md (S7)
+//   astalene compile <dir> [--verify] [--force] [--dry-run]   board -> scaffolds (S8)
 //   astalene cues <dir> resolve|verify|check|migrate   cue contract (S3)
 //   astalene critic <dir> <stage>           fresh-critic evidence (S4)
 //   astalene migrate <dir>              IR 0.3->0.4 + cues migrate (idempotent)
@@ -207,6 +208,17 @@ switch (cmd) {
     }, { timeoutMs: lockMs() });
     break;
   }
+  case 'compile': {
+    // S8: board -> scene scaffolds + manifest + IR merge; read-only modes skip the lock.
+    if (!target) die('compile <project-dir> [--verify] [--force] [--dry-run] [--json]');
+    const flags = rest.filter(a => a.startsWith('--'));
+    const readonly = flags.includes('--verify') || flags.includes('--dry-run');
+    if (readonly) run('compile.mjs', [target, ...flags]);
+    else await G.withLock(path.resolve(target), 'compile', async () => {
+      process.exitCode = runCode('compile.mjs', [target, ...flags]);
+    }, { timeoutMs: lockMs() });
+    break;
+  }
   case 'style': {
     // S7: canonical style is JSON; lint reads it, render emits the human MD.
     if (!target) die('style <project-dir> <lint|render> [--json]');
@@ -317,5 +329,5 @@ switch (cmd) {
     break;
   }
   default:
-    die(`unknown command "${cmd ?? ''}" - new | lint | check | stills | draft | master | probe | sheet | qc | gates | plan | board | status | cues | critic | style | migrate | setup | workspace | agents | doctor`); // gates subcommands: status|request|approve|reject|require|pick|verdict|migrate
+    die(`unknown command "${cmd ?? ''}" - new | lint | check | stills | draft | master | probe | sheet | qc | gates | plan | board | status | cues | critic | style | compile | migrate | setup | workspace | agents | doctor`); // gates subcommands: status|request|approve|reject|require|pick|verdict|migrate
 }

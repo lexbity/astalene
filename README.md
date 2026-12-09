@@ -173,6 +173,18 @@ becomes `info` with `waived_by` and is listed in the envelope — never a silent
 pass. Taste is never linted, and project JS is never executed (`--help` states
 the precision policy). Fixture: `examples/fixture-style`.
 
+## Compile (board → scenes)
+
+`astalene compile <dir>` creates one scaffold folder per board section
+(`scenes/<id>/index.html` + vendored asset), `sections-manifest.json` (sections
+verbatim from `board.json`, `board_sha256`, fps) and merges IR `scenes[]` by id
+(compile owns `page/path/duration/reason/transition`; agent-authored pages survive
+without `--force`). Overlap is an error, gaps and total-duration growth are
+warnings, and `../` escapes / absolute references are `compile.ownership` errors.
+`--verify` reports `compile.drift` without writing; `--dry-run` prints the planned
+tree + IR diff as JSON; `scene-build` refuses a stale manifest
+(`compile.stale-manifest`). Authoring rules: `skills/core/SCENE-CONTRACT.md`.
+
 ## Usage
 
 ```bash
@@ -189,6 +201,7 @@ node bin/astalene.mjs migrate <project-dir>                             # IR 0.3
 node bin/astalene.mjs cues <project-dir> resolve|verify|check|migrate --json
 node bin/astalene.mjs critic <project-dir> look --json
 node bin/astalene.mjs style <project-dir> lint|render --json
+node bin/astalene.mjs compile <project-dir> [--verify] [--force] [--dry-run] --json
 ```
 
 `--alpha` renders a ProRes 4444 .mov with transparency; `--fast` drafts with JPEG capture;

@@ -47,6 +47,7 @@ fs.writeFileSync(path.join(dir, 'brief.md'), `# Brief: ${slug}
 - **Tone**: (three adjectives)
 - **Constraints**: local-only assets; synthesized audio; ${aspect}
 - **Proof points**: (2-3 claims the film can actually support)
+- **Scene contract**: skills/core/SCENE-CONTRACT.md — after the board gate: astalene new -> astalene board -> astalene compile; author ONE scenes/<id>/ folder per agent, never shared files
 `);
 fs.writeFileSync(path.join(dir, 'concepts.md'), `# Concepts (stage 2 — GATE 1 pending)
 

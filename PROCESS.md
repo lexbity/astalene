@@ -90,6 +90,21 @@ code. Waivers are named + reasoned in MOTION.json: the finding becomes `info` wi
 `waived_by`, so no exception is silent. Taste is never linted — that stays with the
 human and the fresh critic.
 
+## Compile (stage 3.5, S8)
+
+After the board gate, `astalene compile <dir>` mechanically turns `board.json`
+into `scenes/<id>/index.html` scaffolds (backend template), a vendored asset per
+scene, `sections-manifest.json` (sections verbatim + `board_sha256` + fps) and an
+IR `scenes[]` merge by id (compile owns only page/path/duration/reason/transition;
+agent-authored scene pages survive without `--force`). Boundary arithmetic holds
+the line: overlap = error, gap = warn (both ids named), total duration growth =
+bar-neutrality warn. Folder-ownership lint refuses `../` escapes (except
+`../vendor/`) and absolute paths. `--verify` re-computes the generated tree and
+reports `compile.drift`; `--dry-run` prints the planned tree + IR diff as JSON;
+`scene-build` refuses a stale manifest (`compile.stale-manifest`), pinning
+board → manifest → render end to end. Scene **authoring** is agent work under
+`skills/core/SCENE-CONTRACT.md`, never codegen (Q9).
+
 ## Audio
 
 synth-music.py (local, deterministic) → mix → masters via mix-audio.py **two-pass
@@ -138,11 +153,13 @@ See `skills/backends/comfyui`.
 ## Command surface
 
 ```
-astalene new|lint|check|stills|draft|master|probe|sheet|qc|gates|plan|board|status|cues|critic|style|migrate|setup|workspace|agents|doctor
+astalene new|lint|check|stills|draft|master|probe|sheet|qc|gates|plan|board|status|cues|critic|style|compile|migrate|setup|workspace|agents|doctor
 gates subcommands: status|request|approve|reject|require|pick|verdict|migrate   (see README "Gates")
 cues:    cues <dir> resolve|verify|check|migrate            (S3 cue contract)
 critic:  critic <dir> <stage>                               (S4: evidence -> request -> verdict -> approve)
 style:   style <dir> lint|render [--json]                   (S7: house-rules findings / MOTION.md render)
+compile: compile <dir> [--verify] [--force] [--dry-run] [--json]  (S8: board -> scene scaffolds + IR merge)
+         scene authoring: skills/core/SCENE-CONTRACT.md (one scene folder per agent)
 plan:    plan <dir> --mode draft|master|assemble [--json]   # print Plan JSON, execute nothing
          draft|master <dir> --dry-run [--json]              # same plan; --net record|replay|off on renders
          check <page> --record|--replay                     # net records (net/<page_sha256>/)
@@ -161,6 +178,7 @@ engine/: seek-render.mjs  stills.mjs  contact-sheet.mjs  probe.mjs  check.mjs  q
          cues.mjs (cue contract)  net.mjs (record/replay)  plan-build.mjs (Plan v3 + executor)
          scene-build.mjs (batch, consumes plan scene_steps, IR-clean)
          style-lint.mjs (house rules)  style-render.mjs (MOTION.md)  config/{tone-cells,house-rules}.json
+         compile.mjs + templates/scene-{seek,hyperframes}.html (board -> scaffolds)
 tests:  npm test   (engine/test/ — gates lifecycle, provenance, pins, board doctrine,
          findings envelopes, probe/qc-motion/check/review-video --json, status, ff API)
 gates:  bash scripts/gates.sh   (structural grep gates, run in CI)

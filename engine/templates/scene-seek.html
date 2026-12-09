@@ -1,0 +1,23 @@
+<!doctype html>
+<!-- {{ID}}: SCAFFOLD from engine/compile.mjs. Own this folder only; read
+     sections-manifest.json for text/intent/motion/refs (skills/core/SCENE-CONTRACT.md). -->
+<html lang="en"><head><meta charset="utf-8"><style>
+  html,body{margin:0;background:#0d0f14}
+  #stage{position:relative;width:{{WIDTH}}px;height:{{HEIGHT}}px;overflow:hidden;
+         font-family:'DejaVu Sans',sans-serif;color:#eef2f5}
+  #card{position:absolute;left:{{PADX}}px;top:{{PADY}}px;font-size:{{FONT}}px;font-weight:800}
+</style></head><body>
+<div id="stage"><div id="card">{{TEXT}}</div></div>
+<script src="motion-kit.js"></script>
+<script>
+'use strict';
+const card = document.getElementById('card');
+// board window {{IN}}s -> {{OUT}}s; DURATION is the board's out - in ({{DURATION}}s).
+window.DURATION = {{DURATION}}; window.FPS = {{FPS}};
+window.seek = t => {
+  const v = M.vis(t, 0.4, window.DURATION - 1);
+  M.apply(card, v) && (card.style.transform = 'translateY(' + ((1 - v.a) * 30).toFixed(1) + 'px)');
+};
+document.fonts.ready.then(() => { window.seek(0); window.READY = true; });
+window.seek(0);
+</script></body></html>

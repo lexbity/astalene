@@ -10,12 +10,29 @@ import path from 'node:path';
 import { buildPlan } from './plan-build.mjs';
 import { atomicWrite } from './ff.mjs';
 import { emit, exitCode, finding } from './findings.mjs';
+import { sha256File } from './gates-lib.mjs';
 
 const [dir, mode, ...rest] = process.argv.slice(2);
 const json = rest.includes('--json'), force = rest.includes('--force');
 if (!dir || !mode) { console.error('scene-build: usage: scene-build.mjs <project-dir> <draft|master> [--json] [--force]'); process.exit(2); }
 const projectDir = path.resolve(dir);
 const plan = buildPlan(projectDir, mode);
+// S8: board -> manifest -> render is hash-pinned. A re-imported (changed) board
+// without a recompile must refuse BEFORE any render, never render stale intent.
+const manifestPath = path.join(projectDir, 'sections-manifest.json');
+const boardPath = path.join(projectDir, 'board.json');
+if (fs.existsSync(manifestPath) && fs.existsSync(boardPath)) {
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  const current = sha256File(boardPath);
+  if (manifest.board_sha256 !== current) {
+    const stale = finding('compile.stale-manifest', 'error',
+      `sections-manifest.json pins board_sha256 ${String(manifest.board_sha256).slice(0, 12)}, board.json is ${current.slice(0, 12)}`,
+      're-run: astalene compile <dir> before rendering', { evidence: { pinned: manifest.board_sha256, current } });
+    if (json) emit('scene-build', plan.project, [stale], { json: true });
+    else console.error(`scene-build: ${stale.message} [${stale.code}] → ${stale.fix}`);
+    process.exit(1);
+  }
+}
 const steps = plan.scene_steps ?? [];
 const outDir = path.join(projectDir, 'out', 'scenes');
 fs.mkdirSync(outDir, { recursive: true });
