@@ -11,9 +11,10 @@ export default [
     // D12: name the generated/vendor boundary inside projects explicitly - the
     // broad projects/** ignore is the real gate, these entries document it and
     // keep the boundary from widening silently if that ignore ever narrows;
-    // target = cargo/tauri build output (generated assets must not be linted).
+    // target/dist/artifacts = cargo/tauri/goreleaser build output (generated and
+    // release-packaged copies of engine files must not be linted).
     ignores: ['node_modules/**', 'projects/**', 'projects/**/vendor/**', 'projects/**/out/**',
-      'docs/**', '**/vendor/**', '**/*.html', '**/target/**'],
+      'docs/**', '**/vendor/**', '**/*.html', '**/target/**', 'dist/**', 'artifacts/**'],
   },
   js.configs.recommended,
   {
