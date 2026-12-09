@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Determinism prover for a seek(t) page (adapted from framewright check.mjs, MIT).
-//   node engine/check.mjs <page.html> [seed]
+//   node engine/check.mjs <page.html> [seed] [--json]
+// --json emits a findings envelope (check.* codes); exit 1 iff any error.
 // FAIL (exit 1) if:
 //   - a frame's pixels depend on render order (probe frames rendered forward / backward /
 //     shuffled / right after their predecessor / as the first frame of a fresh page must match)
@@ -12,9 +13,14 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { emit, exitCode, finding } from './findings.mjs';
 
-const pageHtml = path.resolve(process.argv[2] ?? 'index.html');
-const seed = +(process.argv[3] ?? 7);
+const argv = process.argv.slice(2);
+const json = argv.includes('--json');
+const pos = argv.filter(a => !a.startsWith('--'));
+const pageHtml = path.resolve(pos[0] ?? 'index.html');
+const seed = +(pos[1] ?? 7);
+const say = s => { if (!json) console.log(s); };
 if (!fs.existsSync(pageHtml)) { console.error(`check: no such page: ${pageHtml}`); process.exit(1); }
 const root = path.dirname(pageHtml);
 
@@ -107,10 +113,37 @@ try {
 } catch (e) { fail('frames', `check could not run: ${String(e.message).split('\n')[0]}`); }
 await browser.close(); server.close();
 
-console.log(`check ${path.relative(process.cwd(), pageHtml)} (seed ${seed})`);
-for (const [lv, , t] of out) if (lv !== 'FAIL') console.log(`  ${lv.padEnd(5)} ${t}`);
-const nf = out.filter(o => o[0] === 'FAIL').length;
-for (const [, , t] of out.filter(o => o[0] === 'FAIL')) console.log(`  FAIL  ${t}`);
-if (!out.some(o => o[0] === 'FAIL')) console.log('  ok    deterministic: pure seek(t), self-contained, order-independent');
-console.log(nf ? `FAILED: ${nf} problem${nf > 1 ? 's' : ''}` : 'OK');
-process.exit(nf ? 1 : 0);
+/* ---- findings envelope (--json) + preserved human text ---- */
+const CODE = { source: 'check.source-nondeterministic', requests: 'check.request', frames: 'check.frames', order: 'check.order' };
+const FIX = {
+  source: 'remove the wall-clock/random call; seek(t) must be a pure function of t',
+  requests: 'serve the asset from the project dir only; a film loads nothing else',
+  frames: 'check the page for a seek(t) exception or missing window.DURATION',
+  order: 'make seek(t) idempotent: no state that survives a seek',
+};
+const codeFor = (area, t) => {
+  if (area === 'frames' && /^page error:/.test(t)) return 'check.pageerror';
+  if (area === 'frames' && /^console:/.test(t)) return 'check.console';
+  if (area === 'frames' && /no window\.DURATION/.test(t)) return 'check.duration';
+  return CODE[area] ?? 'check.frames';
+};
+const fixFor = code => ({
+  'check.pageerror': 'fix the page error; the harness cannot render a throwing page',
+  'check.console': 'remove the console error source in the page',
+  'check.duration': 'set window.DURATION on the page (or pass --duration)',
+})[code] ?? FIX[code === 'check.source-nondeterministic' ? 'source' : code === 'check.request' ? 'requests' : code === 'check.order' ? 'order' : 'frames'];
+const findings = out.map(([lv, area, t]) => {
+  const code = codeFor(area, t), severity = lv === 'FAIL' ? 'error' : lv;
+  return finding(code, severity, t, fixFor(code), { evidence: { area } });
+});
+
+if (json) emit('check', path.basename(root), findings, { json: true });
+else {
+  say(`check ${path.relative(process.cwd(), pageHtml)} (seed ${seed})`);
+  for (const f of findings) if (f.severity !== 'error') say(`  ${f.severity.padEnd(5)} ${f.message}${f.severity === 'warn' ? ` [${f.code}]` : ''}`);
+  for (const f of findings) if (f.severity === 'error') say(`  FAIL  ${f.message} [${f.code}]`);
+  if (!findings.some(f => f.severity === 'error')) say('  ok    deterministic: pure seek(t), self-contained, order-independent');
+  const nf = findings.filter(f => f.severity === 'error').length;
+  say(nf ? `FAILED: ${nf} problem${nf > 1 ? 's' : ''}` : 'OK');
+}
+process.exitCode = exitCode(findings);

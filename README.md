@@ -44,6 +44,85 @@ re-verifies every pin plus the whole upstream chain.
   recorded second-hand). Non-interactive approve without attest is refused.
 - `gates migrate` converts v1 `timeline.json gates[]` projects (one-shot).
 - `gates pick` records ComfyUI candidate picks (the human selection act) in the ledger.
+- **Verdicts (v3)**: a fresh critic's judgment is a `verdict` **ledger event**, not a
+  mutable packet file. `astalene gates <dir> verdict <stage> --packet <name>
+  --ship|--rework [--findings f.json] [--attest "…"]` records `{decision, findings,
+  evidence_hash, packet_hash, by: "critic:<session-id>", origin}`. The requirement
+  binds at **request time**: packets staged now carry `verdict_required: true` for
+  `look`/`final`, and `approve` refuses unless the latest verdict for that exact
+  packet is `ship`. A duplicate `(packet, decision)` is refused; a different decision
+  supersedes. Escape hatch (never silent): `approve --override-verdict --note "…"`
+  records `verdict_override`, shows `⚠ override` in status, and the next packet's
+  checklist names it.
+- **Durability & concurrency**: ledger appends are `write → fsync → close` before the
+  CLI answers; all gate mutations hold a `mkdir`-atomic `.astalene-lock/` (poll 100 ms,
+  `--lock-timeout` default 120 s, stale steal when the holder pid is dead and >60 s
+  old). `lock.busy` names the holder. Locks are advisory and local-FS only.
+  `gates status` renders `verdict:ship|rework|–` and `⚠ override` per stage.
+
+## Findings standard (`--json`)
+
+Every analysis instrument (`probe`, `check`, `qc-motion`, `review-video`,
+`board-import`, `check`, `status`) emits the same findings envelope on `--json`,
+validated against `schemas/findings.schema.json`:
+
+```json
+{ "tool": "probe", "project": "fixture", "at": "…",
+  "findings": [ { "code": "probe.faststart", "severity": "error",
+                  "message": "faststart: moov not before mdat",
+                  "fix": "re-master with seek-render --subframes 4 (movflags +faststart)",
+                  "evidence": { "moov_offset": 2211849 } } ] }
+```
+
+Codes are `namespace.metric`; every `warn`/`error` carries an actionable `fix`;
+the process exits 1 iff any finding is an `error`. Human output is unchanged apart
+from a trailing `[code]` tag on warn/error lines, so existing scripts keep working.
+`astalene status <dir> [--json]` prints the gates ladder plus machine-collected
+findings; `bash scripts/gates.sh` runs the structural grep gates in CI.
+
+## Critic protocol (`critic`)
+
+`astalene critic <dir> <stage> [--master f] [--json] [--force]` writes
+`out/critic-evidence.<stage>.json`: a findings envelope + per-collector summaries +
+`inputs:{master_sha256, board_sha256, pages:[sha]}`. Collectors: `frozen-run` (4 fps
+YDIF, longest static run, final-2 s hold exemption), `pops` (bounded decode at
+scene cuts, >6× film median ⇒ `critic.pop`), `boundary` (review matrix ±1 frame,
+`critic.boundary-black`), `cue-offsets` (carries `cues.miss` from cues verify), and
+`seam` (only when `window.LOOP === true`). The file has no timestamps — it is a pure
+function of its inputs — and is written atomically.
+
+`gates request look|final` refuses stale/missing/invalid evidence
+(`request.evidence-stale`), copies it into the packet as `evidence.json`, and adds
+its warn/error findings to the checklist; `gates verdict` binds that hash in the
+ledger. **Honest limitation (Q5)**: the engine enforces provenance and inputs, not cognition.
+Session separation is doctrine in `skills/EVALS.md` with a rubric item, not something
+the engine can mechanically prove.
+
+## Cue contract & IR v0.4 (`cues`)
+
+The sound sheet (`board.xlsx#sound`) is now a real artifact: `astalene board <dir>`
+writes **generated intent** to `<dir>/cues.json` (schema `schemas/cues.schema.json`),
+and engine stages add `resolved` / `enrichment` blocks. `board.json.audio_cues` is
+deprecated; `astalene cues <dir> migrate` moves legacy cues one-shot.
+
+- `astalene cues <dir> resolve [--dry-run] [--json]` — anchors (`beat`, `onset`,
+  `word`, `absolute`) resolve to integer frames; idempotent by `by_input_hash`.
+- `astalene cues <dir> verify [--force] [--json]` — measures the master's acoustic
+  onsets and reports `cues.miss` with an exact frame-correction hint; the verify block
+  binds to `master_sha256` (`cues.verify-stale` when the master changes).
+- `astalene cues <dir> check [--json]` — intent-only canonical staleness,
+  `cues.grid-mismatch` against IR `audio.sync.grid`, and the asset-license rule
+  (paths under `assets/sfx/` are covered by the manifest; otherwise `license`+`source`).
+- `astalene migrate <dir>` — idempotent IR 0.3→0.4: `audio.sync`
+  (`beat|word|speech|none`, `bpm` iff beat), `audio.cues_ref`, `scenes[].transition`,
+  plus `cues migrate`. IR v0.3 remains valid; `status` shows adoption gaps as `info`.
+- `new --genre promo|explainer|…` picks the declared substrate from
+  `config/genre-defaults.json`; the sound-sheet stub's `DELETE ME` rows are ignored.
+
+`review-video` measures cut-to-onset sync against the **declared substrate** (beat
+grid, word timings, or skipped for `none`); a missing transcript is `sync.words-missing`,
+not a silent fallback. `onsets.py --json` / `--dips` are the machine contract / quiet
+valley report behind resolution and verification.
 
 ## Usage
 
@@ -56,6 +135,10 @@ node engine/check.mjs examples/fixture/index.html          # determinism gate
 node engine/seek-render.mjs examples/fixture/index.html examples/fixture/out/video.mp4 --subframes 4
 node engine/probe.mjs examples/fixture/out/video.mp4 --expect width:1920,height:1080,fps:30,dur:6,faststart:yes
 node engine/contact-sheet.mjs examples/fixture/out/video.mp4 --frames 12   # look at it
+node bin/astalene.mjs status examples/fixture --json                    # gates + findings
+node bin/astalene.mjs migrate <project-dir>                             # IR 0.3 -> 0.4
+node bin/astalene.mjs cues <project-dir> resolve|verify|check|migrate --json
+node bin/astalene.mjs critic <project-dir> look --json
 ```
 
 `--alpha` renders a ProRes 4444 .mov with transparency; `--fast` drafts with JPEG capture;

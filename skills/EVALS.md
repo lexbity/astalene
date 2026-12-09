@@ -29,6 +29,33 @@ having seen the process. Mirrors the Gauntlet: builder ≠ judge.
 - [ ] qc-motion: no unexplained LOW window
 ```
 
+## Fresh-critic protocol (hard requirement, v0.4)
+
+The loop is: iterate → `astalene critic <dir> <stage>` → `gates request <stage>`
+→ fresh judge reads the packet → `gates verdict <stage> --packet <name> --ship|--rework`
+→ `gates approve`. `request` refuses look/final packets whose
+`out/critic-evidence.<stage>.json` is missing, invalid, or stale against the current
+master/board/pages hashes. The verdict is a ledger event, not a mutable packet file.
+
+- The critic MUST be a **separate session** from the builder. It reads **only**
+  `packets/<stage>-NNN/` + `brief.md` + references — never the builder's session,
+  scratch notes, or the composition's authoring history.
+- `--ship` means: *"I would stake delivery on this."* `--rework` names findings
+  (with `fix` hints) that must be answered by the next packet.
+- The engine enforces **provenance and inputs, not cognition**: a verdict records
+  `by: critic:<session-id>`, `evidence_hash`, and `origin`, and non-tty acts require
+  `--attest`. Nothing mechanical can prove context separation; that is doctrine,
+  checked by the rubric item below. Honest limitation, not a hidden guarantee.
+
+### rubric (fresh-critic protocol)
+
+- [ ] verifier did not author any touched artifact this session
+- [ ] evidence file hash matches the packet's `evidence.json`
+- [ ] evidence `inputs` hashes match the current master/board/pages
+- [ ] every warn/error finding in the evidence carries an actionable `fix`
+- [ ] a `ship` verdict names the exact packet it judged
+- [ ] `rework` verdicts list findings; the fix loop produces a NEW packet
+
 ## Status rules
 
 - `draft`: SKILL.md only. Loadable, but not trusted for production.

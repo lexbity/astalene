@@ -1,14 +1,17 @@
-// Gate ledger core for astalene (v2): append-only events + review packets.
+// Gate ledger core for astalene (v3): append-only events + review packets.
 // The CLI lives in engine/gates.mjs; this module is the pure-ish core so it stays
-// unit-testable: event log IO, derived state, per-stage pins, checklist builders,
-// legacy (v1 timeline gates[]) migration. No child processes here - the CLI gathers
-// findings (qc-motion, board-import --check, probe) and this module shapes them.
+// unit-testable: event log IO (fsync-durable), derived state, per-stage pins,
+// checklist builders, verdict detectors, project lock, legacy (v1 gates[]) migration.
+// No child processes here - the CLI gathers findings and this module shapes them.
 //
 // Ledger: <project>/gates.log.jsonl - one JSON event per line, APPEND-ONLY.
-//   {event: 'request'|'approve'|'reject'|'gen-pick', stage?, at, by, origin,
-//    packet?, packet_hash?, pins?, pick?, batch?, picked?, note?}
+//   {event: 'request'|'approve'|'reject'|'gen-pick'|'verdict', stage?, at, by, origin,
+//    packet?, packet_hash?, pins?, pick?, batch?, picked?, note?,
+//    decision?, findings?, evidence_hash?, verdict_override?}
 // State is DERIVED (latest event per stage); nothing is ever overwritten. A gate is
 // an event, not a state - the rejection/revision trail IS the authorship record.
+// v3: a `verdict` event ANNOTATES a packet (lastVerdict) without changing gate state;
+// approve may carry verdict_override:{note}; all mutations hold the project lock.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,27 +30,133 @@ export const sha256File = p => {
 
 /* ---- event log ---- */
 export const logPath = dir => path.join(dir, 'gates.log.jsonl');
-export const readLog = dir => fs.existsSync(logPath(dir))
-  ? fs.readFileSync(logPath(dir), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))
-  : [];
-export const appendEvent = (dir, ev) => { fs.appendFileSync(logPath(dir), JSON.stringify(ev) + '\n'); };
+// Never silently skip a corrupt JSON line: name it with its line number (§9.1).
+// Unknown but VALID event kinds still pass through (derive ignores them).
+export function readLog(dir) {
+  if (!fs.existsSync(logPath(dir))) return [];
+  const events = [];
+  fs.readFileSync(logPath(dir), 'utf8').split('\n').forEach((l, i) => {
+    if (!l) return;
+    try { events.push(JSON.parse(l)); }
+    catch { throw cliError('ledger.corrupt-line', `${logPath(dir)}:${i + 1} is not valid JSON - repair by hand, never skip`); }
+  });
+  return events;
+}
+// D1/NFR-4: write -> fsync -> close, and reply only AFTER closeSync returns.
+// One ledger, one writer (mutations hold withLock), so the authorship record
+// survives `kill -9` immediately after the CLI answers.
+export function appendEvent(dir, ev) {
+  const fd = fs.openSync(logPath(dir), 'a');
+  try {
+    fs.writeSync(fd, JSON.stringify(ev) + '\n');
+    fs.fsyncSync(fd);
+  } finally { fs.closeSync(fd); }
+}
+
+/* ---- project lock (Q14): advisory, local-FS-only (NFS unsafe, out of scope) ----
+   mkdir is the atomic win; holder.json carries {pid,cmd,at}. Wait 100 ms up to
+   timeoutMs (default 120 s), then `lock.busy` naming the holder. A lock whose pid
+   is dead AND which is >60 s old is stolen with a printed warning. */
+export const LOCK_DIR = '.astalene-lock';
+export const cliError = (code, message) => Object.assign(new Error(`${code}: ${message}`), { code });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const readHolder = lock => {
+  try { return JSON.parse(fs.readFileSync(path.join(lock, 'holder.json'), 'utf8')); }
+  catch { return null; }
+};
+function isStale(holder) {
+  if (!holder?.pid || !holder?.at) return false;
+  let dead = false;
+  try { process.kill(holder.pid, 0); } catch { dead = true; }
+  const age = Date.now() - Date.parse(holder.at);
+  return dead && Number.isFinite(age) && age > 60000;
+}
+export async function withLock(dir, cmd, fn, { timeoutMs = 120000 } = {}) {
+  const lock = path.join(dir, LOCK_DIR);
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try { fs.mkdirSync(lock); break; }                    // atomic win
+    catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      const holder = readHolder(lock);
+      if (holder && isStale(holder)) {
+        console.warn(`gates: stealing stale lock from pid ${holder.pid} (${holder.cmd})`);
+        fs.rmSync(lock, { recursive: true, force: true });
+        continue;
+      }
+      if (Date.now() > deadline) throw cliError('lock.busy', `held by pid ${holder?.pid} (${holder?.cmd})`);
+      await sleep(100);
+    }
+  }
+  fs.writeFileSync(path.join(lock, 'holder.json'), JSON.stringify({ pid: process.pid, cmd, at: new Date().toISOString() }));
+  try { return await fn(); }
+  finally { fs.rmSync(lock, { recursive: true, force: true }); }
+}
+
+/* ---- S4: critic evidence input set (single source for critic.mjs + gates.mjs) ---- */
+export const evidencePath = (dir, stage) => path.join(dir, 'out', `critic-evidence.${stage}.json`);
+export const defaultMaster = (dir, stage, tl) => stage === 'look'
+  ? path.join(dir, 'out', 'draft.mp4')
+  : path.join(dir, tl.outputs?.find(o => o.kind === 'mp4')?.path ?? 'out/video.mp4');
+// Pure function of file CONTENTS (no mtimes): the same set request re-verifies.
+export function evidenceInputs(dir, stage, master) {
+  let tl = {};
+  try { tl = JSON.parse(fs.readFileSync(path.join(dir, 'timeline.json'), 'utf8')); } catch { /* no IR */ }
+  const mp = master ?? defaultMaster(dir, stage, tl);
+  const pagePaths = [];
+  const root = path.join(dir, tl.source?.page ?? 'index.html');
+  if (fs.existsSync(root)) pagePaths.push(root);
+  const scenes = path.join(dir, 'scenes');
+  if (fs.existsSync(scenes)) for (const d of fs.readdirSync(scenes).sort()) {
+    const p = path.join(scenes, d, 'index.html');
+    if (fs.existsSync(p)) pagePaths.push(p);
+  }
+  const bp = path.join(dir, 'board.json');
+  return {
+    master_sha256: sha256File(mp),
+    board_sha256: sha256File(bp),
+    pages: pagePaths.map(sha256File),
+    page_paths: pagePaths.map(p => path.relative(dir, p)),
+    master_path: path.relative(dir, mp),
+  };
+}
+
+/* ---- verdict policy + detectors (Q3/Q4) ---- */
+export const VERDICT_POLICY = { brief: null, concept: null, board: null, look: 'required', final: 'required' };
+// Exact (packet, decision) pair anywhere in the ledger => duplicate, refused.
+export const verdictExists = (events, packet, decision) =>
+  events.some(e => e.event === 'verdict' && e.packet === packet && e.decision === decision);
+// Latest verdict for a packet (a different decision supersedes by append order).
+export const latestVerdict = (events, packet) =>
+  events.filter(e => e.event === 'verdict' && e.packet === packet).at(-1) ?? null;
+// gen-pick dedupe (§9.2): identical (batch, picked) hash within the same ledger.
+export const pickKey = (batch, picked) =>
+  crypto.createHash('sha256').update(JSON.stringify([batch, [].concat(picked ?? [])])).digest('hex');
+export const pickDuplicate = (events, batch, picked) => {
+  const key = pickKey(batch, picked);
+  return events.some(e => e.event === 'gen-pick' && pickKey(e.batch, e.picked) === key);
+};
 
 /* ---- derived state (latest event per stage wins; history stays in the log) ---- */
 export function derive(events) {
   const st = {};
   for (const s of STAGES) st[s] = {
     state: 'pending', packet: null, pick: null, approvedAt: null, by: null, origin: null,
-    lastRequest: null, lastApprove: null, lastReject: null, last: null, lastIdx: -1,
+    lastRequest: null, lastApprove: null, lastReject: null, lastVerdict: null,
+    verdictOverride: null, last: null, lastIdx: -1,
   };
   events.forEach((ev, i) => {
     const g = ev.stage && st[ev.stage];
     if (!g) return; // gen-pick and friends carry no stage
+    // verdicts annotate the packet; they do NOT color the gate state (§6.5)
+    if (ev.event === 'verdict') { g.lastVerdict = ev; return; }
     if (ev.event === 'request') { g.lastRequest = ev; g.packet = ev.packet; }
     else if (ev.event === 'approve') {
       g.lastApprove = ev; g.approvedAt = ev.at; g.by = ev.by; g.origin = ev.origin;
       if (ev.pick) g.pick = ev.pick;
+      if (ev.verdict_override) g.verdictOverride = ev.verdict_override;
     } else if (ev.event === 'reject') g.lastReject = ev;
-    else return;
+    else return; // unknown events stay ignored (forward compatibility)
     g.last = ev; g.lastIdx = i; // append order is the truth; timestamps can collide
   });
   for (const s of STAGES) st[s].state = st[s].last ? st[s].last.event : 'pending';
@@ -59,11 +168,13 @@ export function derive(events) {
 export const chainGaps = (st, upto) =>
   STAGES.slice(0, STAGES.indexOf(upto) + 1).filter(s => st[s].state !== 'approve');
 
-// highest-numbered packet staged for a stage, optionally excluding one (the new one)
+// highest-numbered packet staged for a stage, optionally excluding one (the new one).
+// Order by NUMERIC suffix (look-12 > look-002 > look-9), never lexicographically;
+// return the packet name as staged so an unpadded legacy name still resolves.
 export function prevPacket(events, stage, exclude) {
-  const nums = events.filter(e => e.stage === stage && e.packet && e.packet !== exclude)
-    .map(e => +String(e.packet).match(/-(\d+)$/)?.[1] || 0);
-  return nums.length ? `${stage}-${String(Math.max(...nums)).padStart(3, '0')}` : null;
+  const candidates = events.filter(e => e.stage === stage && e.packet && e.packet !== exclude)
+    .map(e => ({ packet: String(e.packet), n: +(String(e.packet).match(/-(\d+)$/)?.[1] ?? 0) }));
+  return candidates.length ? candidates.reduce((best, c) => c.n > best.n ? c : best).packet : null;
 }
 
 /* ---- pins: what an approval binds (recorded at approve, re-verified at require) ---- */

@@ -43,6 +43,40 @@ projects: `astalene gates <dir> migrate` (one-shot).
 Shared QC: probe.mjs (codec/pix_fmt/BT.709/fps/duration/faststart/LUFS) + contact sheets
 (agent eyes) + human plays mp4s (human eyes) + fresh-critic pass.
 
+Findings (S1): every instrument emits `schemas/findings.schema.json` envelopes on
+`--json` (`{code, severity, message, fix, at?, evidence?}`; exit 1 iff `error`),
+with human text preserved save for `[code]` tags. `gates.mjs` and `status` consume
+those envelopes as data — no stdout scraping. `astalene status <dir>` is the
+daily gates+findings ladder; `bash scripts/gates.sh` pins the structural invariants.
+
+Critic protocol (S4): `critic <dir> <stage>` writes a timestamp-free
+`out/critic-evidence.<stage>.json` (frozen-run, pops, boundary, cue-offsets, seam)
+whose `inputs` hashes bind the master, board and pages. `gates request look|final`
+refuses stale evidence (`request.evidence-stale`), embeds it as `evidence.json` in
+the packet and promotes its warn/error findings to checklist items; `gates verdict`
+chains `evidence_hash` into the ledger. Freshness of the *judge* is doctrine in
+`skills/EVALS.md` (Q5 honest limitation: provenance and inputs, not cognition).
+
+Cue contract + IR v0.4 (S3): `board.xlsx#sound` → `cues.json` intent →
+`cues resolve` (4 anchors → integer frames, idempotent by input hash) →
+`cues verify` (acoustic onsets vs the master, bound by `master_sha256`, exact
+frame-correction hints on `cues.miss`) → `cues check` (intent-only canonical
+staleness, grid cross-check, asset license). IR v0.4 is additive: `audio.sync`
+declares the substrate (`beat|word|speech|none`), `audio.cues_ref` points at the
+generated artifact, `scenes[].reason/transition` carry cut metadata. `review-video`
+measures sync against the declared substrate; `astalene migrate` upgrades 0.3
+projects idempotently and `status` reports adoption gaps as info.
+
+Ledger v3 (S2): request → fresh-critic `verdict` → approve. The verdict is an
+append-only event keyed to the packet (`packet_hash`, `evidence_hash`, `by:
+critic:<session-id>`), never a mutable packet artifact. `look`/`final` packets
+staged now carry `verdict_required: true`; `approve` needs the latest `ship`
+verdict for that packet, or an honest `--override-verdict --note` recorded in the
+ledger and shown as `⚠ override`. Ledger appends are fsync-durable, and all gate
+mutations hold the coarse `.astalene-lock/` project lock (`--lock-timeout`, `lock.busy`,
+stale steal). Unknown valid events remain ignored; a corrupt JSON line fails loud
+(`ledger.corrupt-line`).
+
 ## Audio
 
 synth-music.py (local, deterministic) → mix → masters via mix-audio.py **two-pass
@@ -91,8 +125,10 @@ See `skills/backends/comfyui`.
 ## Command surface
 
 ```
-astalene new|lint|check|stills|draft|master|probe|sheet|qc|gates|plan|board|setup|workspace|agents|doctor
-gates subcommands: status|request|approve|reject|require|pick|migrate   (see README "Gates")
+astalene new|lint|check|stills|draft|master|probe|sheet|qc|gates|plan|board|status|cues|critic|migrate|setup|workspace|agents|doctor
+gates subcommands: status|request|approve|reject|require|pick|verdict|migrate   (see README "Gates")
+cues:    cues <dir> resolve|verify|check|migrate            (S3 cue contract)
+critic:  critic <dir> <stage>                               (S4: evidence -> request -> verdict -> approve)
 agents: coding-agent support matrix (config/agents.mjs registry: zcode, claude-code,
         opencode - skills dirs, instruction files, filmcraft MCP wiring, detection).
         filmcraft stdio (`filmcraft-cli mcp`) is DISCOVERED from existing agent configs
@@ -102,6 +138,10 @@ doctor: check ids + statuses + per-distro fixes (--json = the machine contract; 
         auto-fixes the node/python layer only - system packages stay advisory)
 engine/: seek-render.mjs  stills.mjs  contact-sheet.mjs  probe.mjs  check.mjs  qc-motion.mjs
          onsets.py  comfy.mjs  gates.mjs  gates-lib.mjs  board-import.mjs  assemble-plan.mjs
-         init.mjs  setup.mjs  workspace.mjs  synth-music.py  mix-audio.py  motion-kit.js
-tests:  npm test   (engine/test/ — gates lifecycle, provenance, pins, board doctrine)
+         init.mjs  setup.mjs  workspace.mjs  agents.mjs  synth-music.py  mix-audio.py  motion-kit.js
+         findings.mjs (envelope/validate/canonicalJson)  ff.mjs (shared ffmpeg/ffprobe)
+         review-video.mjs (sync.* findings)
+tests:  npm test   (engine/test/ — gates lifecycle, provenance, pins, board doctrine,
+         findings envelopes, probe/qc-motion/check/review-video --json, status, ff API)
+gates:  bash scripts/gates.sh   (structural grep gates, run in CI)
 ```

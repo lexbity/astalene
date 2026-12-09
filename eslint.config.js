@@ -7,9 +7,13 @@ import globals from 'globals';
 export default [
   {
     // projects = local working state; vendor = third-party minified; compositions
-    // (*.html) are prose+markup with their own gates (hyperframes lint, prover);
-    // target = cargo/tauri build output (generated assets must not be linted)
-    ignores: ['node_modules/**', 'projects/**', 'docs/**', '**/vendor/**', '**/*.html', '**/target/**'],
+    // (*.html) are prose+markup with their own gates (hyperframes lint, prover).
+    // D12: name the generated/vendor boundary inside projects explicitly - the
+    // broad projects/** ignore is the real gate, these entries document it and
+    // keep the boundary from widening silently if that ignore ever narrows;
+    // target = cargo/tauri build output (generated assets must not be linted).
+    ignores: ['node_modules/**', 'projects/**', 'projects/**/vendor/**', 'projects/**/out/**',
+      'docs/**', '**/vendor/**', '**/*.html', '**/target/**'],
   },
   js.configs.recommended,
   {
@@ -29,6 +33,7 @@ export default [
     files: [
       'engine/motion-kit.js', '**/motion-kit.js',
       'engine/check.mjs', 'engine/seek-render.mjs', 'engine/stills.mjs', 'engine/scene-build.mjs',
+      'engine/critic.mjs',
     ],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },

@@ -1,0 +1,24 @@
+<!doctype html>
+<!-- fixture-cues: 2-scene seek(t) film (0-2 hook, 2-4 light). Pure function of t. -->
+<html><head><meta charset="utf-8"><style>
+  html,body{margin:0;background:#000}
+  #stage{position:relative;width:320px;height:180px;background:#0d0f14;overflow:hidden;
+         font-family:'DejaVu Sans',sans-serif;color:#e8ecef}
+  #card{position:absolute;left:40px;top:60px;font-size:24px;font-weight:800}
+</style></head><body>
+<div id="stage"><div id="card">hook</div></div>
+<script src="motion-kit.js"></script>
+<script>
+'use strict';
+const DUR = 4, FPS = 30;
+const card = document.getElementById('card');
+window.seek = t => {
+  const s = t < 2 ? 0 : 1;
+  const v = M.vis(t, s * 2, s * 2 + 2);
+  card.textContent = s ? 'light' : 'hook';
+  M.apply(card, v) && (card.style.transform = `translateY(${((1 - v.a) * 20).toFixed(1)}px)`);
+};
+window.DURATION = DUR; window.FPS = FPS;
+document.fonts.ready.then(() => { window.seek(0); window.READY = true; });
+window.seek(0);
+</script></body></html>

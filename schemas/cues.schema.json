@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "astalene cue contract v1",
+  "description": "GENERATED artifact <project>/cues.json. Intent (cues[] minus engine-written `resolved`) comes from board.xlsx#sound via `astalene board`; engine stages write `resolved` and stage-keyed `enrichment` (music / verify). Human edits to resolution blocks are overwritten on the next resolve. `grid` is derived from IR audio.sync; verification binds to master_sha256. Local-only: cue assets are project paths, never URLs.",
+  "type": "object",
+  "required": ["version", "generated_from", "grid", "cues"],
+  "properties": {
+    "version": { "const": "1.0" },
+    "generated_from": { "type": "string" },
+    "note": { "type": "string" },
+    "grid": {
+      "type": "object",
+      "required": ["kind", "fps", "tolerance_frames"],
+      "properties": {
+        "kind": { "enum": ["beat", "word", "speech", "none"] },
+        "bpm": { "type": "number", "exclusiveMinimum": 0 },
+        "fps": { "type": "number", "exclusiveMinimum": 0 },
+        "tolerance_frames": { "type": "integer", "minimum": 0, "default": 2 }
+      },
+      "allOf": [
+        { "if": { "properties": { "kind": { "const": "beat" } } }, "then": { "required": ["bpm"] } }
+      ]
+    },
+    "cues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "t", "kind"],
+        "properties": {
+          "id": { "type": "string" },
+          "t": { "type": "number", "description": "human display hint / initial search center (Q2)" },
+          "kind": { "enum": ["sfx", "music", "ambience", "vo"] },
+          "event": { "type": "string" },
+          "spec": { "type": "string" },
+          "sync_to": { "type": "string" },
+          "anchor": {
+            "type": "object",
+            "required": ["type"],
+            "properties": {
+              "type": { "enum": ["beat", "onset", "word", "absolute"] },
+              "ref": { "type": "string", "description": "audio.<name> or a project-relative wav/onsets.json" },
+              "near_t": { "type": "number" },
+              "delta_frames": { "type": "integer" },
+              "search_ms": { "type": "number", "exclusiveMinimum": 0 },
+              "index": { "type": "integer", "minimum": 0 },
+              "regex": { "type": "string" }
+            }
+          },
+          "asset": {
+            "type": "object",
+            "required": ["path"],
+            "properties": {
+              "path": { "type": "string", "pattern": "^(?!.*:\\/\\/)", "description": "project-relative local asset; no URLs" },
+              "sha256": { "type": "string" },
+              "gain_db": { "type": "number" },
+              "license": { "type": "string", "minLength": 1 },
+              "source": { "type": "string", "minLength": 1 }
+            }
+          },
+          "resolved": {
+            "type": "object",
+            "description": "ENGINE-WRITTEN (resolveCues); overwritten on the next resolve",
+            "properties": {
+              "frame": { "type": "integer" },
+              "t": { "type": "number" },
+              "resolved_by": { "type": "string" },
+              "at": { "type": "string" },
+              "by_input_hash": { "type": "string" }
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "required": ["asset"],
+              "properties": { "asset": { "type": "object", "required": ["path"], "properties": { "path": { "pattern": "^(?!assets\\/sfx\\/)" } } } }
+            },
+            "then": { "properties": { "asset": { "required": ["license", "source"] } } }
+          }
+        ]
+      }
+    },
+    "enrichment": {
+      "type": "object",
+      "description": "ENGINE-WRITTEN stage blocks; never compared by cues check",
+      "properties": {
+        "music": {
+          "type": "object",
+          "properties": {
+            "bed": {
+              "type": "object",
+              "properties": {
+                "path": { "type": "string" },
+                "sha256": { "type": "string" },
+                "onsets_ref": { "type": "string" }
+              }
+            }
+          }
+        },
+        "verify": {
+          "type": "object",
+          "required": ["master_sha256", "results"],
+          "properties": {
+            "ran_at": { "type": "string" },
+            "master_sha256": { "type": "string" },
+            "results": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["id"],
+                "properties": {
+                  "id": { "type": "string" },
+                  "ok": { "type": ["boolean", "null"] },
+                  "found_t": { "type": ["number", "null"] },
+                  "off_frames": { "type": ["integer", "null"] },
+                  "verify": { "enum": ["acoustic", "manual"] }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
