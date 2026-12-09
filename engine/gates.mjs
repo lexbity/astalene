@@ -96,6 +96,31 @@ const collectJson = (script, args) => {
   } catch { return null; }
 };
 
+/* ---- S4: fresh critic evidence is a REQUIRED input for look/final packets ----
+   The evidence file is a pure function of (master, board.json, pages); request
+   re-hashes those inputs and refuses stale/missing/invalid evidence instead of
+   letting an unmeasured packet reach the human. */
+function requireEvidence() {
+  // out/critic-evidence.<stage>.json: the critic's pure, hash-bound evidence file
+  const p = G.evidencePath(dir, stage);
+  if (!fs.existsSync(p)) die(`request ${stage}: request.evidence-missing - run: videocrafter critic ${dirArg} ${stage}`, 2);
+  let env;
+  try { env = JSON.parse(fs.readFileSync(p, 'utf8')); }
+  catch (e) { die(`request.evidence-stale: evidence is not JSON (${e.message})`, 2); }
+  const v = F.validateEnvelope(env);
+  if (!v.ok) die(`request.evidence-stale: evidence envelope invalid: ${v.errors.join('; ')}`, 2);
+  const inputs = G.evidenceInputs(dir, stage);
+  const mismatches = [];
+  if (env.inputs?.master_path !== inputs.master_path)
+    mismatches.push(`master_path ${env.inputs?.master_path} -> ${inputs.master_path}`);
+  for (const k of ['master_sha256', 'board_sha256'])
+    if (env.inputs?.[k] !== inputs[k]) mismatches.push(`${k} ${String(env.inputs?.[k]).slice(0, 12)} -> ${String(inputs[k]).slice(0, 12)}`);
+  if (F.canonicalJson(env.inputs?.pages ?? []) !== F.canonicalJson(inputs.pages))
+    mismatches.push(`pages hashes ${(env.inputs?.pages ?? []).map(h => String(h).slice(0, 8)).join(',')} -> ${inputs.pages.map(h => h.slice(0, 8)).join(',')}`);
+  if (mismatches.length) die(`request ${stage}: request.evidence-stale - ${mismatches.join('; ')} - re-run: videocrafter critic ${dirArg} ${stage}`, 2);
+  return { env, path: p };
+}
+
 // Q4: an override is never silent - the NEXT stage's packet carries it as a finding.
 function overrideFinding(events, upto) {
   const upstream = G.STAGES.slice(0, G.STAGES.indexOf(upto));
@@ -166,6 +191,9 @@ function buildRequest(events, st) {
       else findings.push('look pins unchanged - you are approving encode + audio of the reviewed look');
     }
   }
+  // S4: check evidence AFTER the chain/artifact checks (fail with the most
+  // actionable reason first), BEFORE any packet writes.
+  const evidence = G.VERDICT_POLICY[stage] === 'required' ? requireEvidence() : null;
   if (errors.length) die(`request ${stage} refused:\n  - ${errors.join('\n  - ')}`);
 
   // numbered packet dir; artifact writes happen from here on
@@ -217,11 +245,22 @@ function buildRequest(events, st) {
     });
   }
 
+  // S4: copy the critic's evidence into the packet and hash-bind it there
+  if (evidence) {
+    const dest = path.join(pktDir, 'evidence.json');
+    fs.copyFileSync(evidence.path, dest);
+    const hash = G.sha256File(dest);
+    artifacts.push({ role: 'evidence', path: `packets/${name}/evidence.json`, hash });
+  }
+  const checklist = G.buildChecklist(stage, findings);
+  if (evidence) for (const f of evidence.env.findings.filter(x => x.severity === 'warn' || x.severity === 'error'))
+    checklist.push({ kind: 'derived', ref: f.code, item: `${f.code}: ${f.message} → ${f.fix}` });
   const packetJson = {
     tool: 'videocrafter-gates', stage, n, name, built_at: at(),
     // Q4: the requirement binds at REQUEST time; pre-upgrade packets lack the field
     ...(G.VERDICT_POLICY[stage] === 'required' ? { verdict_required: true } : {}),
-    contents: artifacts, checklist: G.buildChecklist(stage, findings), pins,
+    ...(evidence ? { evidence: { path: 'evidence.json', sha256: G.sha256File(path.join(pktDir, 'evidence.json')), tool_versions: { critic: '1.0' } } } : {}),
+    contents: artifacts, checklist, pins,
   };
   fs.writeFileSync(path.join(pktDir, 'packet.json'), JSON.stringify(packetJson, null, 2) + '\n');
   const packetHash = G.sha256File(path.join(pktDir, 'packet.json'));

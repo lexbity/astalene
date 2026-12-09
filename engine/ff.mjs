@@ -3,6 +3,7 @@
 // of each defining their own sh() and ffprobe wrappers (drift risk).
 // Frozen API: sh, ffprobeJSON, ebur128, decodeSeries, atomicWrite (+ py for the
 // three in-repo python tools; S3 gate: no direct spawnSync('python3') in cues.mjs).
+// S4 adds sceneDetect + decodeWindows for the critic's bounded pops pass.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 
@@ -49,6 +50,29 @@ export function decodeSeries(file, { fps = 4, filter = null, key = 'lavfi.signal
     `metadata=print:key=${key}:file=-`].filter(Boolean).join(',');
   const r = sh('ffmpeg', ['-nostats', '-i', file, '-vf', chain, '-f', 'null', '-']);
   return parseMetadata(r.stdout, key);
+}
+
+// Scene-change cuts (Þ>0.3 by default): showinfo's pts_time lines, sorted.
+export function sceneDetect(file, threshold = 0.3) {
+  const r = sh('ffmpeg', ['-nostats', '-i', file, '-vf', `select='gt(scene,${threshold})',showinfo`, '-f', 'null', '-']);
+  return [...r.out.matchAll(/pts_time:([0-9.]+)/g)].map(m => +m[1]).sort((a, b) => a - b);
+}
+
+// Bounded decode windows for the pops collector: ONE short ffmpeg pass per cut,
+// decoding [c - half/fpsNative … c + half/fpsNative] and returning the YDIF
+// series (tblend difference -> signalstats) for those frames only.
+export function decodeWindows(file, times, fpsNative = 30, half = 2) {
+  const windows = [];
+  for (const c of times) {
+    const span = half / fpsNative;
+    const lo = Math.max(0, c - span);
+    const r = sh('ffmpeg', ['-nostats', '-ss', lo.toFixed(4), '-i', file,
+      '-t', (2 * span + 1 / fpsNative).toFixed(4), '-vf',
+      'tblend=all_mode=difference,signalstats,metadata=print:key=lavfi.signalstats.YDIF:file=-',
+      '-f', 'null', '-']);
+    windows.push({ t: c, ydif: parseMetadata(r.stdout).map(s => s.value), ok: r.code === 0 });
+  }
+  return windows;
 }
 
 // Atomic artifact write: fn writes to <file>.vc-tmp-<pid> (or returns the

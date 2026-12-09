@@ -49,6 +49,14 @@ with human text preserved save for `[code]` tags. `gates.mjs` and `status` consu
 those envelopes as data — no stdout scraping. `videocrafter status <dir>` is the
 daily gates+findings ladder; `bash scripts/gates.sh` pins the structural invariants.
 
+Critic protocol (S4): `critic <dir> <stage>` writes a timestamp-free
+`out/critic-evidence.<stage>.json` (frozen-run, pops, boundary, cue-offsets, seam)
+whose `inputs` hashes bind the master, board and pages. `gates request look|final`
+refuses stale evidence (`request.evidence-stale`), embeds it as `evidence.json` in
+the packet and promotes its warn/error findings to checklist items; `gates verdict`
+chains `evidence_hash` into the ledger. Freshness of the *judge* is doctrine in
+`skills/EVALS.md` (Q5 honest limitation: provenance and inputs, not cognition).
+
 Cue contract + IR v0.4 (S3): `board.xlsx#sound` → `cues.json` intent →
 `cues resolve` (4 anchors → integer frames, idempotent by input hash) →
 `cues verify` (acoustic onsets vs the master, bound by `master_sha256`, exact
@@ -119,6 +127,7 @@ See `skills/backends/comfyui`.
 ```
 videocrafter new|lint|check|stills|draft|master|probe|sheet|gates|plan|board|status|doctor
 videocrafter cues <dir> resolve|verify|check|migrate   migrate <dir>   (S3)
+videocrafter critic <dir> <stage>                    (S4: evidence -> request -> verdict -> approve)
 gates subcommands: status|request|approve|reject|require|pick|migrate|verdict   (see README "Gates")
 engine/: seek-render.mjs  stills.mjs  contact-sheet.mjs  probe.mjs  check.mjs  qc-motion.mjs
          onsets.py  comfy.mjs  gates.mjs  gates-lib.mjs  board-import.mjs  assemble-plan.mjs

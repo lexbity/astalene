@@ -59,4 +59,20 @@ else
   bad "S3 schema/config/helper missing"
 fi
 
+# --- S4: critic protocol ---
+if grep -q "critic-evidence" engine/gates.mjs; then
+  ok "gates request consumes critic evidence"
+else
+  bad "critic-evidence missing from gates request path"
+fi
+
+hits=$(grep -n "performance.now" engine/critic.mjs 2>/dev/null || true)
+[ -z "$hits" ] && ok "critic evidence is deterministic (no performance.now)" || bad "critic evidence uses wall clock" "$hits"
+
+if grep -q "Fresh-critic protocol" skills/EVALS.md && grep -q "not cognition" README.md; then
+  ok "fresh-critic doctrine + Q5 honest limitation documented"
+else
+  bad "critic doctrine/honest limitation missing"
+fi
+
 exit "$bad"

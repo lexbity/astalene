@@ -16,6 +16,7 @@
 //   videocrafter plan <dir>                  filmcraft assembly plan
 //   videocrafter status <dir> [--json]      consolidated gates + findings ladder (S1 v1)
 //   videocrafter cues <dir> resolve|verify|check|migrate   cue contract (S3)
+//   videocrafter critic <dir> <stage>           fresh-critic evidence (S4)
 //   videocrafter migrate <dir>              IR 0.3->0.4 + cues migrate (idempotent)
 //   videocrafter doctor                      environment check
 import { spawnSync } from 'node:child_process';
@@ -202,6 +203,14 @@ switch (cmd) {
     else process.exit(runCode('cues.mjs', args));
     break;
   }
+  case 'critic': {
+    if (!target || !rest[0] || rest[0].startsWith('--')) die('critic <project-dir> <stage> [--master f] [--json] [--force]');
+    const args = [target, ...rest];
+    await G.withLock(path.resolve(target), `critic ${rest[0]}`, async () => {
+      process.exitCode = runCode('critic.mjs', args);
+    }, { timeoutMs: lockMs() });
+    break;
+  }
   case 'migrate': {
     if (!target) die('migrate <project-dir>');
     await G.withLock(path.resolve(target), 'migrate', async () => {
@@ -379,5 +388,5 @@ switch (cmd) {
     break;
   }
   default:
-    die(`unknown command "${cmd ?? ''}" - new | lint | check | stills | draft | master | probe | sheet | qc | gates | plan | status | cues | migrate | doctor`); // gates subcommands: status|request|approve|reject|require|pick|migrate|verdict
+    die(`unknown command "${cmd ?? ''}" - new | lint | check | stills | draft | master | probe | sheet | qc | gates | plan | status | cues | critic | migrate | doctor`); // gates subcommands: status|request|approve|reject|require|pick|migrate|verdict
 }

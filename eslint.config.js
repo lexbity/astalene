@@ -32,6 +32,7 @@ export default [
     files: [
       'engine/motion-kit.js', '**/motion-kit.js',
       'engine/check.mjs', 'engine/seek-render.mjs', 'engine/stills.mjs', 'engine/scene-build.mjs',
+      'engine/critic.mjs',
     ],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },

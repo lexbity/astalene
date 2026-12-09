@@ -93,6 +93,34 @@ export async function withLock(dir, cmd, fn, { timeoutMs = 120000 } = {}) {
   finally { fs.rmSync(lock, { recursive: true, force: true }); }
 }
 
+/* ---- S4: critic evidence input set (single source for critic.mjs + gates.mjs) ---- */
+export const evidencePath = (dir, stage) => path.join(dir, 'out', `critic-evidence.${stage}.json`);
+export const defaultMaster = (dir, stage, tl) => stage === 'look'
+  ? path.join(dir, 'out', 'draft.mp4')
+  : path.join(dir, tl.outputs?.find(o => o.kind === 'mp4')?.path ?? 'out/video.mp4');
+// Pure function of file CONTENTS (no mtimes): the same set request re-verifies.
+export function evidenceInputs(dir, stage, master) {
+  let tl = {};
+  try { tl = JSON.parse(fs.readFileSync(path.join(dir, 'timeline.json'), 'utf8')); } catch { /* no IR */ }
+  const mp = master ?? defaultMaster(dir, stage, tl);
+  const pagePaths = [];
+  const root = path.join(dir, tl.source?.page ?? 'index.html');
+  if (fs.existsSync(root)) pagePaths.push(root);
+  const scenes = path.join(dir, 'scenes');
+  if (fs.existsSync(scenes)) for (const d of fs.readdirSync(scenes).sort()) {
+    const p = path.join(scenes, d, 'index.html');
+    if (fs.existsSync(p)) pagePaths.push(p);
+  }
+  const bp = path.join(dir, 'board.json');
+  return {
+    master_sha256: sha256File(mp),
+    board_sha256: sha256File(bp),
+    pages: pagePaths.map(sha256File),
+    page_paths: pagePaths.map(p => path.relative(dir, p)),
+    master_path: path.relative(dir, mp),
+  };
+}
+
 /* ---- verdict policy + detectors (Q3/Q4) ---- */
 export const VERDICT_POLICY = { brief: null, concept: null, board: null, look: 'required', final: 'required' };
 // Exact (packet, decision) pair anywhere in the ledger => duplicate, refused.

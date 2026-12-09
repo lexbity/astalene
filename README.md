@@ -80,6 +80,24 @@ from a trailing `[code]` tag on warn/error lines, so existing scripts keep worki
 `videocrafter status <dir> [--json]` prints the gates ladder plus machine-collected
 findings; `bash scripts/gates.sh` runs the structural grep gates in CI.
 
+## Critic protocol (`critic`)
+
+`videocrafter critic <dir> <stage> [--master f] [--json] [--force]` writes
+`out/critic-evidence.<stage>.json`: a findings envelope + per-collector summaries +
+`inputs:{master_sha256, board_sha256, pages:[sha]}`. Collectors: `frozen-run` (4 fps
+YDIF, longest static run, final-2 s hold exemption), `pops` (bounded decode at
+scene cuts, >6× film median ⇒ `critic.pop`), `boundary` (review matrix ±1 frame,
+`critic.boundary-black`), `cue-offsets` (carries `cues.miss` from cues verify), and
+`seam` (only when `window.LOOP === true`). The file has no timestamps — it is a pure
+function of its inputs — and is written atomically.
+
+`gates request look|final` refuses stale/missing/invalid evidence
+(`request.evidence-stale`), copies it into the packet as `evidence.json`, and adds
+its warn/error findings to the checklist; `gates verdict` binds that hash in the
+ledger. **Honest limitation (Q5)**: the engine enforces provenance and inputs, not cognition.
+Session separation is doctrine in `skills/EVALS.md` with a rubric item, not something
+the engine can mechanically prove.
+
 ## Cue contract & IR v0.4 (`cues`)
 
 The sound sheet (`board.xlsx#sound`) is now a real artifact: `videocrafter board <dir>`
@@ -117,6 +135,7 @@ node engine/contact-sheet.mjs examples/fixture/out/video.mp4 --frames 12   # loo
 node bin/videocrafter.mjs status examples/fixture --json                    # gates + findings
 node bin/videocrafter.mjs migrate <project-dir>                             # IR 0.3 -> 0.4
 node bin/videocrafter.mjs cues <project-dir> resolve|verify|check|migrate --json
+node bin/videocrafter.mjs critic <project-dir> look --json
 ```
 
 `--alpha` renders a ProRes 4444 .mov with transparency; `--fast` drafts with JPEG capture;

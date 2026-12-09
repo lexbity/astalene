@@ -125,8 +125,13 @@ node engine/contact-sheet.mjs out/video.mp4 --frames 12      # 6. final visual c
 
 Rules: **never ship an un-probed render; never review motion before the stills are right**.
 You cannot watch video - the sheet IS your eyes. Read it before every claim of "done".
-Fresh-critic pass: after you think it's done, generate a sheet and critique it as if
-someone else made it (list 3 concrete problems; fix them; only then deliver).
+Fresh-critic pass (v0.4 protocol): after you think it's done,
+`videocrafter critic <dir> <stage>` collects numeric evidence → `gates request <stage>`
+stages a packet that requires that evidence → a **separate session** judges the packet
+→ `gates verdict <stage> --packet <name> --ship|--rework` → `gates approve`. List
+3 concrete problems (with fixes); a `ship` verdict means "I would stake delivery on
+this". The engine enforces provenance/inputs, not cognition; session separation is
+doctrine (`skills/EVALS.md`, rubric item), not a mechanical guarantee.
 
 ## Gotchas ledger (earned, keep growing)
 
