@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertEnvelope, hasCode } from './helpers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -44,4 +45,38 @@ test('new scaffolds a project through the dispatcher (v0.3, ledger empty)', () =
   const status = run('gates', path.join(path.relative(ROOT, dir), 'clismoke'), 'status');
   assert.equal(status.status, 0, status.stderr);
   assert.match(status.stdout, /empty, all pending/);
+});
+
+/* ---- S1: status v1 (gates ladder + machine-collected findings) ---- */
+
+test('status prints the gates ladder and exits 0 on the fixture', () => {
+  const r = run('status', 'examples/fixture');
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.match(r.stdout, /status: fixture/);
+  assert.match(r.stdout, /brief/);
+  assert.match(r.stdout, /✓ concept/);
+  assert.match(r.stdout, /· final/);
+});
+
+test('status --json emits a schema-valid envelope with status.gate info findings', () => {
+  const r = run('status', 'examples/fixture', '--json');
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  const env = assertEnvelope(r.stdout, 'status --json');
+  assert.equal(env.tool, 'status');
+  assert.equal(env.project, 'fixture');
+  assert.equal(env.findings.filter(f => f.code === 'status.gate').length, 5);
+  assert.equal(hasCode(env, 'status.gate', 'info'), true);
+});
+
+test('status.invalid-envelope: a doctored fake tool on PATH is refused, never silent', () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'vc-fake-tool-'));
+  const fake = path.join(bin, 'vc-probe');
+  fs.writeFileSync(fake, '#!/usr/bin/env node\nconsole.log(JSON.stringify({tool:"probe",findings:[{code:"BAD",severity:"error",message:"m",fix:""}]}));\n');
+  fs.chmodSync(fake, 0o755);
+  const r = spawnSync(process.execPath,
+    [BIN, 'status', 'examples/fixture', '--json'],
+    { encoding: 'utf8', env: { ...process.env, PATH: bin + path.delimiter + process.env.PATH } });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /status\.invalid-envelope/);
+  assert.match(r.stderr, /probe/);
 });

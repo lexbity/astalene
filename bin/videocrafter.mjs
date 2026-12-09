@@ -14,11 +14,15 @@
 //   videocrafter gates <dir> <status|request|approve|reject|require|pick|migrate> [stage]
 //                                            human gate ledger (append-only events + packets)
 //   videocrafter plan <dir>                  filmcraft assembly plan
+//   videocrafter status <dir> [--json]      consolidated gates + findings ladder (S1 v1)
 //   videocrafter doctor                      environment check
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as G from '../engine/gates-lib.mjs';
+import * as F from '../engine/findings.mjs';
+import { sh } from '../engine/ff.mjs';
 
 const ENGINE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'engine');
 const ROOT = path.dirname(ENGINE);
@@ -35,6 +39,43 @@ const tl = dir => { const p = path.resolve(dir, 'timeline.json'); return fs.exis
 const backendOf = dir => tl(dir)?.backend ?? 'hyperframes';
 const pageOf = dir => path.join(path.resolve(dir), tl(dir)?.source?.page ?? 'index.html');
 const absPath = (dir, p) => (path.isAbsolute(p) ? p : path.join(path.resolve(dir), p));
+
+/* ---- status collector: instruments as DATA, never stdout scraping (D2) ----
+   tools: [{name, args}]. Each tool runs with --json; its envelope is schema-
+   validated before any finding reaches the status view. A PATH override
+   `vc-<name>` lets tests (and operators) substitute a tool honestly. */
+const STATUS_SCRIPTS = { probe: 'probe.mjs', 'qc-motion': 'qc-motion.mjs', 'board-import': 'board-import.mjs' };
+function toolCommand(name) {
+  const alias = `vc-${name}`;
+  const hit = (process.env.PATH ?? '').split(path.delimiter)
+    .map(b => path.join(b, alias))
+    .find(p => { try { fs.accessSync(p, fs.constants.X_OK); return true; } catch { return false; } });
+  return hit ? [hit, []] : [process.execPath, [path.join(ENGINE, STATUS_SCRIPTS[name])]];
+}
+function collectFindings(dir, tools) {
+  const findings = [];
+  for (const t of tools) {
+    const [cmd, pre] = toolCommand(t.name);
+    const r = sh(cmd, [...pre, ...t.args, '--json']);
+    let env;
+    try { env = JSON.parse(r.stdout); } catch { die(`status.invalid-envelope: ${t.name}: stdout is not a JSON envelope`); }
+    const v = F.validateEnvelope(env);
+    if (!v.ok) die(`status.invalid-envelope: ${t.name}: ${v.errors.join('; ')}`);
+    findings.push(...env.findings);
+  }
+  return findings;
+}
+function statusTools(dir) {
+  const tools = [];
+  const bx = path.join(dir, 'board.xlsx');
+  if (fs.existsSync(bx)) tools.push({ name: 'board-import', args: [bx, dir, '--check'] });
+  const video = ['out/video.mp4', 'out/draft.mp4'].map(p => path.join(dir, p)).find(fs.existsSync);
+  if (video) {
+    tools.push({ name: 'probe', args: [video] });
+    tools.push({ name: 'qc-motion', args: [video] });
+  }
+  return tools;
+}
 // concat scenes[] (per-scene intermediates, trims respected) into outPath with the concat gate
 function assembleScenes(dir, t, mode, outPath) {
   const scenes = t.scenes ?? [];
@@ -109,6 +150,42 @@ switch (cmd) {
   }
   case 'sheet': run('contact-sheet.mjs', target ? [target, ...rest] : process.argv.slice(3)); break;
   case 'probe': run('probe.mjs', target ? [target, ...rest] : process.argv.slice(3)); break;
+  case 'status': {
+    if (!target) die('status <project-dir> [--json]');
+    const dir = path.resolve(target);
+    const tlPath = path.join(dir, 'timeline.json');
+    if (!fs.existsSync(tlPath)) die(`status: no timeline.json in ${target}`);
+    const t = JSON.parse(fs.readFileSync(tlPath, 'utf8'));
+    const project = t.project ?? path.basename(dir);
+    const events = fs.existsSync(G.logPath(dir)) ? G.readLog(dir) : [];
+    const st = G.derive(events);
+    const findings = collectFindings(dir, statusTools(dir));
+    const gateFindings = G.STAGES.map(s => F.finding('status.gate', 'info',
+      `${s}: ${st[s].state === 'request' ? `staged ${st[s].packet} - awaiting human` : st[s].state}${st[s].approvedAt ? ' ' + st[s].approvedAt : ''}`,
+      'see: videocrafter gates <dir> status', { at: s, evidence: { state: st[s].state, packet: st[s].packet, by: st[s].by, origin: st[s].origin } }));
+    if (rest.includes('--json')) {
+      F.emit('status', project, [...gateFindings, ...findings], { json: true });
+      process.exitCode = F.exitCode(findings);
+      break;
+    }
+    console.log(`status: ${project} — ledger ${events.length ? 'gates.log.jsonl' : '(empty, all pending)'}`);
+    const mark = { approve: '✓', reject: '✗', request: '▸', pending: '·' };
+    for (const s of G.STAGES) {
+      const g = st[s];
+      const bits = [
+        g.state === 'request' ? `staged ${g.packet} - awaiting human` : g.state,
+        g.approvedAt ?? '', g.by ? `${g.by}·${g.origin}` : '',
+        g.pick ? `pick=${g.pick}` : '', (g.last?.note ?? '').slice(0, 60),
+      ].filter(Boolean);
+      console.log(`  ${mark[g.state] ?? '·'} ${s.padEnd(8)} ${bits.join('  ')}`);
+    }
+    for (const p of events.filter(e => e.event === 'gen-pick'))
+      console.log(`  ⭑ gen-pick ${p.batch}: picked ${[].concat(p.picked ?? []).join(', ')} [${p.origin}]`);
+    if (findings.length) F.emit('status', project, findings, { json: false });
+    else console.log('  findings: none (clean)');
+    process.exitCode = F.exitCode(findings);
+    break;
+  }
   case 'qc': {
     // post-assembly QC for filmcraft-exported masters: spec gate + motion density + sheet
     if (!target) die('qc <project-dir> [video.mp4]');
@@ -227,5 +304,5 @@ switch (cmd) {
     break;
   }
   default:
-    die(`unknown command "${cmd ?? ''}" - new | lint | check | stills | draft | master | probe | sheet | qc | gates | plan | doctor`); // gates subcommands: status|request|approve|reject|require|pick|migrate
+    die(`unknown command "${cmd ?? ''}" - new | lint | check | stills | draft | master | probe | sheet | qc | gates | plan | status | doctor`); // gates subcommands: status|request|approve|reject|require|pick|migrate
 }

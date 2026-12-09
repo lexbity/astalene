@@ -7,8 +7,12 @@ import globals from 'globals';
 export default [
   {
     // projects = local working state; vendor = third-party minified; compositions
-    // (*.html) are prose+markup with their own gates (hyperframes lint, prover)
-    ignores: ['node_modules/**', 'projects/**', 'docs/**', '**/vendor/**', '**/*.html'],
+    // (*.html) are prose+markup with their own gates (hyperframes lint, prover).
+    // D12: name the generated/vendor boundary inside projects explicitly - the
+    // broad projects/** ignore is the real gate, these entries document it and
+    // keep the boundary from widening silently if that ignore ever narrows.
+    ignores: ['node_modules/**', 'projects/**', 'projects/**/vendor/**', 'projects/**/out/**',
+      'docs/**', '**/vendor/**', '**/*.html'],
   },
   js.configs.recommended,
   {

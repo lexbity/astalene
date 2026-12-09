@@ -22,6 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as G from './gates-lib.mjs';
+import * as F from './findings.mjs';
 
 const ENGINE = path.dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -72,6 +73,16 @@ const packetNums = (dir2, stage) => fs.existsSync(path.join(dir2, 'packets'))
       .map(d => +d.match(/-(\d+)$/)?.[1] || 0) : [];
 const runNode = (script, args) => spawnSync(process.execPath, [path.join(ENGINE, script), ...args], { encoding: 'utf8' });
 const runFF = args => spawnSync('ffmpeg', ['-y', '-loglevel', 'error', ...args], { encoding: 'utf8' });
+// consume instruments as DATA, not stdout scrapes (D2): --json + schema validation.
+// null = the tool could not produce a valid envelope (fail soft into a checklist item).
+const collectJson = (script, args) => {
+  const r = runNode(script, [...args, '--json']);
+  if (r.error || ![0, 1].includes(r.status)) return null;
+  try {
+    const env = JSON.parse(r.stdout);
+    return F.validateEnvelope(env).ok ? { env, status: r.status } : null;
+  } catch { return null; }
+};
 
 // gather findings + build the packet for a stage. Findings fail soft (they become
 // checklist items the human verifies); missing REQUIRED artifacts refuse staging.
@@ -110,10 +121,11 @@ function buildRequest(events, st) {
     if (!fs.existsSync(bx) && !fs.existsSync(path.join(dir, 'board.json'))) errors.push('no board.xlsx / board.json - plan the film first');
     else if (!fs.existsSync(bx)) findings.push('no board.xlsx (legacy project) - board.json is the only plan record');
     else {
-      const r = runNode('board-import.mjs', [bx, dir, '--check']);
-      if (r.status) errors.push(`board import check failed:\n${((r.stderr || r.stdout || '') + '').trim()}`);
-      const warns = (r.stdout ?? '').split('\n').filter(l => l.includes('warn '));
-      if (warns.length) findings.push(`${warns.length} board warning(s) accepted at import - re-read them:\n${warns.slice(0, 5).map(w => '   ' + w.trim()).join('\n')}${warns.length > 5 ? '\n   +more' : ''}`);
+      const c = collectJson('board-import.mjs', [bx, dir, '--check']);
+      const errs = c?.env.findings.filter(f => f.severity === 'error').map(f => f.message) ?? [];
+      if (!c || c.status) errors.push(`board import check failed:\n${errs.join('\n') || 'board-import --check produced no valid findings envelope'}`);
+      const warns = c?.env.findings.filter(f => f.severity === 'warn') ?? [];
+      if (warns.length) findings.push(`${warns.length} board warning(s) accepted at import - re-read them:\n${warns.slice(0, 5).map(w => '   ' + w.message).join('\n')}${warns.length > 5 ? '\n   +more' : ''}`);
     }
   } else if (stage === 'look') {
     const draft = path.join(dir, 'out', 'draft.mp4');
@@ -144,10 +156,10 @@ function buildRequest(events, st) {
 
   if (stage === 'look') {
     const draft = path.join(dir, 'out', 'draft.mp4');
-    const qm = runNode('qc-motion.mjs', [draft]);
-    const lows = (qm.stdout ?? '').split('\n').filter(l => l.includes('LOW')).map(l => l.trim());
+    const qm = collectJson('qc-motion.mjs', [draft]);
+    const lows = qm?.env.findings.filter(f => f.code === 'motion.low-window').map(f => f.message.trim()) ?? [];
     if (lows.length) findings.push(`qc-motion flags ${lows.length} near-static window(s): ${lows.slice(0, 3).join(' | ')}${lows.length > 3 ? ' +more' : ''} - the board should name each as 'hold'`);
-    if (qm.status) findings.push('(qc-motion could not run - review motion by eye)');
+    if (!qm || qm.status) findings.push('(qc-motion could not run - review motion by eye)');
     keep(() => {
       const cs = runNode('contact-sheet.mjs', [draft, path.join(pktDir, 'sheet.jpg'), '--frames', '12']);
       if (cs.status) throw new Error('contact sheet failed - review the draft directly');
@@ -175,9 +187,9 @@ function buildRequest(events, st) {
   } else if (stage === 'final') {
     const master = path.join(dir, 'out', 'video.mp4');
     keep(() => {
-      const pr = runNode('probe.mjs', [master]);
-      const raw = (pr.stdout ?? '').slice((pr.stdout ?? '').indexOf('{'), (pr.stdout ?? '').lastIndexOf('}') + 1);
-      const report = JSON.parse(raw);
+      const pr = collectJson('probe.mjs', [master]);
+      const report = pr?.env.report;
+      if (!report) throw new Error('probe --json produced no report');
       fs.writeFileSync(path.join(pktDir, 'probe.json'), JSON.stringify(report, null, 2) + '\n');
       artifacts.push({ role: 'probe', path: `packets/${name}/probe.json`, hash: G.sha256File(path.join(pktDir, 'probe.json')) });
       findings.push(`probe: ${report.width}x${report.height}@${report.fps} ${report.duration}s, ${report.lufs != null ? report.lufs + ' LUFS' : 'no audio'}, tp ${report.true_peak ?? 'n/a'}, faststart ${report.faststart ? 'yes' : 'NO'}`);
@@ -317,8 +329,8 @@ switch (cmd) {
         console.error('gates: BLOCKED - concept approved without a structured pick (re-request, then approve --pick)'); blocked = true; continue;
       }
       if (s === 'board' && fs.existsSync(path.join(dir, 'board.xlsx'))) {
-        const r = runNode('board-import.mjs', [path.join(dir, 'board.xlsx'), dir, '--check']);
-        if (r.status) { console.error('gates: BLOCKED - board.json does not match board.xlsx (the composition may be authored from a stale plan)'); blocked = true; continue; }
+        const c = collectJson('board-import.mjs', [path.join(dir, 'board.xlsx'), dir, '--check']);
+        if (!c || c.status) { console.error('gates: BLOCKED - board.json does not match board.xlsx (the composition may be authored from a stale plan)'); blocked = true; continue; }
       }
       if (s === 'look' && ev.origin === 'migrated' && !(ev.pins ?? []).some(p => p.role === 'composition'))
         console.log(`  warn  ${s}: legacy approval does not pin the composition - re-request look to bind it`);

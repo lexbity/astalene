@@ -10,6 +10,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as XLSXns from 'xlsx';
+import { assertEnvelope, hasCode, codesOf } from './helpers.mjs';
+import { canonicalJson } from '../findings.mjs';
 
 const XLSX = XLSXns.default ?? XLSXns;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -122,4 +124,97 @@ test('--check still surfaces doctrine warnings without writing', () => {
   const r = importBoard(f, dir, ['--check']);
   assert.equal(r.status, 1); // stale (no board.json yet) ...
   assert.match(r.stdout, /ceiling/); // ... but warnings still print for the packet checklist
+});
+
+/* ---- S1: findings envelope + canonical staleness (D8) ---- */
+
+test('--json: clean import emits a schema-valid board-import envelope', () => {
+  const dir = tmp();
+  const f = writeBoard(dir, [['s1', 0, 3, 'hook', '']]);
+  const r = importBoard(f, dir, ['--json']);
+  assert.equal(r.status, 0, r.stderr);
+  const env = assertEnvelope(r.stdout, 'board-import --json');
+  assert.equal(env.tool, 'board-import');
+  assert.deepEqual(env.findings, []);
+  const bj = JSON.parse(fs.readFileSync(path.join(dir, 'board.json'), 'utf8'));
+  assert.equal(bj.sections.length, 1);
+});
+
+test('--json: doctrine errors and warnings carry named board.* codes', () => {
+  const bad = tmp();
+  const f = writeBoard(bad, [['s1', 0, 4, 'a', ''], ['s2', 3, 6, 'b', '']]);
+  const r = importBoard(f, bad, ['--json']);
+  assert.equal(r.status, 1);
+  const env = assertEnvelope(r.stdout, 'board overlap');
+  assert.equal(hasCode(env, 'board.overlap', 'error'), true);
+  assert.ok(env.findings.find(x => x.code === 'board.overlap').fix.trim());
+
+  const missing = tmp();
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['id', 'in', 'out'], ['s1', 0, 3]]), 'board');
+  const f2 = path.join(missing, 'b.xlsx');
+  XLSX.writeFile(wb, f2);
+  const r2 = importBoard(f2, missing, ['--json']);
+  assert.equal(r2.status, 1);
+  assert.equal(hasCode(assertEnvelope(r2.stdout, 'missing column'), 'board.missing-column', 'error'), true);
+
+  const badWindow = tmp();
+  const r3 = importBoard(writeBoard(badWindow, [['s1', 5, 2, 'backwards', '']]), badWindow, ['--json']);
+  assert.equal(hasCode(assertEnvelope(r3.stdout, 'bad window'), 'board.bad-window', 'error'), true);
+
+  const warns = tmp();
+  const r4 = importBoard(writeBoard(warns, [
+    ['s1', 0, 1, 'one two three four five six seven eight nine ten', ''],
+    ['s2', 3, 10, 'breathe', ''],
+  ]), warns, ['--json']);
+  assert.equal(r4.status, 0); // warnings never block
+  const env4 = assertEnvelope(r4.stdout, 'board warnings');
+  for (const code of ['board.budget', 'board.gap', 'board.ceiling'])
+    assert.equal(hasCode(env4, code, 'warn'), true, `${code} missing from ${JSON.stringify(codesOf(env4))}`);
+});
+
+test('--check --json: stale board.json is a board.stale error, not silent', () => {
+  const dir = tmp();
+  const f = writeBoard(dir, [['s1', 0, 3, 'hook', '']]);
+  importBoard(f, dir);
+  const bj = JSON.parse(fs.readFileSync(path.join(dir, 'board.json'), 'utf8'));
+  bj.sections[0].text = 'doctored';
+  fs.writeFileSync(path.join(dir, 'board.json'), JSON.stringify(bj, null, 2) + '\n');
+  const r = importBoard(f, dir, ['--check', '--json']);
+  assert.equal(r.status, 1);
+  const env = assertEnvelope(r.stdout, 'board --check --json stale');
+  assert.equal(hasCode(env, 'board.stale', 'error'), true);
+  assert.equal(importBoard(f, dir).status, 0); // re-import restores the generated plan
+  const clean = importBoard(f, dir, ['--check', '--json']);
+  assert.equal(clean.status, 0, clean.stderr + clean.stdout);
+});
+
+test('canonical staleness: reordered JSON keys are NOT drift (D8)', () => {
+  const dir = tmp();
+  const f = writeBoard(dir, [['s1', 0, 3, 'hook', ''], ['s2', 3, 6, 'beat two', 'hold']]);
+  assert.equal(importBoard(f, dir).status, 0);
+  const p = path.join(dir, 'board.json');
+  const bj = JSON.parse(fs.readFileSync(p, 'utf8'));
+  const reverse = o => Object.fromEntries(Object.entries(o).reverse());
+  const shuffled = reverse(bj);
+  shuffled.sections = bj.sections.map(reverse);
+  assert.notEqual(JSON.stringify(shuffled), JSON.stringify(bj)); // prove the keys really moved
+  fs.writeFileSync(p, JSON.stringify(shuffled, null, 2) + '\n');
+  const c = importBoard(f, dir, ['--check']);
+  assert.equal(c.status, 0, c.stderr + c.stdout);
+  assert.match(c.stdout, /check OK/);
+  // canonicalJson is the mechanism, not luck
+  assert.equal(canonicalJson(shuffled.sections), canonicalJson(bj.sections));
+  const cj = importBoard(f, dir, ['--check', '--json']);
+  assert.equal(cj.status, 0);
+  assert.deepEqual(codesOf(assertEnvelope(cj.stdout, 'canonical --json')), []);
+});
+
+test('human warnings keep their format and gain [code] tags', () => {
+  const dir = tmp();
+  const f = writeBoard(dir, [['s1', 0, 7, 'breathe', ''], ['s2', 9, 12, 'more', '']]);
+  const r = importBoard(f, dir);
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, / {2}warn {2}.*ceiling.*\[board\.ceiling\]/);
+  assert.match(r.stdout, / {2}warn {2}.*gap.*\[board\.gap\]/);
 });

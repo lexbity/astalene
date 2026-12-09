@@ -45,6 +45,26 @@ re-verifies every pin plus the whole upstream chain.
 - `gates migrate` converts v1 `timeline.json gates[]` projects (one-shot).
 - `gates pick` records ComfyUI candidate picks (the human selection act) in the ledger.
 
+## Findings standard (`--json`)
+
+Every analysis instrument (`probe`, `check`, `qc-motion`, `review-video`,
+`board-import`, `check`, `status`) emits the same findings envelope on `--json`,
+validated against `schemas/findings.schema.json`:
+
+```json
+{ "tool": "probe", "project": "fixture", "at": "…",
+  "findings": [ { "code": "probe.faststart", "severity": "error",
+                  "message": "faststart: moov not before mdat",
+                  "fix": "re-master with seek-render --subframes 4 (movflags +faststart)",
+                  "evidence": { "moov_offset": 2211849 } } ] }
+```
+
+Codes are `namespace.metric`; every `warn`/`error` carries an actionable `fix`;
+the process exits 1 iff any finding is an `error`. Human output is unchanged apart
+from a trailing `[code]` tag on warn/error lines, so existing scripts keep working.
+`videocrafter status <dir> [--json]` prints the gates ladder plus machine-collected
+findings; `bash scripts/gates.sh` runs the structural grep gates in CI.
+
 ## Usage
 
 ```bash
@@ -53,6 +73,7 @@ node engine/check.mjs examples/fixture/index.html          # determinism gate
 node engine/seek-render.mjs examples/fixture/index.html examples/fixture/out/video.mp4 --subframes 4
 node engine/probe.mjs examples/fixture/out/video.mp4 --expect width:1920,height:1080,fps:30,dur:6,faststart:yes
 node engine/contact-sheet.mjs examples/fixture/out/video.mp4 --frames 12   # look at it
+node bin/videocrafter.mjs status examples/fixture --json                    # gates + findings
 ```
 
 `--alpha` renders a ProRes 4444 .mov with transparency; `--fast` drafts with JPEG capture;

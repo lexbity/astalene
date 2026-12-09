@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "videocrafter findings envelope v1",
+  "description": "Every analysis instrument emits this envelope on --json. Codes are namespace.metric, namespaced by tool (probe.*, board.*, motion.*, check.*, cues.*, style.*, critic.*, assemble.*, sync.*, status.*). A process exits 1 iff any finding has severity 'error'. Extra top-level fields are allowed so instruments can attach raw reports / input hashes without a second grammar.",
+  "type": "object",
+  "required": ["tool", "findings"],
+  "properties": {
+    "tool": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "project": { "type": "string" },
+    "at": { "type": "string" },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code", "severity", "message", "fix"],
+        "properties": {
+          "code": { "type": "string", "pattern": "^[a-z]+\\.[a-z0-9-]+(\\.[a-z0-9-]+)*$" },
+          "severity": { "enum": ["error", "warn", "info"] },
+          "message": { "type": "string", "minLength": 1 },
+          "fix": { "type": "string", "minLength": 1 },
+          "at": { "type": "string" },
+          "evidence": { "type": ["object", "number", "string", "boolean", "null"] }
+        }
+      }
+    }
+  }
+}

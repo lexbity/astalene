@@ -43,6 +43,12 @@ projects: `videocrafter gates <dir> migrate` (one-shot).
 Shared QC: probe.mjs (codec/pix_fmt/BT.709/fps/duration/faststart/LUFS) + contact sheets
 (agent eyes) + human plays mp4s (human eyes) + fresh-critic pass.
 
+Findings (S1): every instrument emits `schemas/findings.schema.json` envelopes on
+`--json` (`{code, severity, message, fix, at?, evidence?}`; exit 1 iff `error`),
+with human text preserved save for `[code]` tags. `gates.mjs` and `status` consume
+those envelopes as data — no stdout scraping. `videocrafter status <dir>` is the
+daily gates+findings ladder; `bash scripts/gates.sh` pins the structural invariants.
+
 ## Audio
 
 synth-music.py (local, deterministic) → mix → masters via mix-audio.py **two-pass
@@ -91,10 +97,14 @@ See `skills/backends/comfyui`.
 ## Command surface
 
 ```
-videocrafter new|lint|check|stills|draft|master|probe|sheet|gates|plan|board|doctor
+videocrafter new|lint|check|stills|draft|master|probe|sheet|gates|plan|board|status|doctor
 gates subcommands: status|request|approve|reject|require|pick|migrate   (see README "Gates")
 engine/: seek-render.mjs  stills.mjs  contact-sheet.mjs  probe.mjs  check.mjs  qc-motion.mjs
          onsets.py  comfy.mjs  gates.mjs  gates-lib.mjs  board-import.mjs  assemble-plan.mjs
          init.mjs  synth-music.py  mix-audio.py  motion-kit.js
-tests:  npm test   (engine/test/ — gates lifecycle, provenance, pins, board doctrine)
+         findings.mjs (envelope/validate/canonicalJson)  ff.mjs (shared ffmpeg/ffprobe)
+         review-video.mjs (sync.* findings)
+tests:  npm test   (engine/test/ — gates lifecycle, provenance, pins, board doctrine,
+         findings envelopes, probe/qc-motion/check/review-video --json, status, ff API)
+gates:  bash scripts/gates.sh   (structural grep gates, run in CI)
 ```
