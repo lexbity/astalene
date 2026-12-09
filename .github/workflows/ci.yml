@@ -1,0 +1,60 @@
+# videocrafter CI. Two lanes:
+#   lint-test : pure (no system deps by design) - eslint + node:test suite, Node 22/26.
+#   smoke     : the toolchain assembles on a clean machine - determinism prover on the
+#               seek fixture, hyperframes lint, a real --fast render + probe + sheet.
+# Masters are NOT rendered here (minutes + local-first doctrine; the smoke render is
+# the cheap integration proof, not a quality gate).
+name: ci
+
+on: [push, pull_request, workflow_dispatch]
+
+jobs:
+  lint-test:
+    strategy:
+      matrix:
+        node: [22, 26]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      # ffmpeg/ffprobe are preinstalled on ubuntu-latest; chromium comes from the
+      # playwright CLI (version-matched to the playwright-core dependency)
+      - run: npx -y playwright@1.55.0 install --with-deps chromium
+      - name: locate chromium
+        run: |
+          CHROME="$(find ~/.cache/ms-playwright -type f -path '*chrome-linux/chrome' | head -1)"
+          test -n "$CHROME"
+          echo "VC_CHROME=$CHROME" >> "$GITHUB_ENV"
+      - name: determinism prover (seek fixture)
+        run: node engine/check.mjs examples/fixture/index.html
+      - name: hyperframes lint (hf fixture)
+        run: node bin/videocrafter.mjs lint examples/fixture-hf
+      - name: end-to-end draft render + probe + sheet
+        run: |
+          node engine/seek-render.mjs examples/fixture/index.html /tmp/smoke.mp4 --fast --fps 30 --duration 6
+          node engine/probe.mjs /tmp/smoke.mp4 --expect width:1920,height:1080,fps:30,dur:6,faststart:yes
+          node engine/contact-sheet.mjs /tmp/smoke.mp4 /tmp/smoke.sheet.jpg
+      - name: gate dispatcher wiring
+        run: |
+          node bin/videocrafter.mjs gates examples/fixture status
+          # the fixture's brief gate is pending - require look MUST block
+          if node bin/videocrafter.mjs gates examples/fixture require look; then
+            echo "require look should be BLOCKED (brief pending in fixture)" >&2
+            exit 1
+          fi

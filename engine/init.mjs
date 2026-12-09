@@ -62,6 +62,12 @@ const boardRows = [
 const wbT = XLSX.utils.book_new();
 XLSX.utils.book_append_sheet(wbT, XLSX.utils.aoa_to_sheet(boardRows), 'board');
 XLSX.utils.book_append_sheet(wbT, XLSX.utils.aoa_to_sheet([
+  ['t', 'kind', 'event', 'spec', 'sync_to'],
+  [0, 'music', 'bed starts', 'mood + instrumentation spec (feeds generation tags/prompt)', ''],
+  [4, 'sfx', 'act turn', 'sound description (feeds generation prompt)', 'cut at 4s'],
+  ['', '', '', '', ''],
+]), 'sound');
+XLSX.utils.book_append_sheet(wbT, XLSX.utils.aoa_to_sheet([
   ['board.xlsx — the human planning sheet (edit THIS, never board.json)'],
   [''],
   ['required columns', 'id, in, out, text, intent'],

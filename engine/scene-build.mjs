@@ -66,7 +66,7 @@ fs.writeFileSync(path.join(dir, 'timeline.json'), JSON.stringify(tl, null, 2) + 
 // cell (scale + pad) so the tile grid never blanks or scrambles.
 const sheets = scenes.map(s => path.join(outDir, `${s.id}.sheet.jpg`)).filter(p => fs.existsSync(p));
 if (sheets.length) {
-  const cols = 2, rows = Math.ceil(sheets.length / cols);
+  const cols = 2;
   const CELL_W = 560, CELL_H = 1500;
   const fc = sheets.map((p, i) => `[${i}:v]scale=${CELL_W}:-1,pad=${CELL_W}:${CELL_H}:(ow-iw)/2:(oh-ih)/2:black[s${i}]`).join(';');
   const layout = [];

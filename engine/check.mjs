@@ -108,7 +108,7 @@ try {
 await browser.close(); server.close();
 
 console.log(`check ${path.relative(process.cwd(), pageHtml)} (seed ${seed})`);
-for (const [lv, area, t] of out) if (lv !== 'FAIL') console.log(`  ${lv.padEnd(5)} ${t}`);
+for (const [lv, , t] of out) if (lv !== 'FAIL') console.log(`  ${lv.padEnd(5)} ${t}`);
 const nf = out.filter(o => o[0] === 'FAIL').length;
 for (const [, , t] of out.filter(o => o[0] === 'FAIL')) console.log(`  FAIL  ${t}`);
 if (!out.some(o => o[0] === 'FAIL')) console.log('  ok    deterministic: pure seek(t), self-contained, order-independent');

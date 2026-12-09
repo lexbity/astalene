@@ -48,14 +48,17 @@ Shared QC: probe.mjs (codec/pix_fmt/BT.709/fps/duration/faststart/LUFS) + contac
 synth-music.py (local, deterministic) → mix → masters via mix-audio.py **two-pass
 loudnorm** to −14 LUFS / TP −1.5 (probe verifies ±1 LU).
 
-## Multi-asset assembly (scenes[])
+## Multi-asset assembly (scenes[]) — filmcraft-first
 
 Per-scene intermediates render first (any backend, one page/clip per scene); `assemble-plan`
-compiles boundaries + review matrix; dispatcher runs the **local concat gate** (ffmpeg
-concat → duration tolerance ±1.5 frames); filmcraft gets built from the plan (import →
-sequence → captions → save); **review matrix** = `render_preview` at every cut boundary
-±1 frame — both frames must show the correct side of the cut; the human scrubs the
-.fcproj in filmcraft (the NLE is the multi-asset preview surface).
+compiles boundaries + review matrix. **The master assembly happens in filmcraft**: scene
+intermediates + the mastered audio are imported (`media_import`), the sequence is built
+(`newSequence fromItems`, Rec.709 working space) and saved as the .fcproj — then the
+master mp4 is **exported from filmcraft** (`file.exportMedia`: H.264, BT.709,
+`loudnessLufs: -14`). The local ffmpeg concat survives only as a fast verification gate
+(duration tolerance) and a no-NLE fallback. Review: `render_preview` at every cut
+boundary ±1 frame (both frames show the correct side of the cut), then the human scrubs
+the .fcproj — filmcraft is the multi-asset preview surface and the finishing tool.
 
 ## Genres & craft packs
 

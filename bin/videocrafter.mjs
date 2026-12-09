@@ -69,40 +69,61 @@ function assembleScenes(dir, t, mode, outPath) {
 }
 
 switch (cmd) {
-  case 'new': case 'init': run('init.mjs', process.argv.slice(3));
+  case 'new': case 'init': run('init.mjs', process.argv.slice(3)); break;
   case 'doctor': {
     const r = spawnSync('node', [path.join(ROOT, 'config', 'env-doctor.mjs'), ...process.argv.slice(3)], { stdio: 'inherit' });
     process.exit(r.status ?? 1);
+    break;
   }
   case 'gates': {
     if (!target) die('gates <project-dir> <status|request|approve|reject|require|pick|migrate> [stage]');
     run('gates.mjs', [target, ...rest]);
+    break;
   }
-  case 'plan': run('assemble-plan.mjs', target ? [target, ...rest] : process.argv.slice(3));
+  case 'plan': run('assemble-plan.mjs', target ? [target, ...rest] : process.argv.slice(3)); break;
   case 'board': {
     // spreadsheet -> board.json. Usage: videocrafter board <project-dir> [file.xlsx|csv]
     if (!target) die('board <project-dir> [board.xlsx|board.csv]');
     const file = rest[0] ?? path.join(target, 'board.xlsx');
     if (!fs.existsSync(file)) die(`board: no spreadsheet at ${file} (edit board.xlsx in Excel/LibreOffice, or pass a path)`);
     run('board-import.mjs', [file, target]);
+    break;
   }
   case 'check': {
     if (!target) die('check <project-dir>');
     if (backendOf(target) !== 'seek') die(`check is the seek-backend gate; for hyperframes projects use: videocrafter lint ${target}`);
     run('check.mjs', [pageOf(target)]);
+    break;
   }
   case 'lint': {
     if (!target) die('lint <project-dir>');
     if (!fs.existsSync(HF)) die('hyperframes CLI not installed (npm i -D hyperframes)');
     process.exit(hf(['lint'], { cwd: path.resolve(target) }));
+    break;
   }
   case 'stills': {
     if (!target) die('stills <project-dir> [t1 t2-t3 ...]');
     if (backendOf(target) !== 'seek') die('stills is seek-backend; for hyperframes projects render a draft and sheet it');
     run('stills.mjs', [pageOf(target), path.join(target, 'stills'), ...rest]);
+    break;
   }
-  case 'sheet': run('contact-sheet.mjs', target ? [target, ...rest] : process.argv.slice(3));
-  case 'probe': run('probe.mjs', target ? [target, ...rest] : process.argv.slice(3));
+  case 'sheet': run('contact-sheet.mjs', target ? [target, ...rest] : process.argv.slice(3)); break;
+  case 'probe': run('probe.mjs', target ? [target, ...rest] : process.argv.slice(3)); break;
+  case 'qc': {
+    // post-assembly QC for filmcraft-exported masters: spec gate + motion density + sheet
+    if (!target) die('qc <project-dir> [video.mp4]');
+    const tq = tl(target) ?? die(`qc: no timeline.json in ${target}`);
+    const fq = tq.format ?? {};
+    const v = path.resolve(target, rest[0] ?? (tq.outputs?.find(o => o.kind === 'mp4')?.path ?? 'out/video.mp4'));
+    const hasAudio = !!tq.audio?.mix && fs.existsSync(path.resolve(target, tq.audio.mix));
+    const p = spawnSync('node', [path.join(ENGINE, 'probe.mjs'), v, '--expect',
+      `width:${fq.width ?? 1920},height:${fq.height ?? 1080},fps:${fq.fps ?? 30},faststart:yes${hasAudio ? ',audio:yes,lufs:-14' : ''}`], { stdio: 'inherit' });
+    if (p.status) process.exit(p.status);
+    const qm = spawnSync('node', [path.join(ENGINE, 'qc-motion.mjs'), v], { stdio: 'inherit' });
+    if (qm.status) process.exit(qm.status);
+    run('contact-sheet.mjs', [v, '--frames', '12']);
+    break;
+  }
 
   case 'draft': case 'master': {
     if (!target) die(`${cmd} <project-dir>`);
@@ -117,22 +138,34 @@ switch (cmd) {
 
     if (multiScene) {
       // multi-scene mode: per-scene folders (any backend per scene, external ComfyUI clips),
-      // per-scene sheets, one combined review sheet - then the assembly concat + QC
+      // per-scene sheets, one combined review sheet. MASTER assembly = filmcraft-first:
+      // the agent executes assemble-plan over filmcraft MCP, exports via exportMedia
+      // (H.264 BT.709 loudnessLufs -14), then runs `videocrafter qc`.
       const sb = spawnSync('node', [path.join(ENGINE, 'scene-build.mjs'), target, cmd], { stdio: 'inherit' });
       if (sb.status) process.exit(sb.status);
       if (cmd === 'master') {
         const look = spawnSync('node', [path.join(ENGINE, 'gates.mjs'), target, 'require', 'look'], { stdio: 'inherit' });
         if (look.status) process.exit(look.status);
+        console.log('videocrafter: scene masters rendered. MASTER ASSEMBLY = filmcraft-first:');
+        console.log('  1. node engine/assemble-plan.mjs ' + target);
+        console.log('  2. execute the plan over filmcraft MCP (media_import -> newSequence -> saveAs)');
+        console.log('  3. verify review matrix: render_preview at every boundary +/-1 frame');
+        console.log('  4. filmcraft file.exportMedia {format: "h264", loudnessLufs: -14} -> ' + outName + ' (BT.709)');
+        console.log('  5. node bin/videocrafter.mjs qc ' + target + '   # probe + motion density + sheet');
+        process.exit(0);
       }
-      assembleScenes(dir, t, cmd, outPath);
+      assembleScenes(dir, t, 'draft', path.join(dir, 'out', 'draft.mp4'));
     } else if (backendOf(target) === 'assembly') {
-      // Edit genre: concat scenes[] per the IR (the plan's local_concat_gate)
+      // Edit genre: same filmcraft-first master; draft concats locally as the cheap preview
       if (!(t.scenes ?? []).length) die('assembly backend requires scenes[] in timeline.json');
       if (cmd === 'master') {
         const look = spawnSync('node', [path.join(ENGINE, 'gates.mjs'), target, 'require', 'look'], { stdio: 'inherit' });
         if (look.status) process.exit(look.status);
+        console.log('videocrafter: edit-genre MASTER assembly = filmcraft (skills/backends/filmcraft):');
+        console.log('  assemble-plan -> MCP -> exportMedia h264 BT.709 loudnessLufs -14 -> videocrafter qc');
+        process.exit(0);
       }
-      assembleScenes(dir, t, cmd, outPath);
+      assembleScenes(dir, t, 'draft', path.join(dir, 'out', 'draft.mp4'));
     } else if (backendOf(target) === 'hyperframes') {
       if (!fs.existsSync(HF)) die('hyperframes CLI not installed');
       // structural gate first - render refuses bad structure on principle
@@ -191,7 +224,8 @@ switch (cmd) {
       if (qm.status) process.exit(qm.status);
     }
     run('contact-sheet.mjs', [outPath, '--frames', '12']);
+    break;
   }
   default:
-    die(`unknown command "${cmd ?? ''}" - new | lint | check | stills | draft | master | probe | sheet | gates | plan | doctor`); // gates subcommands: status|request|approve|reject|require|pick|migrate
+    die(`unknown command "${cmd ?? ''}" - new | lint | check | stills | draft | master | probe | sheet | qc | gates | plan | doctor`); // gates subcommands: status|request|approve|reject|require|pick|migrate
 }

@@ -27,10 +27,6 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-import crypto from 'node:crypto';
-
-const ENGINE = path.dirname(fileURLToPath(import.meta.url));
 
 // ---------- args ----------
 const argv = process.argv.slice(2);
@@ -100,7 +96,6 @@ const f0 = Math.max(0, Math.round(rangeA * fps.v));
 const f1 = Math.min(Math.round(dur * fps.v), Math.round(rangeB * fps.v));
 const N = f1 - f0;
 const shutter = 0.5; // 180 degrees
-const grabMime = png ? 'image/png' : 'image/jpeg';
 
 console.log(`seek-render: ${geo.w}x${geo.h} @ ${fps.num}/${fps.den} fps, ${N} frames (${((f1 - f0) / fps.v).toFixed(1)}s), ${K} subframe${K > 1 ? 's' : ''}/frame, ${png ? 'png' : 'jpeg'}, ${alpha ? 'prores4444-alpha' : 'h264'}`);
 

@@ -67,7 +67,6 @@ async function gateKeep(label, lines) {
 }
 
 /* ---- packets: the review bundle (packet.json hashes everything it names) ---- */
-const PK = () => path.join(dir, 'packets');
 const packetNums = (dir2, stage) => fs.existsSync(path.join(dir2, 'packets'))
   ? fs.readdirSync(path.join(dir2, 'packets')).filter(d => d.startsWith(stage + '-'))
       .map(d => +d.match(/-(\d+)$/)?.[1] || 0) : [];
@@ -293,7 +292,7 @@ switch (cmd) {
     const st = G.derive(events);
     const name = opt('packet') || st[stage].packet;
     if (!name) die(`reject ${stage}: nothing staged to reject (request first, or name --packet)`);
-    const { origin, attest } = await gateKeep(`GATE ${stage} — rejecting packet ${name}`, [`reason: ${note}`]);
+    const { origin } = await gateKeep(`GATE ${stage} — rejecting packet ${name}`, [`reason: ${note}`]);
     G.appendEvent(dir, { event: 'reject', stage, at: at(), by: opt('by', 'human'), origin, packet: name, note });
     console.log(`gates: ${stage} REJECTED — ${name} [${origin}] — ${note}`);
     break;

@@ -51,6 +51,36 @@ Pops/impacts at type-on moments AND at detected bed onsets — they should coinc
 (`engine/onsets.py`). Risers end exactly at hard cuts or hero reveals. Ambience sits
 −18 to −24 LUFS under the mix; effects peak ≤ −8 dBTP. Master: −14 LUFS.
 
+## The cue list — sound design is pre-production (MKBHD method)
+
+Sound design and music are specified AT THE BOARD, synced to the footage — never a
+template default bolted on at the end. The editing principles this encodes (from the
+MKBHD editing method): SFX synced to on-screen actions and transitions make cuts feel
+tactile; cuts land on the beat; music swells are timed to visual reveals; text/word
+reveals land on musical events.
+
+The board's **sound sheet** (columns `t, kind, event, spec, sync_to`) is that spec:
+
+```
+t      kind      event              spec                              sync_to
+0      music     bed starts         aeolian ambient pads, 90bpm       film start
+3.04   sfx       act turn           wave wash, distant                J-cut before s2
+12     sfx       act turn           wave wash, brighter               onset 11.96
+12.4   music     word reveal        pad swell                         s3 words land on grid
+17     music     final chord        resolve, bright                   s4 end card
+```
+
+Rules:
+- **Every sync target must be a measured moment**: act turns, word-reveal times from the
+  compositions, or detected bed onsets (`engine/onsets.py`) — never round numbers guessed
+  from memory.
+- Music generation prompts are DERIVED from the cue list (mood + instrumentation + bpm
+  tags for ACE-Step via `overrides`), not from template defaults. Duration = film length.
+- **Verify the applied prompt**: after queue, check the running/pending graph's text
+  values match the item prompt (the demo-prompt trap hit this project twice).
+- Word reveals sync by construction: composition word times are known (`tl` positions);
+  place musical events at those times, or shift the words to the grid.
+
 ## Reference library (CC BY 4.0 — read on demand, don't load all at once)
 
 | file | consult when |

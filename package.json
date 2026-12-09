@@ -4,6 +4,9 @@
   "description": "Local-first video creation foundation: seek(t) HTML harness -> ffmpeg, timeline IR, filmcraft handoff",
   "type": "module",
   "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
   "bin": {
     "videocrafter": "bin/videocrafter.mjs"
   },
@@ -14,13 +17,18 @@
     "probe": "node engine/probe.mjs",
     "sheet": "node engine/contact-sheet.mjs",
     "doctor": "node config/env-doctor.mjs",
+    "lint": "eslint .",
     "test": "node --test engine/test/"
   },
   "dependencies": {
     "playwright-core": "^1.55.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@hyperframes/shader-transitions": "0.10.25",
+    "ajv": "^8.20.0",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0",
     "gsap": "3.14.2",
     "hyperframes": "0.10.25",
     "xlsx": "0.18.5"

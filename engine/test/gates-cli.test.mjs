@@ -17,7 +17,6 @@ const ENGINE = path.dirname(fileURLToPath(import.meta.url));
 const GATES = path.join(ENGINE, '..', 'gates.mjs');
 const IMPORT = path.join(ENGINE, '..', 'board-import.mjs');
 const run = (dir, ...args) => spawnSync(process.execPath, [GATES, dir, ...args], { encoding: 'utf8' });
-const lib = rel => spawnSync(process.execPath, [path.join(ENGINE, '..', rel)], { encoding: 'utf8' });
 
 // a minimal but *real* v0.3 project: filled brief, two concepts, matched board pair
 function makeProject() {

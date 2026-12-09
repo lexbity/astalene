@@ -22,13 +22,15 @@ const head = fs.readFileSync(file).subarray(0, 1 << 20);
 const moov = head.indexOf(Buffer.from('moov')), mdat = head.indexOf(Buffer.from('mdat'));
 const faststart = moov >= 0 && (mdat < 0 || moov < mdat);
 
-// loudness (integrated LUFS + true peak); take the LAST values - ebur128 prints live
-// per-window lines during the run and the final summary at the end
+// loudness (integrated LUFS + peak); take the LAST values - ebur128 prints live
+// per-window lines during the run and the final summary at the end. ffmpeg builds
+// summarize the peak in dBTP (true peak) or dBFS (sample peak) depending on version;
+// both are the headroom number the doctrine cares about.
 let lufs = null, tp = null;
 if (a) {
   const r = spawnSync('ffmpeg', ['-nostats', '-i', file, '-af', 'ebur128=peak=true', '-f', 'null', '-'], { encoding: 'utf8' });
   const Is = [...r.stderr.matchAll(/I:\s*(-?[\d.]+)\s*LUFS/g)];
-  const Ps = [...r.stderr.matchAll(/Peak:\s*(-?[\d.]+)\s*dBTP/g)];
+  const Ps = [...r.stderr.matchAll(/Peak:\s*(-?[\d.]+)\s*dB(TP|FS)/g)];
   if (Is.length) lufs = +Is[Is.length - 1][1];
   if (Ps.length) tp = +Ps[Ps.length - 1][1];
 }

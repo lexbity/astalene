@@ -33,21 +33,6 @@ function normLinks(links) {
     : l);
 }
 
-// widget-type inputs of a node class in definition order (link slots + pseudo widgets excluded)
-function widgetInputs(type, node) {
-  const def = info[type];
-  if (!def) return [];
-  const linkNames = new Set((node.inputs ?? []).map(i => i.name));
-  const out = [];
-  for (const g of [def.input?.required ?? {}, def.input?.optional ?? {}])
-    for (const [name, spec] of Object.entries(g)) {
-      if (linkNames.has(name) || /control_after_generate/i.test(name)) continue;
-      const t0 = Array.isArray(spec) ? spec[0] : undefined;
-      if (['INT', 'FLOAT', 'STRING', 'BOOLEAN'].includes(t0) || Array.isArray(spec)) out.push(name);
-    }
-  return out;
-}
-
 // Widget mapping: widget-typed def inputs each occupy a widgets_values slot (even when
 // linked - the link wins, the value is discarded). Connection-typed inputs consume nothing.
 function applyWidgets(entry, type, node) {

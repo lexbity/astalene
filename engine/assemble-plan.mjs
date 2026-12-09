@@ -22,7 +22,7 @@ if (!fc) { console.error('assemble-plan: timeline.json has no {"kind":"filmcraft
 
 const scenes = tl.scenes ?? [];
 const fmt = tl.format ?? {};
-const fps = typeof fmt.fps === 'string' && fmt.fps.includes('/') ? +fmt.fps.split('/')[0] / +fmt.fps.split('/')[1] : (+fmt.fps ?? 30);
+const fps = typeof fmt.fps === 'string' && fmt.fps.includes('/') ? +fmt.fps.split('/')[0] / +fmt.fps.split('/')[1] : (+fmt.fps || 30);
 
 // intermediates: scenes[] wins, else the mp4 outputs
 const intermediates = scenes.length ? scenes.map(s => abs(s.path)) : (tl.outputs ?? []).filter(o => ['mp4', 'prores-alpha'].includes(o.kind)).map(o => abs(o.path));

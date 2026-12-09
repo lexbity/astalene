@@ -77,20 +77,26 @@ function loadOrConvert(uiFile, apiFile) {
 //   first positive text encode       <- item prompt (classes /CLIPText|TextEncode/;
 //                                       negatives stay in the template)
 //   any output node prefix           <- gen/<id>  (SaveImage, VHS_VideoCombine, SaveAudio)
-function fill(tpl, { seed, prompt, id, aspect, width, height, seconds }) {
+function fill(tpl, item) {
+  const { seed, prompt, id, aspect, width, height, seconds } = item;
   const wf = JSON.parse(JSON.stringify(tpl));
   let pos = false;
-  for (const [, node] of Object.entries(wf)) {
+  const overrides = item.overrides ?? {};   // {classType | nodeId: {input: value}} - exact pins
+  for (const [nid, node] of Object.entries(wf)) {
+    const ov = overrides[node.class_type] ?? overrides[nid];
     for (const [k, v] of Object.entries(node.inputs ?? {})) {
       if (/^(noise_)?seed$/.test(k) && typeof v === 'number') node.inputs[k] = seed;
       if (k === 'aspect_ratio' && aspect) node.inputs[k] = aspect;
       if (k === 'width' && width && typeof v === 'number') node.inputs[k] = width;
       if (k === 'height' && height && typeof v === 'number') node.inputs[k] = height;
       if (k === 'seconds' && seconds && typeof v === 'number') node.inputs[k] = seconds;
+      if (ov && k in ov) node.inputs[k] = ov[k];
     }
+    if (ov) for (const [k, v] of Object.entries(ov)) if (!(k in node.inputs)) node.inputs[k] = v;
     if (!pos) {
-      // key-based, class-agnostic: video/audio generators use plain 'text'/'prompt'
-      // widgets on their own classes (e.g. FreeVideoGenerate); skip negative/system keys
+      // key-based, class-agnostic: generators use plain 'text'/'prompt' widgets on their
+      // own classes (FreeVideoGenerate, ACE encoders use tags/lyrics - use overrides for
+      // those); skip negative/system keys
       const key = Object.keys(node.inputs ?? {}).find(k =>
         ['text', 'prompt', 'positive', 'positive_prompt'].includes(k) &&
         !/negative|system/i.test(k) && typeof node.inputs[k] === 'string');
@@ -160,12 +166,17 @@ if (cmd === 'doctor') {
     fs.mkdirSync(genDir, { recursive: true });
     for (const it of G.items) {
       if (it.status !== 'done' || !it.outputs?.length) continue;
+      if (it.out && !process.env.COMFY_REFETCH) continue; // already fetched
       const ep = it.endpoint ?? G.endpoint ?? ENDPOINT;
       for (const fn of it.outputs) {
         const sub = path.dirname(fn), name = path.basename(fn);
-        const r = await api(ep, `/view?filename=${encodeURIComponent(name)}&subfolder=${encodeURIComponent(sub)}&type=output`);
+        let buf;
+        try {
+          const r = await api(ep, `/view?filename=${encodeURIComponent(name)}&subfolder=${encodeURIComponent(sub)}&type=output`);
+          buf = Buffer.from(await r.arrayBuffer());
+        } catch (e) { console.error(`comfy: skip ${it.id}/${name} - ${e.message.split('\n')[0]}`); continue; }
         const dest = path.join(genDir, name); // filename already carries the item prefix
-        fs.writeFileSync(dest, Buffer.from(await r.arrayBuffer()));
+        fs.writeFileSync(dest, buf);
         it.out = path.relative(dir, dest);
         console.log(`comfy: ${dest} (${(fs.statSync(dest).size / 1024).toFixed(0)} KB, ${it.kind ?? 'media'})`);
       }

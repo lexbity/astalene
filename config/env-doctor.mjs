@@ -2,7 +2,6 @@
 // Environment doctor for videocrafter: verifies the local toolchain the foundation assumes.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import path from 'node:path';
 
 let bad = 0;
 const row = (ok, label, detail) => { if (!ok) bad++; console.log(`  ${ok ? 'ok  ' : 'MISS'} ${label.padEnd(22)} ${detail}`); };
