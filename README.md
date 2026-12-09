@@ -1,4 +1,4 @@
-# videocraft
+# videocrafter
 
 Local-first video creation platform for coding agents. One canonical authoring act — a
 **timeline IR** (JSON) + a composition — renders to finished mp4 *and* assembles into a
@@ -17,14 +17,15 @@ brief → concept → board → look   →    backends (IR-routed):         → 
 | | hyperframes (default) | seek (procedural) |
 |---|---|---|
 | Authoring | HTML + GSAP composition, `data-start` scene windows, 210+ block registry | deterministic `seek(t)` page + motion-kit springs |
-| Gate | `videocraft lint` (structural) | `videocraft check` (determinism prover, 5 render orders) |
+| Gate | `videocrafter lint` (structural) | `videocrafter check` (determinism prover, 5 render orders) |
 | Master | `-q looks` (CRF 16) | PNG capture + `tmix` motion blur, BT.709 tagged |
 | Version | pinned `hyperframes@0.10.25` + vendored gsap | in-repo |
 | License | Apache-2.0 (HeyGen) | MIT, merged from framewright/motion-broll/code-video |
 
 Shared QC (both backends): contact sheets (agents can't watch video), ffprobe spec gate
-(codec/pix_fmt/BT.709/fps/duration/faststart/LUFS), human gates with hash-pinned ledger,
-fresh-critic pass, filmcraft assembly plan.
+(codec/pix_fmt/BT.709/fps/duration/faststart/LUFS), human gates over an append-only
+ledger (`gates.log.jsonl`) with hash-pinned review packets, fresh-critic pass,
+filmcraft assembly plan.
 
 ## Layout
 
@@ -35,7 +36,8 @@ fresh-critic pass, filmcraft assembly plan.
 | `engine/stills.mjs` + `engine/contact-sheet.mjs` | The review surface — agents can't watch video; they read sheets |
 | `engine/probe.mjs` | Spec gate: codec/pix_fmt/resolution/fps/duration/faststart/loudness assertions |
 | `engine/motion-kit.js` | Browser-side vocabulary: closed-form springs, keyframe tracks, vis swaps (motion-broll lineage) |
-| `schemas/timeline.schema.json` | The IR: format, color, source, audio, outputs, **gates** (human approval ledger) |
+| `schemas/timeline.schema.json` | The IR: format, color, source, audio, outputs (v0.3 — the approval ledger is external, below) |
+| `engine/gates-lib.mjs` + `engine/gates.mjs` | Gate ledger: append-only events, review packets, provenance (tty vs agent-attested), pin re-verification |
 | `config/env-doctor.mjs` | Local toolchain check |
 | `probes/filmcraft/NOTES.md` | Verified filmcraft ingest/assembly/export surface + assembler design |
 | `examples/fixture/` | The Phase-0 gate fixture: page + IR + rendered proof |
@@ -56,6 +58,24 @@ Rules the prover enforces: a frame may depend only on `t`. No `Math.random`, `Da
 `performance.now` (preview loops: mark the file `@vc-allow-wallclock`), no network beyond
 the project dir. Gotchas so far: `M.apply` owns `display` — never put `display:none`
 in CSS for a vis-managed element; state that survives a seek shows up as an order-dependence FAIL.
+
+## Gates (how humans author)
+
+A gate is an **event, not a state**. `gates.log.jsonl` is append-only — requests,
+rejections, re-approvals, and generation picks are never overwritten, so the ledger
+reads as the authorship trail. Approvals bind **pins** (per-stage artifact sets: the
+look gate binds the draft *and* the composition that produced it), and `require`
+re-verifies every pin plus the whole upstream chain.
+
+- **Packets**: `gates request <stage>` builds a review bundle (`packets/<stage>-NNN/`:
+  sheet, diff vs the previous review, probe report, machine-generated "what changed")
+  and prints a checklist of what the human must check — derived findings plus doctrine
+  prompts — before approving.
+- **Provenance**: approve interactively in the human's terminal (origin `tty`), or an
+  agent may only *attest* (`--attest "what the human said"` → origin `agent-attested`,
+  recorded second-hand). Non-interactive approve without attest is refused.
+- `gates migrate` converts v1 `timeline.json gates[]` projects (one-shot).
+- `gates pick` records ComfyUI candidate picks (the human selection act) in the ledger.
 
 ## Usage
 
@@ -80,14 +100,22 @@ probed live; see `probes/filmcraft/NOTES.md`.
 
 ## Status
 
-Phase 2.5 **complete** 2026-12-08: hyperframes integrated as the default (pinned, swappable)
+Phase 3 **complete** 2026-12-08: gates v2 — the approval ledger is append-only events
+(`gates.log.jsonl`) + hash-pinned review packets with generated human checklists and
+honest provenance (tty / agent-attested); approvals bind pins re-verified by `require`
+(look binds the composition, board re-verifies board.json ≡ board.xlsx, concept carries
+a structured pick). IR is v0.3 (`gates[]` removed — ledger external). Enforcement layer
+under test: `npm test` (gates lifecycle, provenance, pins, board-import doctrine).
+Legacy projects migrate one-shot with `videocrafter gates <dir> migrate` (all five
+existing projects migrated; pilot clears `require final`).
+
+Phase 2.5 2026-12-08: hyperframes integrated as the default (pinned, swappable)
 backend. Both fixtures pass the same QC gate — seek fixture (determinism-proven) and
 hyperframes fixture (lint-clean, rendered 4.7s, BT.709/faststart probed, sheet-reviewed).
 Dispatcher routes `draft`/`master` by IR; the human gate surface is playing
 `out/draft.mp4` in any player (Studio was evaluated and dropped — blocks, engine and lint
-are what we keep from hyperframes). Pilot #1 (parked at GATE 1) un-parks on the
-hyperframes backend next.
+are what we keep from hyperframes). Pilot #1 shipped through the full gated pipeline.
 
-Next: curated block starter set (assets/blocks), data-viz genre pack, mix-audio.py
-two-pass loudness, board→composition compiler, filmcraft trim-level assembly (scenes[]),
-then the pilot through the full gated pipeline.
+Next: curated block starter set (assets/blocks), data-viz genre pack, style pack
+(brand/MOTION as pinned artifact) + house-rules linter, board→composition compiler,
+filmcraft trim-level assembly, fresh-critic as a required packet artifact for more genres.

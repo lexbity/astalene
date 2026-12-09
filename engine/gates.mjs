@@ -1,53 +1,356 @@
 #!/usr/bin/env node
-// Human-gate runner over a project's timeline.json ledger (the pre-production spine).
-//   node engine/gates.mjs <project-dir> status
-//   node engine/gates.mjs <project-dir> approve <stage> [note]   # hashes the artifact, records approval
-//   node engine/gates.mjs <project-dir> reject  <stage> [note]
-//   node engine/gates.mjs <project-dir> require <stage>          # exit 1 unless approved (pipeline guards)
-// Stages in order: brief -> concept -> board -> look -> final.
-// approve <stage> requires a status=approved entry to NOT already exist unless --force; humans gate, agents record.
-import crypto from 'node:crypto';
+// Human-gate runner v2: append-only ledger (gates.log.jsonl) + review packets.
+// A gate is an EVENT, not a state - the request/reject/re-approve trail IS the
+// authorship record. Nothing is ever overwritten; state is derived (gates-lib.mjs).
+//   videocrafter gates <project-dir> status
+//   videocrafter gates <project-dir> request <stage>      # agent: build review packet + stage it
+//   videocrafter gates <project-dir> approve <stage> [--packet <name>] [--pick <slug>] [--note "..."]
+//       # THE human act - run it in YOUR terminal (tty -> confirm prompt + checklist).
+//   videocrafter gates <project-dir> reject <stage> --note "why" [--packet <name>]
+//   videocrafter gates <project-dir> require <stage>      # chain + pins + board freshness (pipeline guard)
+//   videocrafter gates <project-dir> pick --batch <id> --picked <id1,id2> [--note]   # ComfyUI candidate picks
+//   videocrafter gates <project-dir> migrate              # v1 timeline gates[] -> event log (one-shot)
+//
+// Provenance: interactive approve records origin "tty". Agents run non-interactive,
+// so an agent may only ATTEST: --attest "what the human said" -> origin
+// "agent-attested", recorded second-hand and visible in status. Non-interactive
+// without --attest is refused - the dishonest path does not exist, only the honest
+// ones. (tty is evidence, not crypto; it raises the cost of lying past honest.)
+import readline from 'node:readline/promises';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as G from './gates-lib.mjs';
 
-const STAGES = ['brief', 'concept', 'board', 'look', 'final'];
-const ARTIFACTS = { brief: 'brief.md', concept: 'concepts.md', board: 'board.xlsx', look: 'stills', final: 'out/video.mp4' };
+const ENGINE = path.dirname(fileURLToPath(import.meta.url));
+const argv = process.argv.slice(2);
+const [dirArg, cmd, stage] = argv;
+const has = n => argv.includes('--' + n);
+const opt = (n, d = '') => { const i = argv.indexOf('--' + n); return i >= 0 ? argv[i + 1] : d; };
+const USAGE = `usage: gates.mjs <project-dir> <status|request|approve|reject|require|pick|migrate> [stage] [--packet name] [--pick slug] [--note "..."] [--attest "..."] [--by name]`;
+const die = (m, code = 1) => { console.error('gates: ' + m); process.exit(code); };
+const at = () => new Date().toISOString().replace(/\..*/, 'Z');
 
-const [dir, cmd, stage, ...rest] = process.argv.slice(2);
-if (!dir || !cmd) { console.error('gates: usage: gates.mjs <project-dir> status|approve|reject|require <stage> [note] [--force]'); process.exit(2); }
-const tlPath = path.resolve(dir, 'timeline.json');
-if (!fs.existsSync(tlPath)) { console.error(`gates: no timeline.json in ${dir}`); process.exit(2); }
+if (!dirArg || !cmd || cmd === 'help' || has('h')) die(USAGE, 2);
+const dir = path.resolve(dirArg);
+const tlPath = path.join(dir, 'timeline.json');
+if (!fs.existsSync(tlPath)) die(`no timeline.json in ${dirArg}`, 2);
 const tl = JSON.parse(fs.readFileSync(tlPath, 'utf8'));
-tl.gates ??= [];
-const force = process.argv.includes('--force');
-const note = rest.filter(r => r !== '--force').join(' ');
+const legacy = () => Array.isArray(tl.gates) && tl.gates.length > 0;
+const migrated = () => fs.existsSync(G.logPath(dir));
 
-const entry = s => tl.gates.filter(g => g.stage === s).at(-1);
-const hashFile = p => { const f = path.resolve(dir, p); return fs.existsSync(f) ? crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex') : null; };
+// commands below need the event log; refuse to half-run against the v1 slot ledger
+const needLedger = forWhat => {
+  if (migrated()) return G.readLog(dir);
+  if (legacy()) die(`${forWhat}: legacy ledger (timeline gates[]) - run first: videocrafter gates ${dirArg} migrate`);
+  return []; // fresh project: empty ledger is legitimate
+};
 
-if (cmd === 'status') {
-  console.log(`gates: ${tl.project ?? dir}`);
-  for (const s of STAGES) {
-    const g = entry(s);
-    const artifact = g?.artifact ?? ARTIFACTS[s];
-    const exists = artifact && fs.existsSync(path.resolve(dir, artifact));
-    console.log(`  ${g?.status === 'approved' ? '✓' : g?.status === 'rejected' ? '✗' : '·'} ${s.padEnd(8)} ${g?.status ?? 'pending'}${exists ? '' : '  (no artifact: ' + artifact + ')'}`);
+/* ---- provenance: the human-act check (approve / reject / pick) ---- */
+const tty = () => !!process.stdin.isTTY && !!process.stdout.isTTY;
+const confirm = async q => {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  try { return /^y(es)?$/i.test((await rl.question(q)).trim()); } finally { rl.close(); }
+};
+async function gateKeep(label, lines) {
+  if (tty()) {
+    console.log(label);
+    for (const l of lines) console.log('  ' + l);
+    if (!(await confirm('Confirm? [y/N] '))) die('aborted - nothing recorded');
+    return { origin: 'tty' };
   }
-} else if (cmd === 'approve' || cmd === 'reject') {
-  if (!STAGES.includes(stage)) { console.error(`gates: stage must be one of ${STAGES.join(', ')}`); process.exit(2); }
-  const prev = entry(stage);
-  if (prev?.status === 'approved' && !force) { console.error(`gates: ${stage} already approved (${prev.at}) - humans gate; use --force to re-gate`); process.exit(1); }
-  const artifact = prev?.artifact ?? ARTIFACTS[stage];
-  tl.gates = tl.gates.filter(g => g.stage !== stage);
-  tl.gates.push({ stage, status: cmd === 'approve' ? 'approved' : 'rejected', artifact,
-    hash: hashFile(artifact) ?? prev?.hash ?? 'none', at: new Date().toISOString().replace(/\..*/, 'Z'),
-    by: 'human', note: note || prev?.note || '' });
-  fs.writeFileSync(tlPath, JSON.stringify(tl, null, 2) + '\n');
-  console.log(`gates: ${stage} ${cmd}d${note ? ` - ${note}` : ''}`);
-} else if (cmd === 'require') {
-  const g = entry(stage);
-  if (g?.status !== 'approved') { console.error(`gates: BLOCKED - ${stage} is ${g?.status ?? 'pending'}; downstream stages must not run (use: node engine/gates.mjs ${dir} approve ${stage})`); process.exit(1); }
-  const h = hashFile(g.artifact ?? ARTIFACTS[stage]);
-  if (h && g.hash !== 'none' && h !== g.hash) { console.error(`gates: BLOCKED - artifact for ${stage} changed since approval (hash mismatch); re-gate`); process.exit(1); }
-  console.log(`gates: ${stage} approved, artifact unmodified - cleared`);
-} else { console.error('gates: unknown command'); process.exit(2); }
+  const att = (opt('attest') ?? '').trim();
+  if (!att)
+    die(`${label.split(' ')[0].toLowerCase()}: non-interactive act refused - humans gate. Run this in YOUR terminal (tty), or attest honestly: --attest "what the human said"`);
+  return { origin: 'agent-attested', attest: att };
+}
+
+/* ---- packets: the review bundle (packet.json hashes everything it names) ---- */
+const PK = () => path.join(dir, 'packets');
+const packetNums = (dir2, stage) => fs.existsSync(path.join(dir2, 'packets'))
+  ? fs.readdirSync(path.join(dir2, 'packets')).filter(d => d.startsWith(stage + '-'))
+      .map(d => +d.match(/-(\d+)$/)?.[1] || 0) : [];
+const runNode = (script, args) => spawnSync(process.execPath, [path.join(ENGINE, script), ...args], { encoding: 'utf8' });
+const runFF = args => spawnSync('ffmpeg', ['-y', '-loglevel', 'error', ...args], { encoding: 'utf8' });
+
+// gather findings + build the packet for a stage. Findings fail soft (they become
+// checklist items the human verifies); missing REQUIRED artifacts refuse staging.
+function buildRequest(events, st) {
+  const errors = [], findings = [], artifacts = [];
+  const pins = G.buildPins(dir, stage);
+  const chain = G.chainGaps(st, stage).filter(s => s !== stage);
+  if (chain.length) die(`request ${stage}: upstream gates not approved: ${chain.join(', ')} - the spine is ordered`);
+  if (st[stage].state === 'approve' && G.verifyPins(dir, st[stage].lastApprove.pins).ok)
+    die(`request ${stage}: approved at ${st[stage].approvedAt} and nothing pinned has changed - nothing to review (edit first, then request)`);
+  if (st[stage].state === 'approve') findings.push('pins changed since last approval - this request RE-GATES the stage');
+
+  if (stage === 'brief') {
+    const p = path.join(dir, 'brief.md');
+    if (!fs.existsSync(p)) errors.push('brief.md missing - fill it first');
+    else {
+      const text = fs.readFileSync(p, 'utf8');
+      const gaps = G.briefGaps(text);
+      if (gaps.length) errors.push(`brief still has template placeholders: ${gaps.join('; ')}`);
+      const bd = G.briefDuration(text);
+      if (bd && tl.format && (bd.w !== tl.format.width || bd.h !== tl.format.height || bd.dur !== tl.format.duration))
+        findings.push(`brief says ${bd.w}x${bd.h} ${bd.dur}s but the IR says ${tl.format.width}x${tl.format.height} ${tl.format.duration}s - which is right?`);
+    }
+  } else if (stage === 'concept') {
+    const p = path.join(dir, 'concepts.md');
+    if (!fs.existsSync(p)) errors.push('concepts.md missing - write 2-3 mechanisms first');
+    else {
+      const choices = G.conceptChoices(fs.readFileSync(p, 'utf8'));
+      if (choices.length < 2) findings.push('fewer than two concepts found - GATE 1 wants a real choice');
+      else findings.push(`pick ONE: ${choices.map(c => `${c.letter} -> --pick ${c.slug}`).join('  |  ')}`);
+      const sheet = ['concepts/sheet.jpg', 'concepts/stills/sheet.jpg'].map(f => path.join(dir, f)).find(fs.existsSync);
+      if (sheet) artifacts.push({ role: 'concept-sheet', path: path.relative(dir, sheet), hash: G.sha256File(sheet) });
+    }
+  } else if (stage === 'board') {
+    const bx = path.join(dir, 'board.xlsx');
+    if (!fs.existsSync(bx) && !fs.existsSync(path.join(dir, 'board.json'))) errors.push('no board.xlsx / board.json - plan the film first');
+    else if (!fs.existsSync(bx)) findings.push('no board.xlsx (legacy project) - board.json is the only plan record');
+    else {
+      const r = runNode('board-import.mjs', [bx, dir, '--check']);
+      if (r.status) errors.push(`board import check failed:\n${((r.stderr || r.stdout || '') + '').trim()}`);
+      const warns = (r.stdout ?? '').split('\n').filter(l => l.includes('warn '));
+      if (warns.length) findings.push(`${warns.length} board warning(s) accepted at import - re-read them:\n${warns.slice(0, 5).map(w => '   ' + w.trim()).join('\n')}${warns.length > 5 ? '\n   +more' : ''}`);
+    }
+  } else if (stage === 'look') {
+    const draft = path.join(dir, 'out', 'draft.mp4');
+    if (!fs.existsSync(draft)) errors.push('out/draft.mp4 missing - render one first (videocrafter draft <dir>)');
+  } else if (stage === 'final') {
+    const master = path.join(dir, 'out', 'video.mp4');
+    if (!fs.existsSync(master)) errors.push('out/video.mp4 missing - master first');
+    const criticPath = path.join(dir, 'critic.md');
+    const bullets = fs.existsSync(criticPath)
+      ? fs.readFileSync(criticPath, 'utf8').split('\n').filter(l => /^\s*[-*]\s+\S/.test(l)) : [];
+    if (bullets.length < 3) errors.push('critic.md missing or thin - run the fresh-critic pass first (builder != judge): see only the render, write 3 named problems + fixes to critic.md, then re-request');
+    else findings.push(`critic pass: ${bullets.slice(0, 3).map(b => b.replace(/^\s*[-*]\s+/, '').trim().slice(0, 64)).join(' | ')}`);
+    if (st.look.state !== 'approve') errors.push('look is not approved - final requires the chain');
+    else {
+      const v = G.verifyPins(dir, st.look.lastApprove.pins);
+      if (!v.ok) errors.push(`look pins drifted (${v.drift.map(p => p.role).join(', ')}) - re-gate look before final`);
+      else findings.push('look pins unchanged - you are approving encode + audio of the reviewed look');
+    }
+  }
+  if (errors.length) die(`request ${stage} refused:\n  - ${errors.join('\n  - ')}`);
+
+  // numbered packet dir; artifact writes happen from here on
+  const n = (packetNums(dir, stage).length ? Math.max(...packetNums(dir, stage)) : 0) + 1;
+  const name = `${stage}-${String(n).padStart(3, '0')}`;
+  const pktDir = path.join(dir, 'packets', name);
+  fs.mkdirSync(pktDir, { recursive: true });
+  const keep = f => { try { f(); } catch (e) { findings.push(`(${f.toString().slice(0, 24)}... failed: ${e.message.split('\n')[0]})`); } };
+
+  if (stage === 'look') {
+    const draft = path.join(dir, 'out', 'draft.mp4');
+    const qm = runNode('qc-motion.mjs', [draft]);
+    const lows = (qm.stdout ?? '').split('\n').filter(l => l.includes('LOW')).map(l => l.trim());
+    if (lows.length) findings.push(`qc-motion flags ${lows.length} near-static window(s): ${lows.slice(0, 3).join(' | ')}${lows.length > 3 ? ' +more' : ''} - the board should name each as 'hold'`);
+    if (qm.status) findings.push('(qc-motion could not run - review motion by eye)');
+    keep(() => {
+      const cs = runNode('contact-sheet.mjs', [draft, path.join(pktDir, 'sheet.jpg'), '--frames', '12']);
+      if (cs.status) throw new Error('contact sheet failed - review the draft directly');
+      artifacts.push({ role: 'sheet', path: `packets/${name}/sheet.jpg`, hash: G.sha256File(path.join(pktDir, 'sheet.jpg')) });
+    });
+    const prev = G.prevPacket(events, stage, name);
+    const prevSheet = prev && fs.existsSync(path.join(dir, 'packets', prev, 'sheet.jpg'))
+      ? path.join(dir, 'packets', prev, 'sheet.jpg') : null;
+    if (prevSheet) keep(() => {
+      const d = runFF(['-i', prevSheet, '-i', path.join(pktDir, 'sheet.jpg'),
+        '-filter_complex', '[0:v]scale=640:-2[a];[1:v]scale=640:-2[b];[a][b]hstack',
+        '-frames:v', '1', path.join(pktDir, 'diff.jpg')]);
+      if (d.status) throw new Error('diff render failed');
+      artifacts.push({ role: 'diff', path: `packets/${name}/diff.jpg`, hash: G.sha256File(path.join(pktDir, 'diff.jpg')) });
+      findings.push(`diff.jpg: LEFT = ${prev}, RIGHT = this draft`);
+    });
+    else findings.push('first look review - nothing to diff against');
+    const la = st[stage].lastApprove;
+    if (la?.pins?.length) for (const pin of pins) {
+      const was = la.pins.find(p => p.role === pin.role);
+      if (!was) findings.push(`${pin.role}: no prior pin (legacy approval) - review fresh`);
+      else if (was.hash !== pin.hash && !G.UNPINNED.has(was.hash))
+        findings.push(`${pin.role} CHANGED since last approval (${was.path})`);
+    }
+  } else if (stage === 'final') {
+    const master = path.join(dir, 'out', 'video.mp4');
+    keep(() => {
+      const pr = runNode('probe.mjs', [master]);
+      const raw = (pr.stdout ?? '').slice((pr.stdout ?? '').indexOf('{'), (pr.stdout ?? '').lastIndexOf('}') + 1);
+      const report = JSON.parse(raw);
+      fs.writeFileSync(path.join(pktDir, 'probe.json'), JSON.stringify(report, null, 2) + '\n');
+      artifacts.push({ role: 'probe', path: `packets/${name}/probe.json`, hash: G.sha256File(path.join(pktDir, 'probe.json')) });
+      findings.push(`probe: ${report.width}x${report.height}@${report.fps} ${report.duration}s, ${report.lufs != null ? report.lufs + ' LUFS' : 'no audio'}, tp ${report.true_peak ?? 'n/a'}, faststart ${report.faststart ? 'yes' : 'NO'}`);
+    });
+  }
+
+  const packetJson = {
+    tool: 'videocrafter-gates', stage, n, name, built_at: at(),
+    contents: artifacts, checklist: G.buildChecklist(stage, findings), pins,
+  };
+  fs.writeFileSync(path.join(pktDir, 'packet.json'), JSON.stringify(packetJson, null, 2) + '\n');
+  const packetHash = G.sha256File(path.join(pktDir, 'packet.json'));
+  G.appendEvent(dir, { event: 'request', stage, at: at(), by: opt('by', 'agent'), packet: name, packet_hash: packetHash, note: opt('note') });
+  console.log(`request: staged ${name} for ${stage} (${pins.length} pins, ${artifacts.length} packet artifacts)`);
+
+  // the reminder is structurally unavoidable: it rides the output the agent relays
+  console.log('\nForward to the human:');
+  console.log('─'.repeat(64));
+  console.log(`GATE ${stage} — packet ${name}`);
+  packetJson.checklist.forEach((c, i) =>
+    console.log(`  ${i + 1}. ${c.item.replace(/\n/g, '\n      ')}${c.kind === 'doctrine' ? '   [check]' : ''}`));
+  console.log(`Approve in YOUR terminal:  videocrafter gates ${dirArg} approve ${stage} --packet ${name}${stage === 'concept' ? ' --pick <slug>' : ''}`);
+  console.log('─'.repeat(64));
+}
+
+switch (cmd) {
+  case 'status': {
+    if (!migrated() && legacy()) {
+      console.log(`gates: ${tl.project ?? dirArg} — LEGACY slot ledger (timeline gates[]) — migrate to the event log:`);
+      console.log(`  videocrafter gates ${dirArg} migrate`);
+      for (const s of G.STAGES) {
+        const g = tl.gates.filter(x => x.stage === s).at(-1);
+        console.log(`  ${g?.status === 'approved' ? '✓' : g?.status === 'rejected' ? '✗' : '·'} ${s.padEnd(8)} ${g?.status ?? 'pending'}${g?.at ? '  ' + g.at : ''}`);
+      }
+      process.exit(0);
+    }
+    const events = migrated() ? G.readLog(dir) : [];
+    const st = G.derive(events);
+    console.log(`gates: ${tl.project ?? dirArg} — ledger ${migrated() ? 'gates.log.jsonl' : '(empty, all pending)'}`);
+    const mark = { approve: '✓', reject: '✗', request: '▸', pending: '·' };
+    for (const s of G.STAGES) {
+      const g = st[s];
+      const bits = [
+        g.state === 'request' ? `staged ${g.packet} - awaiting human` : g.state,
+        g.approvedAt ?? '', g.by ? `${g.by}·${g.origin}` : '',
+        g.pick ? `pick=${g.pick}` : '', (g.last?.note ?? '').slice(0, 60),
+      ].filter(Boolean);
+      console.log(`  ${mark[g.state] ?? '·'} ${s.padEnd(8)} ${bits.join('  ')}`);
+    }
+    for (const p of events.filter(e => e.event === 'gen-pick'))
+      console.log(`  ⭑ gen-pick ${p.batch}: picked ${[].concat(p.picked ?? []).join(', ')} [${p.origin}]${p.note ? ' — ' + p.note : ''}`);
+    break;
+  }
+
+  case 'request': {
+    const events = needLedger('request');
+    if (!G.STAGES.includes(stage)) die(`request: stage must be one of ${G.STAGES.join(', ')}`, 2);
+    buildRequest(events, G.derive(events));
+    break;
+  }
+
+  case 'approve': {
+    const events = needLedger('approve');
+    if (!G.STAGES.includes(stage)) die(`approve: stage must be one of ${G.STAGES.join(', ')}`, 2);
+    const st = G.derive(events);
+    const gaps = G.chainGaps(st, stage).filter(s => s !== stage);
+    if (gaps.length) die(`approve ${stage}: upstream gates pending: ${gaps.join(', ')} - the spine is ordered`);
+    const name = opt('packet') || st[stage].packet;
+    if (!name) die(`approve ${stage}: nothing staged - run: videocrafter gates ${dirArg} request ${stage}`);
+    const pjPath = path.join(dir, 'packets', name, 'packet.json');
+    if (!fs.existsSync(pjPath)) die(`approve ${stage}: packet ${name} not found (${pjPath})`);
+    const pj = JSON.parse(fs.readFileSync(pjPath, 'utf8'));
+    // packet integrity: the human approves exactly what was staged, nothing else
+    const packetHash = G.sha256File(pjPath);
+    const req = events.find(e => e.event === 'request' && e.packet === name);
+    if (req?.packet_hash && req.packet_hash !== packetHash)
+      die(`packet ${name} was modified after staging (packet.json hash mismatch) - re-request`);
+    for (const c of pj.contents ?? [])
+      if (G.sha256File(path.join(dir, c.path)) !== c.hash)
+        die(`packet ${name} content drifted since staging: ${c.path} - re-request`);
+    for (const pin of pj.pins ?? [])
+      if (!G.UNPINNED.has(pin.hash) && G.sha256File(path.join(dir, pin.path)) !== pin.hash)
+        die(`approve ${stage}: pinned ${pin.role} (${pin.path}) changed since staging - re-request`);
+    const pick = stage === 'concept' ? opt('pick') : undefined;
+    if (stage === 'concept' && !pick)
+      die('approve concept: a structured pick is required (--pick a-terminal) - style and board work read it');
+    if (pick) {
+      const choices = G.conceptChoices(fs.readFileSync(path.join(dir, 'concepts.md'), 'utf8'));
+      if (choices.length && !choices.some(c => c.slug === pick))
+        die(`approve concept: --pick ${pick} is not one of: ${choices.map(c => c.slug).join(', ')}`);
+    }
+    const { origin, attest } = await gateKeep(`GATE ${stage} — approving packet ${name}`, [
+      `packet: ${pjPath}`,
+      ...(pj.pins ?? []).map(p => `pins ${p.role} = ${p.path} @ ${String(p.hash).slice(0, 12)}`),
+      ...(pj.checklist ?? []).filter(c => c.kind === 'derived').slice(0, 6).map(c => '• ' + c.item.split('\n')[0]),
+      'full checklist lives in packet.json - check it before confirming',
+    ]);
+    G.appendEvent(dir, {
+      event: 'approve', stage, at: at(), by: opt('by', 'human'), origin,
+      packet: name, packet_hash: packetHash, pins: pj.pins,
+      ...(pick ? { pick } : {}), note: opt('note') || attest || '',
+    });
+    console.log(`gates: ${stage} APPROVED — ${name} pinned (${pj.pins?.length ?? 0} pins) [${origin}]${opt('note') ? ' — ' + opt('note') : ''}`);
+    break;
+  }
+
+  case 'reject': {
+    const events = needLedger('reject');
+    if (!G.STAGES.includes(stage)) die(`reject: stage must be one of ${G.STAGES.join(', ')}`, 2);
+    const note = opt('note');
+    if (!note) die('reject: a note is REQUIRED - the feedback drives the revision, and the next packet answers it');
+    const st = G.derive(events);
+    const name = opt('packet') || st[stage].packet;
+    if (!name) die(`reject ${stage}: nothing staged to reject (request first, or name --packet)`);
+    const { origin, attest } = await gateKeep(`GATE ${stage} — rejecting packet ${name}`, [`reason: ${note}`]);
+    G.appendEvent(dir, { event: 'reject', stage, at: at(), by: opt('by', 'human'), origin, packet: name, note });
+    console.log(`gates: ${stage} REJECTED — ${name} [${origin}] — ${note}`);
+    break;
+  }
+
+  case 'require': {
+    const events = needLedger('require');
+    if (!G.STAGES.includes(stage)) die(`require: stage must be one of ${G.STAGES.join(', ')}`, 2);
+    const st = G.derive(events);
+    let blocked = false;
+    for (const s of G.STAGES.slice(0, G.STAGES.indexOf(stage) + 1)) {
+      const g = st[s];
+      if (g.state !== 'approve') {
+        const w = g.state === 'reject' ? 'rejected' : g.state === 'request' ? `staged (${g.packet}) - awaiting human` : 'pending';
+        console.error(`gates: BLOCKED - ${s} is ${w} (use: videocrafter gates ${dirArg} request ${s})`);
+        blocked = true; continue;
+      }
+      const ev = g.lastApprove;
+      const v = G.verifyPins(dir, ev.pins);
+      if (!v.ok) { console.error(`gates: BLOCKED - ${s} pins drifted since approval: ${v.drift.map(p => `${p.role} (${p.path})`).join(', ')} - re-gate`); blocked = true; continue; }
+      if (s === 'concept' && !ev.pick && ev.origin !== 'migrated') {
+        console.error('gates: BLOCKED - concept approved without a structured pick (re-request, then approve --pick)'); blocked = true; continue;
+      }
+      if (s === 'board' && fs.existsSync(path.join(dir, 'board.xlsx'))) {
+        const r = runNode('board-import.mjs', [path.join(dir, 'board.xlsx'), dir, '--check']);
+        if (r.status) { console.error('gates: BLOCKED - board.json does not match board.xlsx (the composition may be authored from a stale plan)'); blocked = true; continue; }
+      }
+      if (s === 'look' && ev.origin === 'migrated' && !(ev.pins ?? []).some(p => p.role === 'composition'))
+        console.log(`  warn  ${s}: legacy approval does not pin the composition - re-request look to bind it`);
+      for (const u of v.unpinned) console.log(`  warn  ${s}: ${u.role} unpinned (${u.hash ?? 'no hash'}) - legacy/fixture`);
+      console.log(`  ✓ ${s}${g.approvedAt ? ' ' + g.approvedAt : ''}${g.origin ? ' [' + g.origin + ']' : ''}${g.pick ? ' pick=' + g.pick : ''} — pins hold`);
+    }
+    if (blocked) process.exit(1);
+    console.log(`gates: ${stage} cleared (chain + pins verified)`);
+    break;
+  }
+
+  case 'pick': {
+    needLedger('pick');
+    const batch = opt('batch'), picked = opt('picked').split(',').map(s => s.trim()).filter(Boolean);
+    if (!batch || !picked.length) die('pick: usage: gates <dir> pick --batch <id> --picked <id1,id2> [--note "..."]', 2);
+    const { origin, attest } = await gateKeep(`gen-pick — batch ${batch}`, [`picked: ${picked.join(', ')}`, opt('note')]);
+    G.appendEvent(dir, { event: 'gen-pick', at: at(), by: opt('by', 'human'), origin, batch, picked, note: opt('note') || attest });
+    console.log(`gates: gen-pick ${batch} recorded [${origin}] — ${picked.join(', ')}`);
+    break;
+  }
+
+  case 'migrate': {
+    if (!legacy()) die(fs.existsSync(G.logPath(dir)) ? 'migrate: already on the event log - nothing to do' : 'migrate: no legacy gates[] in timeline.json', 2);
+    if (fs.existsSync(G.logPath(dir))) die('migrate: gates.log.jsonl exists AND timeline gates[] present - remove the stale gates[] by hand first');
+    const { events, timeline } = G.migrateLegacy(tl);
+    for (const e of events) G.appendEvent(dir, e);
+    fs.writeFileSync(tlPath, JSON.stringify(timeline, null, 2) + '\n');
+    console.log(`gates: migrated ${events.length} legacy ${events.length === 1 ? 'entry' : 'entries'} -> gates.log.jsonl; timeline.json -> v0.3 (gates[] removed)`);
+    break;
+  }
+
+  default:
+    die(`unknown command "${cmd}" - ${USAGE}`, 2);
+}

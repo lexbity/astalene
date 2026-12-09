@@ -1,0 +1,77 @@
+---
+name: videocrafter-music-direction
+description: >
+  Scoring direction for films: translating board moods into concrete music decisions
+  (mode/key, tempo, progression, cadence, form, groove) that feed synth-music.py
+  parameters or ComfyUI audio prompts (ACE-Step music, Stable Audio SFX). Includes a
+  full reference library ported from the Music Composition Agent Skill (CC BY 4.0).
+  Read with skills/core; consult references on demand per the router below.
+---
+
+# videocrafter music direction
+
+Music is decided at board stage (the beat map names BPM + mood per section), before any
+audio is synthesized or generated. This skill turns mood words into concrete parameters,
+with a reference library for depth.
+
+## Mood → musical parameters (quick table — the references go deeper)
+
+| mood word | mode/key feel | tempo | texture |
+|---|---|---|---|
+| confident, driving | major, or minor with strong IV/V | 110–130 BPM | pulse bass + kick (`pulse`) |
+| calm, hopeful | major with 7ths / lydian color | 80–100 BPM | soft pad (`pad`) |
+| tense, uneasy | minor, tritone color | 90–120 BPM | sparse pulse + risers |
+| melancholy | natural minor, descending bass | 70–90 BPM | pad + slow arpeggio |
+| epic, awe | aeolian/dorian, wide voicings | 100–120 BPM | pad + low pulse + impacts |
+| ambient, meditative | modal drone, no cadences | any (slow) | pure pad (`ambient`) |
+
+Trade-off framing: a technique is an option, not a commandment — minor-with-strong-V
+reads "determined", pure aeolian reads "sad". Name the chosen sound in the board's
+audio_intent.
+
+## The beat grid (non-negotiable math)
+
+One beat = `fps·60/BPM` frames — must be a whole number or cuts drift off the grid:
+30fps → 90/120/180 BPM; 60fps → 60/120. Cuts and SFX land ON beats (verify with
+`engine/onsets.py` on the rendered bed).
+
+## Feeding the engines
+
+- **synth-music.py** (deterministic, offline): `--key Am --bpm 120 --style pulse --bars 8`
+  — built-in i–VI–III–VII loop; pick key+mode via the table, BPM via the grid, SFX via
+  `--sfx "t:pop"` at measured onsets.
+- **ComfyUI audio** (ACE-Step music, Stable Audio SFX — templates under
+  `assets/comfyui-templates/audio/`): IR `generation.items[]` prompts carry style + mood +
+  instrumentation tags; seed-pinned like every generation; beds master through
+  `mix-audio.py` like everything else.
+
+## SFX doctrine
+
+Pops/impacts at type-on moments AND at detected bed onsets — they should coincide
+(`engine/onsets.py`). Risers end exactly at hard cuts or hero reveals. Ambience sits
+−18 to −24 LUFS under the mix; effects peak ≤ −8 dBTP. Master: −14 LUFS.
+
+## Reference library (CC BY 4.0 — read on demand, don't load all at once)
+
+| file | consult when |
+|---|---|
+| `references/film-tv-scoring.md` | ALWAYS for scored films — scoring craft per media genre |
+| `references/progressions-catalog.md` | choosing the progression per mood/arc |
+| `references/modes-cheatsheet.md` | mode ↔ emotional color mapping |
+| `references/cadence-reference.md` | section endings, "arrival" moments |
+| `references/form-templates.md` | structuring a 15–60s cue (sections, development) |
+| `references/groove-and-feel.md` | tempo/feel decisions, swing, push-pull |
+| `references/modal-harmony.md` | modal color beyond major/minor |
+| `references/energy-and-dynamics.md` | intensity arcs across acts |
+| `references/pre-production-decisions.md` | the decisions to lock BEFORE generating |
+| `references/arrangement-for-mix.md` | instrumentation that survives a −14 LUFS mix without frequency fights with VO |
+
+Per-genre style files (electronic, classical, hip-hop, game music, …) remain in the
+source repo (`repo-review/music-composition-main/references/genres/`) — consult locally
+when a brief names a genre.
+
+## Attribution
+
+Reference library copied from the **Music Composition Agent Skill**
+(`repo-review/music-composition-main`), licensed **CC BY 4.0** by SJY051 and contributors;
+files carry source headers. Scoring workflow adaptation for videocrafter by this project.

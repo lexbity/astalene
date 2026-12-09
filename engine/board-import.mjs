@@ -1,17 +1,21 @@
 #!/usr/bin/env node
 // Board import: spreadsheet -> board.json. Humans plan in Excel/CSV, never in JSON.
-//   node engine/board-import.mjs <board.xlsx|board.csv> <project-dir>
+//   node engine/board-import.mjs <board.xlsx|board.csv> <project-dir> [--check]
 // Primary sheet: named "board" or the first sheet. Columns (case-insensitive):
 //   id, in, out, text, intent            required
 //   cut, motion, refs, vo                optional (motion/refs pipe-separated)
 // Doctrine validation: overlapping windows = error; gaps, reading-time budgets and the
 // 5s ceiling = warnings (from skills/core doctrine). Preserves non-section keys (look,
 // audio_intent...) if board.json already exists. Marks output as generated.
+// --check: validate + staleness check only (no write) - exit 0 if board.json matches
+// the spreadsheet, 1 if stale or invalid. Used by `gates require board` and packets.
 import fs from 'node:fs';
 import path from 'node:path';
 import XLSX from 'xlsx';
 
-const [file, dir] = process.argv.slice(2);
+const argv = process.argv.slice(2);
+const check = argv.includes('--check');
+const [file, dir] = argv.filter(a => !a.startsWith('--'));
 if (!file || !dir || !fs.existsSync(file)) { console.error('board-import: usage: board-import.mjs <board.xlsx|csv> <project-dir>'); process.exit(2); }
 
 const wb = XLSX.readFile(file);
@@ -51,6 +55,14 @@ if (fails.length) { console.error('board-import FAILED:\n  ' + fails.join('\n  '
 
 const boardPath = path.resolve(dir, 'board.json');
 const prev = fs.existsSync(boardPath) ? JSON.parse(fs.readFileSync(boardPath, 'utf8')) : {};
+
+if (check) {
+  for (const w of warns) console.log(`  warn  ${w}`);
+  const stale = JSON.stringify(prev.sections) !== JSON.stringify(out);
+  if (stale || !prev.sections) { console.error(`board-import: STALE - board.json does not match ${path.basename(file)}; re-run: videocrafter board ${dir}`); process.exit(1); }
+  console.log(`board-import: check OK - board.json matches ${path.basename(file)} (${out.length} sections)`);
+  process.exit(0);
+}
 const board = {
   ...prev,
   generated_from: path.basename(file),

@@ -1,54 +1,83 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "videocraft timeline IR v0",
-  "description": "Canonical intermediate representation. The agent authors this (from approved pre-production gates); the engine renders it to mp4 and the assembler converts it into a filmcraft project. v0 covers single-page seek(t) projects; scenes/shots tracks arrive with the Edit genre.",
+  "title": "videocrafter timeline IR v0.3",
+  "description": "Canonical intermediate representation. Authored via pre-production gates (board.xlsx -> board.json -> composition); renders to mp4 and assembles into a filmcraft project. v0.2 added scenes[] (multi-asset films + Edit genre), generation (local ComfyUI stage) and the assembly review matrix. v0.3 moved the approval ledger OUT of the IR: gates are append-only events in gates.log.jsonl + review packets (see engine/gates-lib.mjs) - the IR is authoring intent, the ledger is process record.",
   "type": "object",
   "required": ["version", "project", "format", "source"],
   "additionalProperties": true,
   "properties": {
-    "version": { "const": "0.1" },
-    "project": { "type": "string", "description": "slug; folders and outputs derive from this" },
+    "version": { "enum": ["0.1", "0.2", "0.3"], "description": "0.3 = current; ledger external (gates.log.jsonl)" },
+    "project": { "type": "string" },
+    "backend": { "enum": ["hyperframes", "seek", "assembly"], "description": "hyperframes (default) | seek (procedural) | assembly (Edit genre: existing assets cut to plan)" },
     "format": {
       "type": "object", "required": ["width", "height", "fps", "duration"],
       "properties": {
         "width": { "type": "integer" }, "height": { "type": "integer" },
-        "fps": { "description": "number or rational string like 30000/1001", "type": ["number", "string"] },
-        "duration": { "type": "number", "description": "seconds" },
+        "fps": { "type": ["number", "string"] }, "duration": { "type": "number" },
         "aspect": { "enum": ["16:9", "9:16", "1:1", "4:5", "21:9"] }
       }
     },
     "color": {
       "type": "object",
       "properties": {
-        "working": { "const": "srgb" },
-        "output": { "const": "bt709" },
+        "working": { "const": "srgb" }, "output": { "const": "bt709" },
         "loudness": { "type": "object", "properties": { "target": { "const": -14 }, "tp": { "const": -1.5 }, "lra": { "const": 11 } } }
       }
-    },
-    "backend": {
-      "description": "render backend; default hyperframes (blocks + gsap). seek = videocraft's procedural seek(t) harness (motion-kit).",
-      "enum": ["hyperframes", "seek"]
-    },
-    "blocks": {
-      "description": "hyperframes registry blocks used by this project (for provenance + reproducibility)",
-      "type": "array", "items": { "type": "string" }
-    },
-    "variables": {
-      "description": "approved values for composition data-composition-variables (what a human gate approves)",
-      "type": "object", "additionalProperties": true
     },
     "source": {
       "type": "object", "required": ["page"],
       "properties": {
-        "page": { "type": "string", "description": "path to the composition (hyperframes index.html or seek page), relative to the project dir" },
-        "contract": { "enum": ["seek", "hyperframes"], "description": "authoring contract; inferred from backend when absent" }
+        "page": { "type": "string" },
+        "contract": { "enum": ["seek", "hyperframes", "assembly"] }
+      }
+    },
+    "blocks": { "type": "array", "items": { "type": "string" } },
+    "variables": { "type": "object", "additionalProperties": true },
+    "scenes": {
+      "description": "v0.2: per-scene entries. Three kinds: {id, page, backend?} composition scene (per-scene folder, own backend); {id, asset, in?, out?} external asset scene (ComfyUI clips etc.); {id, path} pre-rendered intermediate. scene-build renders pages, sheets each scene, tiles one combined review sheet; the assembler concats in order and verifies boundaries via the review matrix.",
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["id"],
+        "properties": {
+          "id": { "type": "string" },
+          "path": { "type": "string", "description": "scene intermediate (mp4/mov) relative to project dir" },
+          "page": { "type": "string", "description": "composition page relative to project dir (scene folder)" },
+          "backend": { "enum": ["hyperframes", "seek"], "description": "per-scene backend; defaults to project backend" },
+          "asset": { "type": "string", "description": "external asset (ComfyUI clip etc.) relative to project dir" },
+          "in": { "type": "number", "description": "source in-point (trims)" },
+          "out": { "type": "number" },
+          "duration": { "type": "number", "description": "composition scene duration override" },
+          "audio": { "type": "boolean" }
+        }
+      }
+    },
+    "generation": {
+      "description": "v0.2: local ComfyUI stage (post-look-gate only). Every artifact is seed-pinned and ledgered; prompts live in assets/gen/, never inline in compositions.",
+      "type": "object",
+      "properties": {
+        "endpoint": { "type": "string", "description": "default http://127.0.0.1:8188" },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["id", "workflow", "prompt", "seed"],
+            "properties": {
+              "id": { "type": "string" },
+              "workflow": { "type": "string", "description": "workflow template name (assets/gen/workflows/)" },
+              "prompt": { "type": "string" },
+              "seed": { "type": "integer", "description": "pinned for reproducibility" },
+              "out": { "type": "string", "description": "asset path relative to project dir" },
+              "status": { "enum": ["pending", "done", "failed"] }
+            }
+          }
+        }
       }
     },
     "audio": {
       "type": "object",
       "properties": {
-        "mix": { "type": "string", "description": "final mix file (wav); muxed at render or mastered via mix-audio.py" },
-        "music": { "type": "string" }, "vo": { "type": "string" }, "sfx": { "type": "array", "items": { "type": "object" } }
+        "mix": { "type": "string" }, "music": { "type": "string" }, "vo": { "type": "string" },
+        "sfx": { "type": "array", "items": { "type": "object" } },
+        "master": { "type": "boolean", "description": "true = mix went through mix-audio.py two-pass" }
       }
     },
     "outputs": {
@@ -57,25 +86,23 @@
         "type": "object", "required": ["kind"],
         "properties": {
           "kind": { "enum": ["mp4", "prores-alpha", "filmcraft", "stills"] },
-          "path": { "type": "string" },
-          "crf": { "type": "number" },
-          "subframes": { "type": "integer", "description": "motion-blur subframes per frame; 1 = off" }
+          "path": { "type": "string" }, "crf": { "type": "number" },
+          "subframes": { "type": "integer" }, "quality": { "enum": ["draft", "looks", "delivery"] }
         }
       }
     },
-    "gates": {
-      "description": "human approval ledger; production stages must not run past a missing gate",
-      "type": "array",
-      "items": {
-        "type": "object", "required": ["stage", "status"],
-        "properties": {
-          "stage": { "enum": ["brief", "concept", "board", "look", "final"] },
-          "status": { "enum": ["pending", "approved", "rejected"] },
-          "artifact": { "type": "string", "description": "path of the reviewed artifact" },
-          "hash": { "type": "string", "description": "sha256 of the approved artifact" },
-          "at": { "type": "string" }, "by": { "type": "string" }, "note": { "type": "string" }
-        }
+    "review": {
+      "description": "v0.2: assembly review matrix. The assembler renders filmcraft preview frames at every listed time (default: each scene boundary +/-1 frame) and tiles them into one sheet - boundary correctness is checked, not assumed.",
+      "type": "object",
+      "properties": {
+        "boundaries": { "type": "array", "items": { "type": "number" } },
+        "extra_frames": { "type": "array", "items": { "type": "number" } },
+        "sheet": { "type": "string", "description": "output path for the boundary sheet" }
       }
+    },
+    "gates": {
+      "description": "REMOVED in v0.3 - the approval ledger lives in gates.log.jsonl (append-only events) + packets/ review bundles. Run: videocrafter gates <dir> migrate",
+      "deprecated": true, "type": "array"
     }
   }
 }

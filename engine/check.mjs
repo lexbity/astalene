@@ -54,8 +54,9 @@ const origin = () => `http://127.0.0.1:${server.address().port}/`;
 const url = origin() + pageFile;
 
 const browser = await chromium.launch({ executablePath: process.env.VC_CHROME ?? '/usr/sbin/chromium', headless: true });
+let probeViewport = null; // set once the film size is known; ALL probe pages share it
 async function open() {
-  const p = await browser.newPage({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 1 });
+  const p = await browser.newPage({ viewport: probeViewport ?? { width: 960, height: 540 }, deviceScaleFactor: 1 });
   p.on('pageerror', e => fail('frames', `page error: ${e.message.split('\n')[0]}`));
   p.on('console', m => m.type() === 'error' && !m.text().includes('Failed to load resource') && fail('frames', `console: ${m.text()}`));
   p.on('request', r => { const u = r.url(); if (!u.startsWith(origin())) fail('requests', `page requests ${u.slice(0, 90)}: a film loads nothing but its own project dir`); });
@@ -71,7 +72,8 @@ try {
     const s = document.getElementById('stage');
     return { w: s?.offsetWidth || 1920, h: s?.offsetHeight || 1080, dur: window.DURATION ?? window.VC?.dur ?? null, fps: window.FPS ?? 30 };
   }));
-  await p0.setViewportSize({ width: Math.min(geo.w, 960), height: Math.round(Math.min(geo.w, 960) * geo.h / geo.w) });
+  probeViewport = { width: Math.min(geo.w, 960), height: Math.round(Math.min(geo.w, 960) * geo.h / geo.w) };
+  await p0.setViewportSize(probeViewport);
   if (!geo.dur) fail('frames', 'no window.DURATION on the page');
   else {
     const total = Math.round(geo.dur * geo.fps);

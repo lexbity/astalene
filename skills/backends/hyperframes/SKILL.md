@@ -1,13 +1,13 @@
 ---
-name: videocraft-hyperframes
+name: videocrafter-hyperframes
 description: >
   Backend pack for authoring and rendering videos with the hyperframes engine
-  (blocks + GSAP compositions). Default backend of videocraft. Read together with
+  (blocks + GSAP compositions). Default backend of videocrafter. Read together with
   skills/core/SKILL.md (pipeline, gates, QC order are shared); this file owns the
   composition contract and backend-specific gotchas.
 ---
 
-# videocraft × hyperframes backend
+# videocrafter × hyperframes backend
 
 Pinned: `hyperframes@0.10.25` (exact, devDependency) + `gsap@3.14.2` (vendored per project).
 The render engine **injects its own runtime** — never reference `hyperframe.runtime.iife.js`
@@ -17,9 +17,9 @@ in a composition. Only gsap is vendored (`vendor/gsap.min.js`). Telemetry is dis
 ## Commands (via dispatcher — never call the CLI directly)
 
 ```bash
-node bin/videocraft.mjs lint projects/<slug>      # structural gate - MUST pass 0 errors before any render
-node bin/videocraft.mjs draft projects/<slug>     # lint + render -q draft + contact sheet
-node bin/videocraft.mjs master projects/<slug>    # GATE-3-guarded render -q looks + audio mux + probe + sheet
+node bin/videocrafter.mjs lint projects/<slug>      # structural gate - MUST pass 0 errors before any render
+node bin/videocrafter.mjs draft projects/<slug>     # lint + render -q draft + contact sheet
+node bin/videocrafter.mjs master projects/<slug>    # GATE-3-guarded render -q looks + audio mux + probe + sheet
 ```
 Human gate review: **play `out/draft.mp4` in any player** (mpv/VLC) — humans can watch
 video; contact sheets are the agent's eyes. Studio was evaluated and dropped.
@@ -54,7 +54,7 @@ Direct CLI (only when the dispatcher lacks a flag): `hyperframes render -o out.m
 
 ## Workflow
 
-1. `videocraft new <slug>` (hyperframes is the default scaffold) — 2 scenes + vendored gsap
+1. `videocrafter new <slug>` (hyperframes is the default scaffold) — 2 scenes + vendored gsap
 2. Author scene by scene: entrance tween offset 0.1-0.3s into the scene; **every scene
    keeps moving after its entrance** (counter, drift, bar-fill, glow pulse) — a static
    scene is a JPEG with a progress bar; vary eases (≥3 per scene); hard cuts are the
@@ -62,12 +62,12 @@ Direct CLI (only when the dispatcher lacks a flag): `hyperframes render -o out.m
 3. Reading-time budget: 1-3 words ≈ 2-3s, headline+sub ≈ 3-4s, paragraph ≈ 6-8s (then
    split); hard ceiling 5s/scene unless named reason; text ≥ 60px headlines / 20px body;
    `tabular-nums` on all numbers
-4. `videocraft lint` → **0 errors before any render** (warnings about sub-compositions
+4. `videocrafter lint` → **0 errors before any render** (warnings about sub-compositions
    are advisory; prefer `data-composition-src` per scene for larger films)
-5. `videocraft draft` → read the sheet → refine → repeat
+5. `videocrafter draft` → read the sheet → refine → repeat
 6. GATE 2/3 (human): the human plays `out/draft.mp4` in any player (or reads the sheet),
-   then approves in the ledger (`videocraft gates approve board/look`)
-7. `videocraft master` (guarded by the look gate) → probe + sheet → fresh-critic pass
+   then approves in the ledger (`videocrafter gates approve board/look`)
+7. `videocrafter master` (guarded by the look gate) → probe + sheet → fresh-critic pass
 
 ## Blocks (the building-blocks layer)
 
@@ -113,7 +113,7 @@ contract — a wrong digit is not forgivable. Data flows CSV/JSON → variables/
    is backend-agnostic and still runs on every master.
 7. `hyperframes render` defaults to 1920x1080@30 — pass `--fps` from the IR; resolution
    comes from the composition root's data-width/height.
-8. Audio: compositions are silent unless they declare `<audio>` elements; videocraft
+8. Audio: compositions are silent unless they declare `<audio>` elements; videocrafter
    attaches `audio.wav` at the master mux pass with loudnorm to -14 LUFS (probe verifies).
 9. Studio was evaluated and dropped (low value over playing the mp4 directly); the human
    gate surface is `out/draft.mp4` in any player. Keep the block registry, engine and lint.

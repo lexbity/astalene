@@ -1,0 +1,3 @@
+{"event":"approve","stage":"concept","at":"","by":"unknown","origin":"migrated","packet":null,"packet_hash":null,"pins":[{"role":"artifact","path":"index.html","hash":"fixture"}],"note":"harness gate fixture - no human gate needed"}
+{"event":"approve","stage":"board","at":"","by":"unknown","origin":"migrated","packet":null,"packet_hash":null,"pins":[{"role":"artifact","path":"index.html","hash":"fixture"}],"note":""}
+{"event":"approve","stage":"look","at":"","by":"unknown","origin":"migrated","packet":null,"packet_hash":null,"pins":[{"role":"artifact","path":"index.html","hash":"fixture"}],"note":""}

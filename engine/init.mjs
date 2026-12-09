@@ -56,7 +56,7 @@ fs.writeFileSync(path.join(dir, 'concepts.md'), `# Concepts (stage 2 — GATE 1 
 // board.xlsx is the human planning surface (Excel/LibreOffice); board.json is generated
 const boardRows = [
   ['id', 'in', 'out', 'text', 'intent', 'cut', 'motion', 'refs', 'vo'],
-  ['s1', 0, 3, 'example: $ videocraft new promo', 'cold open: prompt types on', 'hard', 'type-on|cursor blink', '', ''],
+  ['s1', 0, 3, 'example: $ videocrafter new promo', 'cold open: prompt types on', 'hard', 'type-on|cursor blink', '', ''],
   ['s2', 3, 6, 'example: gate 1/3 HUMAN APPROVED', 'pipeline answers; >5s needs hold in intent', 'hard', 'type-on|highlight', '', ''],
 ];
 const wbT = XLSX.utils.book_new();
@@ -69,28 +69,23 @@ XLSX.utils.book_append_sheet(wbT, XLSX.utils.aoa_to_sheet([
   ['reading budgets', '0 words ≥1.5s · ≤3 words ≥2s · ≤10 words ≥3s · ≤20 words ≥4s · ≤35 words ≥6s · else split'],
   ['ceiling', '>5s per section needs a named reason ("hold") in intent'],
   ['audio sheet (optional)', 'columns: t, kind (music|sfx|vo), spec, note'],
-  ['convert', 'videocraft board <project-dir>'],
+  ['convert', 'videocrafter board <project-dir>'],
 ]), 'notes');
 XLSX.writeFile(wbT, path.join(dir, 'board.xlsx'));
 
 const tl = {
-  version: '0.1', project: slug,
+  version: '0.3', project: slug,
   backend,
   format: { width: w, height: h, fps: +fps, duration: +duration, aspect },
   color: { working: 'srgb', output: 'bt709', loudness: { target: -14, tp: -1.5, lra: 11 } },
-  source: { page: 'index.html', contract: 'seek' },
+  source: { page: 'index.html', contract: backend },
   audio: {},
   outputs: [
     { kind: 'mp4', path: 'out/video.mp4', crf: 18, subframes: 4 },
     { kind: 'filmcraft', path: `out/${slug}.fcproj` },
   ],
-  gates: [
-    { stage: 'brief', status: 'pending' },
-    { stage: 'concept', status: 'pending' },
-    { stage: 'board', status: 'pending' },
-    { stage: 'look', status: 'pending' },
-    { stage: 'final', status: 'pending' },
-  ],
+  // v0.3: no gates[] here - the approval ledger is append-only events in
+  // gates.log.jsonl + packets/ review bundles (engine/gates-lib.mjs)
 };
 fs.writeFileSync(path.join(dir, 'timeline.json'), JSON.stringify(tl, null, 2) + '\n');
 
@@ -180,7 +175,7 @@ window.seek(0);
   console.log(`init: ${dir} (backend: seek, motion-kit vendored)`);
 }
 
-console.log(`  gates: all pending - fill brief.md first`);
+console.log(`  gates: ledger empty (gates.log.jsonl) - fill brief.md, then: videocrafter gates ${dirArg}/${slug} request brief`);
 spawnSync('node', [path.join(ENGINE, 'board-import.mjs'), path.join(dir, 'board.xlsx'), dir], { stdio: 'inherit' });
-console.log(`  next:  node bin/videocraft.mjs gates ${dirArg}/${slug} status`);
+console.log(`  next:  node bin/videocrafter.mjs gates ${dirArg}/${slug} status`);
 console.log(`  loop:  ${backend === 'hyperframes' ? 'lint -> draft -> sheet -> master -> probe' : 'check -> stills -> sheet -> draft -> sheet -> master -> probe'}`);

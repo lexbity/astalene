@@ -1,0 +1,197 @@
+#!/usr/bin/env node
+// videocrafter dispatcher. Commands take a project dir (or page) as first arg.
+// Backend is read from timeline.json `backend` ("hyperframes" default | "seek") —
+// one IR, two backends; the QC layer (probe/sheet/gates) is backend-agnostic.
+//   videocrafter new <slug> [--backend hyperframes|seek] [--aspect 16:9] [--fps 30] [--duration 16]
+//   videocrafter lint <project-dir>          hyperframes structural gate (backend: hyperframes)
+//   videocrafter check <project-dir>         determinism gate (backend: seek)
+//   videocrafter stills <dir> [times...]     keyframe stills + sheet (backend: seek)
+//   videocrafter draft <dir>                 backend draft render + motion sheet (review loop)
+//   videocrafter master <dir>                GATED master render + probe + final sheet
+//   (human gate review = play out/draft.mp4 in any player; sheets are the agent's eyes)
+//   videocrafter probe <dir|file> [--expect ...]
+//   videocrafter sheet <file-or-dir>
+//   videocrafter gates <dir> <status|request|approve|reject|require|pick|migrate> [stage]
+//                                            human gate ledger (append-only events + packets)
+//   videocrafter plan <dir>                  filmcraft assembly plan
+//   videocrafter doctor                      environment check
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ENGINE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'engine');
+const ROOT = path.dirname(ENGINE);
+const HF = path.join(ROOT, 'node_modules', '.bin', 'hyperframes');
+const die = m => { console.error('videocrafter: ' + m); process.exit(2); };
+const run = (script, args) => { const r = spawnSync('node', [path.join(ENGINE, script), ...args], { stdio: 'inherit' }); process.exit(r.status ?? 1); };
+const hf = (args, opts = {}) => {
+  const r = spawnSync(HF, args, { stdio: 'inherit', cwd: opts.cwd });
+  return r.status ?? 1;
+};
+
+const [cmd, target, ...rest] = process.argv.slice(2);
+const tl = dir => { const p = path.resolve(dir, 'timeline.json'); return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : null; };
+const backendOf = dir => tl(dir)?.backend ?? 'hyperframes';
+const pageOf = dir => path.join(path.resolve(dir), tl(dir)?.source?.page ?? 'index.html');
+const absPath = (dir, p) => (path.isAbsolute(p) ? p : path.join(path.resolve(dir), p));
+// concat scenes[] (per-scene intermediates, trims respected) into outPath with the concat gate
+function assembleScenes(dir, t, mode, outPath) {
+  const scenes = t.scenes ?? [];
+  const listFile = path.join(dir, 'out', `.concat-${mode}.txt`);
+  fs.mkdirSync(path.join(dir, 'out'), { recursive: true });
+  fs.writeFileSync(listFile, scenes.map(s => `file '${absPath(dir, s.path).replace(/'/g, "'\\''")}'\n`).join(''));
+  const enc = mode === 'draft'
+    ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23']
+    : ['-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-tune', 'animation',
+       '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'iec61966-2-1', '-color_range', 'tv'];
+  const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', listFile,
+    ...enc, '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-f', 'mp4', outPath], { stdio: 'inherit' });
+  fs.unlinkSync(listFile);
+  if (r.status) process.exit(r.status);
+  const expect = scenes.reduce((a, s) => {
+    let d = 0;
+    if (s.in !== undefined && s.out !== undefined) d = s.out - s.in;
+    else {
+      const pj = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'json', absPath(dir, s.path)], { encoding: 'utf8' });
+      d = +JSON.parse(pj.stdout).format?.duration || 0;
+    }
+    return a + d;
+  }, 0);
+  if (expect) {
+    const pj = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'json', outPath], { encoding: 'utf8' });
+    const got = +JSON.parse(pj.stdout).format?.duration;
+    const fps = typeof t.format?.fps === 'string' && t.format.fps.includes('/') ? +t.format.fps.split('/')[0] / +t.format.fps.split('/')[1] : (+t.format?.fps || 30);
+    const tolV = 1.5 / fps;
+    if (Math.abs(got - expect) > tolV) die(`concat gate: duration ${got?.toFixed(3)}s, expected ${expect.toFixed(3)}s (+/-${tolV.toFixed(3)}s) - scene trims don't match the intermediates`);
+    console.log(`concat gate: ${got?.toFixed(3)}s vs expected ${expect.toFixed(3)}s OK`);
+  }
+}
+
+switch (cmd) {
+  case 'new': case 'init': run('init.mjs', process.argv.slice(3));
+  case 'doctor': {
+    const r = spawnSync('node', [path.join(ROOT, 'config', 'env-doctor.mjs'), ...process.argv.slice(3)], { stdio: 'inherit' });
+    process.exit(r.status ?? 1);
+  }
+  case 'gates': {
+    if (!target) die('gates <project-dir> <status|request|approve|reject|require|pick|migrate> [stage]');
+    run('gates.mjs', [target, ...rest]);
+  }
+  case 'plan': run('assemble-plan.mjs', target ? [target, ...rest] : process.argv.slice(3));
+  case 'board': {
+    // spreadsheet -> board.json. Usage: videocrafter board <project-dir> [file.xlsx|csv]
+    if (!target) die('board <project-dir> [board.xlsx|board.csv]');
+    const file = rest[0] ?? path.join(target, 'board.xlsx');
+    if (!fs.existsSync(file)) die(`board: no spreadsheet at ${file} (edit board.xlsx in Excel/LibreOffice, or pass a path)`);
+    run('board-import.mjs', [file, target]);
+  }
+  case 'check': {
+    if (!target) die('check <project-dir>');
+    if (backendOf(target) !== 'seek') die(`check is the seek-backend gate; for hyperframes projects use: videocrafter lint ${target}`);
+    run('check.mjs', [pageOf(target)]);
+  }
+  case 'lint': {
+    if (!target) die('lint <project-dir>');
+    if (!fs.existsSync(HF)) die('hyperframes CLI not installed (npm i -D hyperframes)');
+    process.exit(hf(['lint'], { cwd: path.resolve(target) }));
+  }
+  case 'stills': {
+    if (!target) die('stills <project-dir> [t1 t2-t3 ...]');
+    if (backendOf(target) !== 'seek') die('stills is seek-backend; for hyperframes projects render a draft and sheet it');
+    run('stills.mjs', [pageOf(target), path.join(target, 'stills'), ...rest]);
+  }
+  case 'sheet': run('contact-sheet.mjs', target ? [target, ...rest] : process.argv.slice(3));
+  case 'probe': run('probe.mjs', target ? [target, ...rest] : process.argv.slice(3));
+
+  case 'draft': case 'master': {
+    if (!target) die(`${cmd} <project-dir>`);
+    const t = tl(target) ?? die(`${cmd}: no timeline.json in ${target}`);
+    const dir = path.resolve(target);
+    const fmt = t.format ?? {};
+    const outName = cmd === 'draft' ? 'out/draft.mp4' : (t.outputs?.find(o => o.kind === 'mp4')?.path ?? 'out/video.mp4');
+    fs.mkdirSync(path.join(dir, 'out'), { recursive: true });
+    const outPath = path.resolve(dir, outName);
+
+    const multiScene = (t.scenes ?? []).length > 0 && (t.scenes ?? []).some(s => s.page || s.asset);
+
+    if (multiScene) {
+      // multi-scene mode: per-scene folders (any backend per scene, external ComfyUI clips),
+      // per-scene sheets, one combined review sheet - then the assembly concat + QC
+      const sb = spawnSync('node', [path.join(ENGINE, 'scene-build.mjs'), target, cmd], { stdio: 'inherit' });
+      if (sb.status) process.exit(sb.status);
+      if (cmd === 'master') {
+        const look = spawnSync('node', [path.join(ENGINE, 'gates.mjs'), target, 'require', 'look'], { stdio: 'inherit' });
+        if (look.status) process.exit(look.status);
+      }
+      assembleScenes(dir, t, cmd, outPath);
+    } else if (backendOf(target) === 'assembly') {
+      // Edit genre: concat scenes[] per the IR (the plan's local_concat_gate)
+      if (!(t.scenes ?? []).length) die('assembly backend requires scenes[] in timeline.json');
+      if (cmd === 'master') {
+        const look = spawnSync('node', [path.join(ENGINE, 'gates.mjs'), target, 'require', 'look'], { stdio: 'inherit' });
+        if (look.status) process.exit(look.status);
+      }
+      assembleScenes(dir, t, cmd, outPath);
+    } else if (backendOf(target) === 'hyperframes') {
+      if (!fs.existsSync(HF)) die('hyperframes CLI not installed');
+      // structural gate first - render refuses bad structure on principle
+      const lint = hf(['lint'], { cwd: dir });
+      if (lint) process.exit(lint);
+      const args = ['render', '-o', outPath];
+      if (cmd === 'draft') args.push('-q', 'draft'); else args.push('-q', 'looks');
+      args.push('--fps', String(fmt.fps ?? 30));
+      if (rest.length) args.push(...rest);
+      const r = hf(args, { cwd: dir });
+      if (r) process.exit(r);
+    } else {
+      // seek backend
+      const page = pageOf(target);
+      if (cmd === 'draft') {
+        const r1 = spawnSync('node', [path.join(ENGINE, 'check.mjs'), page], { stdio: 'inherit' });
+        if (r1.status) process.exit(r1.status);
+        const r2 = spawnSync('node', [path.join(ENGINE, 'seek-render.mjs'), page, outPath, '--fast',
+          ...(fmt.fps ? ['--fps', String(fmt.fps)] : []), ...(fmt.duration ? ['--duration', String(fmt.duration)] : [])], { stdio: 'inherit' });
+        if (r2.status) process.exit(r2.status);
+      } else {
+        const look = spawnSync('node', [path.join(ENGINE, 'gates.mjs'), target, 'require', 'look'], { stdio: 'inherit' });
+        if (look.status) process.exit(look.status);                    // GATE 3 guard
+        const audioPath = path.resolve(dir, t.audio?.mix ?? 'audio.wav');
+        const r = spawnSync('node', [path.join(ENGINE, 'seek-render.mjs'), page, outPath,
+          '--fps', String(fmt.fps ?? 30), '--duration', String(fmt.duration ?? 16),
+          '--subframes', '4', ...(fs.existsSync(audioPath) ? ['--audio', audioPath] : [])], { stdio: 'inherit' });
+        if (r.status) process.exit(r.status);
+      }
+    }
+
+    // shared QC: audio mux for masters (hyperframes renders silent unless the composition
+    // declares <audio>; our mix is attached at the mux pass), probe, sheet
+    if (cmd === 'master') {
+      const audioPath = path.resolve(dir, t.audio?.mix ?? 'audio.wav');
+      if (fs.existsSync(audioPath)) {
+        // masters: two-pass loudnorm (measured -> linear apply), then mux the mastered wav
+        const mastered = path.join(dir, 'out', 'audio.master.wav');
+        const m = spawnSync('python3', [path.join(ENGINE, 'mix-audio.py'), '--in', audioPath, '--out', mastered], { stdio: 'inherit' });
+        if (m.status) process.exit(m.status);
+        const a = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', outPath, '-i', mastered,
+          '-map', '0:v', '-map', '1:a', '-c:v', 'copy',
+          '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-shortest', '-movflags', '+faststart',
+          outPath + '.a.mp4'], { stdio: 'inherit' });
+        if (a.status) process.exit(a.status);
+        fs.renameSync(outPath + '.a.mp4', outPath);
+        t.audio ??= {}; t.audio.master = true;
+        fs.writeFileSync(path.join(dir, 'timeline.json'), JSON.stringify(t, null, 2) + '\n');
+      }
+      const hasAudio = fs.existsSync(audioPath);
+      const fmt2 = t.format ?? {};
+      const p = spawnSync('node', [path.join(ENGINE, 'probe.mjs'), outPath, '--expect',
+        `width:${fmt2.width ?? 1920},height:${fmt2.height ?? 1080},fps:${fmt2.fps ?? 30},dur:${fmt2.duration ?? 16},faststart:yes${hasAudio ? ',audio:yes,lufs:-14' : ''}`], { stdio: 'inherit' });
+      if (p.status) process.exit(p.status);
+      const qm = spawnSync('node', [path.join(ENGINE, 'qc-motion.mjs'), outPath], { stdio: 'inherit' });
+      if (qm.status) process.exit(qm.status);
+    }
+    run('contact-sheet.mjs', [outPath, '--frames', '12']);
+  }
+  default:
+    die(`unknown command "${cmd ?? ''}" - new | lint | check | stills | draft | master | probe | sheet | gates | plan | doctor`); // gates subcommands: status|request|approve|reject|require|pick|migrate
+}

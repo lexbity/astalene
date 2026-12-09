@@ -1,28 +1,33 @@
 ---
-name: videocraft-core
+name: videocrafter-core
 description: >
-  Doctrine for producing videos with the videocraft harness: gated pre-production,
+  Doctrine for producing videos with the videocrafter harness: gated pre-production,
   deterministic seek(t) HTML authoring, the QA order (check → stills → sheet → draft →
   master → probe → sheet), audio floor, and filmcraft handoff. Load this before any
   video production task in this workspace; genre packs build on it.
 ---
 
-# videocraft core doctrine
+# videocrafter core doctrine
 
-## Backends (one IR, two engines)
+## Backends (one IR, two engines + assembly)
 
 `timeline.json` `backend` field routes everything; the QC layer (gates, probe, sheets) is
 backend-agnostic:
 
 | backend | authoring | structural gate | draft | master |
 |---|---|---|---|---|
-| `hyperframes` (default) | HTML + GSAP composition, registry blocks | `videocraft lint` | `videocraft draft` (-q draft) | `videocraft master` (-q looks) |
-| `seek` | seek(t) page + motion-kit | `videocraft check` (determinism prover) | `videocraft draft` (jpeg, no blur) | `videocraft master` (subframes 4) |
+| `hyperframes` (default) | HTML+GSAP composition, blocks | `videocrafter lint` | draft (-q draft) | `-q looks` |
+| `seek` | seek(t) page + motion-kit | `videocrafter check` (determinism prover) | jpeg, no blur | subframes 4 |
+| `assembly` (Edit genre) | existing assets cut to scenes[] | concat gate (±1.5 frames) | concat crf23 | concat crf18 BT.709 |
 
-Choose hyperframes for block-driven films (titles, captions, charts, maps); choose seek
-for procedural/code-drawn visuals (painterly, particles, math-driven) — anything generated
-on the spot from code. Details: `skills/backends/hyperframes/SKILL.md`. The seek page
-contract below applies to the seek backend only.
+Choose hyperframes for block-driven films; seek for procedural/code-drawn visuals
+(generated on the spot from code); assembly for cutting existing assets. Multi-scene films
+on any backend use `scenes[]`: per-scene intermediates → `assemble-plan` (boundaries +
+review matrix) → local concat gate → filmcraft build → `render_preview` at every boundary
+±1 frame (filmcraft is the multi-asset preview surface). Details:
+`skills/backends/hyperframes/SKILL.md`, PROCESS.md. The seek page contract below applies
+to the seek backend only. Local generation (ComfyUI) is a gated production stage —
+`skills/backends/comfyui`.
 
 ## The pipeline (never reorder it)
 
@@ -30,18 +35,33 @@ contract below applies to the seek backend only.
 brief → concept → GATE 1 → board → GATE 2 → look stills → GATE 3 → produce → deliver
 ```
 
-Pre-production is **human-gated**. Agents draft; humans approve. Enforced by:
+Pre-production is **human-gated**. Agents draft; humans approve. Enforced by an
+append-only event ledger (`gates.log.jsonl` — nothing is ever overwritten; the
+reject/revision trail IS the authorship record):
 
 ```bash
-node engine/gates.mjs <project-dir> status            # where are we
+node engine/gates.mjs <project-dir> status            # derived state + provenance
+node engine/gates.mjs <project-dir> request <stage>   # agent: build review packet + stage it
+node engine/gates.mjs <project-dir> approve <stage> --packet <name> --note "..."
+      # THE human act, run in the HUMAN'S terminal (tty -> checklist + confirm prompt).
+      # You (the agent) may only attest: --attest "what the human said" - recorded
+      # second-hand (origin: agent-attested) and visible in status. Non-interactive
+      # approve without --attest is refused. concept also requires --pick <slug>.
 node engine/gates.mjs <project-dir> require <stage>   # guards a downstream stage
-node engine/gates.mjs <project-dir> approve <stage> "note"   # ONLY after the human says yes
+node engine/gates.mjs <project-dir> reject <stage> --note "why"   # feedback drives the revision
 ```
 
-`require` also fails if the artifact changed after approval (hash mismatch). Never run
-production past a missing gate. Presenting options with rendered stills beats prose —
-humans approve what they can see. Board changes re-run `videocraft board` and **re-gate**
-(the import updates board.json; the board gate hash covers board.xlsx).
+- `request` prints a **checklist** (derived findings + doctrine prompts) relayed to the
+  human, and builds a **packet** (`packets/<stage>-NNN/`: sheet, diff vs the previous
+  review, "what changed"). Approve pins the packet; tampering with staged artifacts or
+  the packet refuses approval.
+- `require` walks the **whole upstream chain** and re-verifies every **pin**: look binds
+  draft + composition + board.json (composition drift re-gates); board re-checks
+  board.json ≡ board.xlsx; concept requires the structured pick.
+- Never run production past a missing gate. Presenting options with rendered stills
+  beats prose — humans approve what they can see. Board changes re-run
+  `videocrafter board` and **re-gate** (board pins cover xlsx AND the generated json).
+- Legacy v1 projects (gates[] in timeline.json): `videocrafter gates <dir> migrate`.
 
 ## Project layout (every project, always)
 
@@ -50,8 +70,10 @@ projects/<slug>/
 ├── brief.md          stage 0-1: goal, audience, CTA, constraints, references
 ├── concepts.md       stage 2: 2-3 concepts, one paragraph of mechanism each
 ├── board.xlsx        stage 3: THE human planning sheet (Excel/LibreOffice) - edit THIS
-├── board.json        GENERATED from board.xlsx (`videocraft board`) - never hand-edit
-├── timeline.json     the IR (schemas/timeline.schema.json) - gates live here
+├── board.json        GENERATED from board.xlsx (`videocrafter board`) - never hand-edit
+├── timeline.json     the IR (schemas/timeline.schema.json) - authoring intent
+├── gates.log.jsonl   the approval ledger (append-only events) - the process record
+├── packets/          review bundles staged for human gates (sheet, diff, checklist)
 ├── index.html        the composition (hyperframes or seek page) - the render source of truth
 ├── audio.wav         final mix (synth-music.py + TTS/VO as needed)
 ├── stills/           review stills + sheet.jpg
@@ -60,7 +82,7 @@ projects/<slug>/
 
 **The human never plans in JSON.** The board is a spreadsheet: sheet "board", columns
 `id, in, out, text, intent` (+ optional `cut, motion, refs, vo`), optional "notes"/"audio"
-sheets. After editing: `videocraft board <project-dir>` — the import validates doctrine
+sheets. After editing: `videocrafter board <project-dir>` — the import validates doctrine
 (overlaps = error; gaps, reading-time budgets, the 5s ceiling = warnings) and regenerates
 board.json. If board.json is hand-edited it will be overwritten on the next import.
 
@@ -133,8 +155,9 @@ python3 engine/synth-music.py --out audio.wav --bpm 96 --bars 8 --key Am --style
 ```
 
 - `--style`: pad (soft, demo-friendly), pulse (driving), ambient (no drums).
-- Mux via seek-render `--audio` (single-pass loudnorm) for drafts; the master target is
-  **-14 LUFS / TP -1.5 / LRA 11** (verified by `probe.mjs`).
+- Masters: `engine/mix-audio.py` **two-pass loudnorm** (measure → linear apply, verified
+  ±1 LU) — the master path runs it automatically; drafts may use the single-pass mux.
+- Master target is **-14 LUFS / TP -1.5 / LRA 11** (probe verifies).
 - SFX at measured onsets, not guesses (beat grid: beats = `t * bpm / 60`).
 - VO/TTS (later phase): word timings feed `M.track` cues so text lands on words.
 
