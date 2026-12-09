@@ -5,7 +5,9 @@
 // three in-repo python tools; S3 gate: no direct spawnSync('python3') in cues.mjs).
 // S4 adds sceneDetect + decodeWindows for the critic's bounded pops pass.
 import { spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
 
 export function sh(cmd, args = [], { maxBuffer = 64 * 1024 * 1024 } = {}) {
   const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer });
@@ -73,6 +75,32 @@ export function decodeWindows(file, times, fpsNative = 30, half = 2) {
     windows.push({ t: c, ydif: parseMetadata(r.stdout).map(s => s.value), ok: r.code === 0 });
   }
   return windows;
+}
+
+// Source hash for net-record invalidation (S5): the page + its local includes.
+// Reuses check.mjs's walker rules (depth 4; skip hidden/node_modules/out/stills),
+// one hash chain so check.mjs and seek-render.mjs cannot diverge.
+export function sourceHash(page) {
+  const root = path.dirname(path.resolve(page));
+  const files = new Set([path.resolve(page)]);
+  const walk = (d, depth = 0) => {
+    if (depth > 4) return;
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      // net/ holds the record itself: including it would invalidate the page hash
+      if (e.name.startsWith('.') || ['node_modules', 'out', 'stills', 'net'].includes(e.name)) continue;
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p, depth + 1);
+      else if (/\.(html?|js|mjs|css|json)$/i.test(e.name)) files.add(p);
+    }
+  };
+  walk(root);
+  const h = crypto.createHash('sha256');
+  for (const f of [...files].sort()) {
+    h.update(path.relative(root, f)).update('\n');
+    h.update(fs.readFileSync(f));
+    h.update('\n');
+  }
+  return h.digest('hex');
 }
 
 // Atomic artifact write: fn writes to <file>.vc-tmp-<pid> (or returns the

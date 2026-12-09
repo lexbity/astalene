@@ -124,6 +124,34 @@ grid, word timings, or skipped for `none`); a missing transcript is `sync.words-
 not a silent fallback. `onsets.py --json` / `--dips` are the machine contract / quiet
 valley report behind resolution and verification.
 
+## Net records & plan/execute parity (`--record`, `--net`, `plan`, `--dry-run`)
+
+`astalene check <page> --record` (or `draft|master … --net record`) turns a
+network FAIL into a project asset: `<project>/net/<page_sha256>/` holds
+`manifest.json` + `<key>.json` records (`key = sha256(method + canonical URL +
+sha256(request body[0:4KiB]))`). Secret query params (`key|token|secret|signature|
+api_key`) become `[REDACTED]`, `Authorization`/`Cookie` are never stored, bodies
+> 5 MiB get a `check.net-too-large` error, and the total dir is capped at 64 MiB.
+An `.incomplete` sentinel is removed only on a clean finish — replay refuses
+incomplete or stale (page-bumped) records. Local-origin ephemeral ports are
+normalized so records survive `check.mjs`'s new port on each run.
+
+`check --replay` / `seek-render --net replay|off` serve recorded bytes via
+Playwright `route.fulfill`; a miss aborts the request and is reported once at the
+end as `check.net-miss` with `url` + `first_seen_t`. `AST_NO_NET=1` permits replay
+only (0 outbound sockets). Both `check.mjs` and `seek-render.mjs` share the single
+implementation in `engine/net.mjs`.
+
+`astalene plan <dir> [--mode draft|master|assemble] [--json]` is the dry-run alias:
+it prints a Plan v3 (`ir_hash`, gate `would_block` summary, `steps` with stable ids
+and argv, honest `est`), executing nothing. `draft|master --dry-run` prints the same
+plan; execution walks exactly those steps, holds the project lock, backfills
+`scenes[].path` in `plan-build.mjs` (never in the renderer), and appends one JSON
+line per step to `AST_STEP_LOG` (`{id,cmd,cwd,at,dur_ms,exit}`) — so
+`plan --dry-run` steps ≡ the real execution trace. `scene-build` now continues on
+per-scene failure, reports per-scene findings, skips unchanged inputs by content
+hash (`--force` to rewrite), and aborts after 3 consecutive `infra.*` failures.
+
 ## Usage
 
 ```bash

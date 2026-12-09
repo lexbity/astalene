@@ -32,6 +32,7 @@ import { fileURLToPath } from 'node:url';
 import * as G from '../engine/gates-lib.mjs';
 import * as F from '../engine/findings.mjs';
 import { sh } from '../engine/ff.mjs';
+import { buildPlan, executePlan, backfillScenePaths } from '../engine/plan-build.mjs';
 
 const ENGINE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'engine');
 const ROOT = path.dirname(ENGINE);
@@ -48,7 +49,6 @@ const [cmd, target, ...rest] = process.argv.slice(2);
 const tl = dir => { const p = path.resolve(dir, 'timeline.json'); return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : null; };
 const backendOf = dir => tl(dir)?.backend ?? 'hyperframes';
 const pageOf = dir => path.join(path.resolve(dir), tl(dir)?.source?.page ?? 'index.html');
-const absPath = (dir, p) => (path.isAbsolute(p) ? p : path.join(path.resolve(dir), p));
 
 /* ---- status collector: instruments as DATA, never stdout scraping (D2) ----
    tools: [{name, args}]. Each tool runs with --json; its envelope is schema-
@@ -125,38 +125,15 @@ function statusTools(dir) {
   }
   return tools;
 }
-// concat scenes[] (per-scene intermediates, trims respected) into outPath with the concat gate
-function assembleScenes(dir, t, mode, outPath) {
-  const scenes = t.scenes ?? [];
-  const listFile = path.join(dir, 'out', `.concat-${mode}.txt`);
-  fs.mkdirSync(path.join(dir, 'out'), { recursive: true });
-  fs.writeFileSync(listFile, scenes.map(s => `file '${absPath(dir, s.path).replace(/'/g, "'\\''")}'\n`).join(''));
-  const enc = mode === 'draft'
-    ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23']
-    : ['-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-tune', 'animation',
-       '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'iec61966-2-1', '-color_range', 'tv'];
-  const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', listFile,
-    ...enc, '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-f', 'mp4', outPath], { stdio: 'inherit' });
-  fs.unlinkSync(listFile);
-  if (r.status) process.exit(r.status);
-  const expect = scenes.reduce((a, s) => {
-    let d = 0;
-    if (s.in !== undefined && s.out !== undefined) d = s.out - s.in;
-    else {
-      const pj = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'json', absPath(dir, s.path)], { encoding: 'utf8' });
-      d = +JSON.parse(pj.stdout).format?.duration || 0;
-    }
-    return a + d;
-  }, 0);
-  if (expect) {
-    const pj = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'json', outPath], { encoding: 'utf8' });
-    const got = +JSON.parse(pj.stdout).format?.duration;
-    const fps = typeof t.format?.fps === 'string' && t.format.fps.includes('/') ? +t.format.fps.split('/')[0] / +t.format.fps.split('/')[1] : (+t.format?.fps || 30);
-    const tolV = 1.5 / fps;
-    if (Math.abs(got - expect) > tolV) die(`concat gate: duration ${got?.toFixed(3)}s, expected ${expect.toFixed(3)}s (+/-${tolV.toFixed(3)}s) - scene trims don't match the intermediates`);
-    console.log(`concat gate: ${got?.toFixed(3)}s vs expected ${expect.toFixed(3)}s OK`);
-  }
+// S5: print the plan (execute nothing). --json gives the machine-readable Plan v3.
+function printPlan(plan, json) {
+  if (json) { console.log(JSON.stringify(plan, null, 2)); return; }
+  console.log(`plan: ${plan.project} mode=${plan.mode} ir_hash=${String(plan.ir_hash).slice(0, 12)} net=${plan.net}`);
+  console.log(`  gates: ${plan.gates.would_block.length ? 'would-block ' + plan.gates.would_block.join('; ') : 'clear'} (approved ${plan.gates.approved.join(', ') || 'none'})`);
+  console.log(`  est: ${plan.est.renders} render(s), ~${plan.est.wall_s_est}s wall (estimate, not a promise)`);
+  plan.steps.forEach((s, i) => console.log(`  ${String(i + 1).padStart(2)}. ${s.id.padEnd(30)} ${s.tool.padEnd(8)} ${s.argv.join(' ')}`));
 }
+const flagVal = (name, d) => { const i = rest.indexOf('--' + name); return i >= 0 ? rest[i + 1] : d; };
 
 switch (cmd) {
   case 'new': case 'init': run('init.mjs', process.argv.slice(3)); break;
@@ -173,7 +150,16 @@ switch (cmd) {
     run('gates.mjs', [target, ...rest]);
     break;
   }
-  case 'plan': run('assemble-plan.mjs', target ? [target, ...rest] : process.argv.slice(3)); break;
+  case 'plan': {
+    // S5: `plan` is the dry-run alias; --mode also works for assemble plans
+    if (!target) die('plan <project-dir> [--mode draft|master|assemble] [--json] [--dry-run]');
+    const mode = flagVal('mode', 'master');
+    if (!['draft', 'master', 'assemble'].includes(mode)) die(`plan: mode must be draft|master|assemble (got ${mode})`);
+    const plan = buildPlan(path.resolve(target), mode, { netMode: flagVal('net', 'off') });
+    printPlan(plan, rest.includes('--json'));
+    process.exitCode = 0;
+    break;
+  }
   case 'board': {
     // spreadsheet -> board.json. Usage: astalene board <project-dir> [file.xlsx|csv]
     if (!target) die('board <project-dir> [board.xlsx|board.csv]');
@@ -296,104 +282,28 @@ switch (cmd) {
   }
 
   case 'draft': case 'master': {
+    // S5: plan/execute split. Dry-run prints the Plan JSON (or a human table)
+    // and executes NOTHING; execution walks exactly those steps and logs them.
     if (!target) die(`${cmd} <project-dir>`);
-    const t = tl(target) ?? die(`${cmd}: no timeline.json in ${target}`);
     const dir = path.resolve(target);
-    const fmt = t.format ?? {};
-    const outName = cmd === 'draft' ? 'out/draft.mp4' : (t.outputs?.find(o => o.kind === 'mp4')?.path ?? 'out/video.mp4');
-    fs.mkdirSync(path.join(dir, 'out'), { recursive: true });
-    const outPath = path.resolve(dir, outName);
-
-    const multiScene = (t.scenes ?? []).length > 0 && (t.scenes ?? []).some(s => s.page || s.asset);
-
-    if (multiScene) {
-      // multi-scene mode: per-scene folders (any backend per scene, external ComfyUI clips),
-      // per-scene sheets, one combined review sheet. MASTER assembly = filmcraft-first:
-      // the agent executes assemble-plan over filmcraft MCP, exports via exportMedia
-      // (H.264 BT.709 loudnessLufs -14), then runs `astalene qc`.
-      const sb = spawnSync('node', [path.join(ENGINE, 'scene-build.mjs'), target, cmd], { stdio: 'inherit' });
-      if (sb.status) process.exit(sb.status);
-      if (cmd === 'master') {
-        const look = spawnSync('node', [path.join(ENGINE, 'gates.mjs'), target, 'require', 'look'], { stdio: 'inherit' });
-        if (look.status) process.exit(look.status);
-        console.log('astalene: scene masters rendered. MASTER ASSEMBLY = filmcraft-first:');
-        console.log('  1. node engine/assemble-plan.mjs ' + target);
-        console.log('  2. execute the plan over filmcraft MCP (media_import -> newSequence -> saveAs)');
-        console.log('  3. verify review matrix: render_preview at every boundary +/-1 frame');
-        console.log('  4. filmcraft file.exportMedia {format: "h264", loudnessLufs: -14} -> ' + outName + ' (BT.709)');
-        console.log('  5. node bin/astalene.mjs qc ' + target + '   # probe + motion density + sheet');
-        process.exit(0);
-      }
-      assembleScenes(dir, t, 'draft', path.join(dir, 'out', 'draft.mp4'));
-    } else if (backendOf(target) === 'assembly') {
-      // Edit genre: same filmcraft-first master; draft concats locally as the cheap preview
-      if (!(t.scenes ?? []).length) die('assembly backend requires scenes[] in timeline.json');
-      if (cmd === 'master') {
-        const look = spawnSync('node', [path.join(ENGINE, 'gates.mjs'), target, 'require', 'look'], { stdio: 'inherit' });
-        if (look.status) process.exit(look.status);
-        console.log('astalene: edit-genre MASTER assembly = filmcraft (skills/backends/filmcraft):');
-        console.log('  assemble-plan -> MCP -> exportMedia h264 BT.709 loudnessLufs -14 -> astalene qc');
-        process.exit(0);
-      }
-      assembleScenes(dir, t, 'draft', path.join(dir, 'out', 'draft.mp4'));
-    } else if (backendOf(target) === 'hyperframes') {
-      if (!fs.existsSync(HF)) die('hyperframes CLI not installed');
-      // structural gate first - render refuses bad structure on principle
-      const lint = hf(['lint'], { cwd: dir });
-      if (lint) process.exit(lint);
-      const args = ['render', '-o', outPath];
-      if (cmd === 'draft') args.push('-q', 'draft'); else args.push('-q', 'looks');
-      args.push('--fps', String(fmt.fps ?? 30));
-      if (rest.length) args.push(...rest);
-      const r = hf(args, { cwd: dir });
-      if (r) process.exit(r);
-    } else {
-      // seek backend
-      const page = pageOf(target);
-      if (cmd === 'draft') {
-        const r1 = spawnSync('node', [path.join(ENGINE, 'check.mjs'), page], { stdio: 'inherit' });
-        if (r1.status) process.exit(r1.status);
-        const r2 = spawnSync('node', [path.join(ENGINE, 'seek-render.mjs'), page, outPath, '--fast',
-          ...(fmt.fps ? ['--fps', String(fmt.fps)] : []), ...(fmt.duration ? ['--duration', String(fmt.duration)] : [])], { stdio: 'inherit' });
-        if (r2.status) process.exit(r2.status);
-      } else {
-        const look = spawnSync('node', [path.join(ENGINE, 'gates.mjs'), target, 'require', 'look'], { stdio: 'inherit' });
-        if (look.status) process.exit(look.status);                    // GATE 3 guard
-        const audioPath = path.resolve(dir, t.audio?.mix ?? 'audio.wav');
-        const r = spawnSync('node', [path.join(ENGINE, 'seek-render.mjs'), page, outPath,
-          '--fps', String(fmt.fps ?? 30), '--duration', String(fmt.duration ?? 16),
-          '--subframes', '4', ...(fs.existsSync(audioPath) ? ['--audio', audioPath] : [])], { stdio: 'inherit' });
-        if (r.status) process.exit(r.status);
-      }
+    if (!fs.existsSync(path.join(dir, 'timeline.json'))) die(`${cmd}: no timeline.json in ${target}`);
+    const mode = cmd === 'draft' ? 'draft' : 'master';
+    const netMode = flagVal('net', rest.includes('--record') ? 'record' : rest.includes('--replay') ? 'replay' : 'off');
+    const plan = buildPlan(dir, mode, { netMode });
+    if (rest.includes('--dry-run')) {
+      printPlan(plan, rest.includes('--json'));
+      process.exitCode = 0;
+      break;
     }
-
-    // shared QC: audio mux for masters (hyperframes renders silent unless the composition
-    // declares <audio>; our mix is attached at the mux pass), probe, sheet
-    if (cmd === 'master') {
-      const audioPath = path.resolve(dir, t.audio?.mix ?? 'audio.wav');
-      if (fs.existsSync(audioPath)) {
-        // masters: two-pass loudnorm (measured -> linear apply), then mux the mastered wav
-        const mastered = path.join(dir, 'out', 'audio.master.wav');
-        const m = spawnSync('python3', [path.join(ENGINE, 'mix-audio.py'), '--in', audioPath, '--out', mastered], { stdio: 'inherit' });
-        if (m.status) process.exit(m.status);
-        const a = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', outPath, '-i', mastered,
-          '-map', '0:v', '-map', '1:a', '-c:v', 'copy',
-          '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-shortest', '-movflags', '+faststart',
-          outPath + '.a.mp4'], { stdio: 'inherit' });
-        if (a.status) process.exit(a.status);
-        fs.renameSync(outPath + '.a.mp4', outPath);
-        t.audio ??= {}; t.audio.master = true;
-        fs.writeFileSync(path.join(dir, 'timeline.json'), JSON.stringify(t, null, 2) + '\n');
-      }
-      const hasAudio = fs.existsSync(audioPath);
-      const fmt2 = t.format ?? {};
-      const p = spawnSync('node', [path.join(ENGINE, 'probe.mjs'), outPath, '--expect',
-        `width:${fmt2.width ?? 1920},height:${fmt2.height ?? 1080},fps:${fmt2.fps ?? 30},dur:${fmt2.duration ?? 16},faststart:yes${hasAudio ? ',audio:yes,lufs:-14' : ''}`], { stdio: 'inherit' });
-      if (p.status) process.exit(p.status);
-      const qm = spawnSync('node', [path.join(ENGINE, 'qc-motion.mjs'), outPath], { stdio: 'inherit' });
-      if (qm.status) process.exit(qm.status);
-    }
-    run('contact-sheet.mjs', [outPath, '--frames', '12']);
+    // gate pre-flight: fail before spend, never after (in-memory chainGaps + verifyPins)
+    if (mode === 'master' && plan.gates.would_block.length)
+      die(`plan: gates.would-block: ${plan.gates.would_block.join('; ')} - approve the chain before rendering`);
+    await G.withLock(dir, cmd, async () => {
+      backfillScenePaths(dir); // D3: IR mutations owned by plan-build, execute-only
+      const r = executePlan(dir, plan);
+      for (const f of r.findings) console.error(`astalene: ${f.message} [${f.code}] → ${f.fix}`);
+      process.exitCode = r.code;
+    }, { timeoutMs: lockMs() });
     break;
   }
   default:

@@ -129,6 +129,9 @@ astalene new|lint|check|stills|draft|master|probe|sheet|qc|gates|plan|board|stat
 gates subcommands: status|request|approve|reject|require|pick|verdict|migrate   (see README "Gates")
 cues:    cues <dir> resolve|verify|check|migrate            (S3 cue contract)
 critic:  critic <dir> <stage>                               (S4: evidence -> request -> verdict -> approve)
+plan:    plan <dir> --mode draft|master|assemble [--json]   # print Plan JSON, execute nothing
+         draft|master <dir> --dry-run [--json]              # same plan; --net record|replay|off on renders
+         check <page> --record|--replay                     # net records (net/<page_sha256>/)
 agents: coding-agent support matrix (config/agents.mjs registry: zcode, claude-code,
         opencode - skills dirs, instruction files, filmcraft MCP wiring, detection).
         filmcraft stdio (`filmcraft-cli mcp`) is DISCOVERED from existing agent configs
@@ -140,7 +143,9 @@ engine/: seek-render.mjs  stills.mjs  contact-sheet.mjs  probe.mjs  check.mjs  q
          onsets.py  comfy.mjs  gates.mjs  gates-lib.mjs  board-import.mjs  assemble-plan.mjs
          init.mjs  setup.mjs  workspace.mjs  agents.mjs  synth-music.py  mix-audio.py  motion-kit.js
          findings.mjs (envelope/validate/canonicalJson)  ff.mjs (shared ffmpeg/ffprobe)
-         review-video.mjs (sync.* findings)
+         review-video.mjs (sync.* findings)  critic.mjs (numeric evidence)
+         cues.mjs (cue contract)  net.mjs (record/replay)  plan-build.mjs (Plan v3 + executor)
+         scene-build.mjs (batch, consumes plan scene_steps, IR-clean)
 tests:  npm test   (engine/test/ — gates lifecycle, provenance, pins, board doctrine,
          findings envelopes, probe/qc-motion/check/review-video --json, status, ff API)
 gates:  bash scripts/gates.sh   (structural grep gates, run in CI)

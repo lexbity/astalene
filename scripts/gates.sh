@@ -75,4 +75,17 @@ else
   bad "critic doctrine/honest limitation missing"
 fi
 
+# --- S5: net record/replay + plan/execute split ---
+hits=$(grep -n "route.fallback" engine/net.mjs 2>/dev/null || true)
+[ -z "$hits" ] && ok "net.mjs has a single route handler (no fallback)" || bad "route.fallback would bypass replay" "$hits"
+
+hits=$(grep -n "writeFileSync(path.join(dir, 'timeline.json')" engine/scene-build.mjs 2>/dev/null || true)
+[ -z "$hits" ] && ok "scene-build is IR-clean (D3)" || bad "renderer still mutates the IR" "$hits"
+
+if grep -q "AST_STEP_LOG" engine/plan-build.mjs && grep -q "netContext" engine/check.mjs && grep -q "netContext" engine/seek-render.mjs; then
+  ok "step log + shared net implementation in check and seek-render"
+else
+  bad "plan/net wiring missing"
+fi
+
 exit "$bad"

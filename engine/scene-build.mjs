@@ -1,83 +1,102 @@
 #!/usr/bin/env node
-// Scene builder for scenes[] projects: render each scene to its own intermediate,
-// sheet each scene, tile one combined per-scene review sheet (the single look gate artifact).
-//   node engine/scene-build.mjs <project-dir> <draft|master>
-// Scene kinds (IR scenes[] entries):
-//   { id, page: "scenes/s1/index.html", backend?: "hyperframes"|"seek" }  -> composition scene
-//     (backend defaults to the project backend; the scene folder is self-contained: vendor/, fonts)
-//   { id, asset: "assets/gen/b-roll-1.mp4", in?, out? }                    -> external asset scene
-//     (ComfyUI clips etc.; copied as the scene intermediate, trimmed at concat)
-//   { id, path } only                                                      -> pre-rendered intermediate
+// Scene builder (S5/Q15/D3/D4): consumes the plan's scene_steps from
+// plan-build.mjs instead of self-deriving; batch semantics (continue-on-fail,
+// per-scene findings, 3 consecutive infra.* abort), idempotent skip by content
+// hash unless --force. The renderer never writes the IR (plan-build owns that).
+//   node engine/scene-build.mjs <project-dir> <draft|master> [--json] [--force]
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { buildPlan } from './plan-build.mjs';
+import { atomicWrite } from './ff.mjs';
+import { emit, exitCode, finding } from './findings.mjs';
 
-const ENGINE = path.dirname(new URL(import.meta.url).pathname);
-const ROOT = path.dirname(ENGINE);
-const HF = path.join(ROOT, 'node_modules', '.bin', 'hyperframes');
-const [dir, mode] = [path.resolve(process.argv[2] ?? '.'), process.argv[3] ?? 'draft'];
-const tl = JSON.parse(fs.readFileSync(path.join(dir, 'timeline.json'), 'utf8'));
-const scenes = tl.scenes ?? [];
-if (!scenes.length) { console.error('scene-build: no scenes[] in timeline.json'); process.exit(2); }
-const fmt = tl.format ?? {};
-const outDir = path.join(dir, 'out', 'scenes');
+const [dir, mode, ...rest] = process.argv.slice(2);
+const json = rest.includes('--json'), force = rest.includes('--force');
+if (!dir || !mode) { console.error('scene-build: usage: scene-build.mjs <project-dir> <draft|master> [--json] [--force]'); process.exit(2); }
+const projectDir = path.resolve(dir);
+const plan = buildPlan(projectDir, mode);
+const steps = plan.scene_steps ?? [];
+const outDir = path.join(projectDir, 'out', 'scenes');
 fs.mkdirSync(outDir, { recursive: true });
-const sh = (c, args, cwd) => { const r = spawnSync(c, args, { stdio: 'inherit', cwd }); return r.status ?? 1; };
-const fail = m => { console.error('scene-build: ' + m); process.exit(1); };
+const hashFile = path.join(outDir, '.render-hashes.json');
+let hashes = {};
+try { hashes = JSON.parse(fs.readFileSync(hashFile, 'utf8')); } catch { /* first run */ }
+const stepLog = process.env.AST_STEP_LOG;
+const run = (argv, cwd) => {
+  const t0 = Date.now();
+  // --json must stay ONE clean envelope: child stdout is suppressed in that mode
+  const r = spawnSync(argv[0], argv.slice(1), { stdio: json ? ['ignore', 'pipe', 'pipe'] : 'inherit', cwd });
+  if (json && r.stderr) process.stderr.write(r.stderr);
+  return { exit: r.status ?? 1, dur_ms: Date.now() - t0, error: r.error?.message ?? null };
+};
+const logStep = (id, argv, cwd, r) => {
+  if (!stepLog) return;
+  fs.appendFileSync(stepLog, JSON.stringify({ id, cmd: argv, cwd, at: new Date().toISOString(), dur_ms: r.dur_ms, exit: r.exit }) + '\n');
+};
 
-for (const s of scenes) {
-  const dest = path.join(outDir, `${s.id}.mp4`);
-  s.path ??= path.relative(dir, dest);
-
-  if (s.asset) {
-    const a = path.resolve(dir, s.asset);
-    if (!fs.existsSync(a)) fail(`scene ${s.id}: missing asset ${s.asset}`);
-    fs.copyFileSync(a, dest);
-    console.log(`scene-build: ${s.id} <- asset ${s.asset}`);
+const findings = [];
+let infraRun = 0;
+for (const s of steps) {
+  const per = [];
+  if (!force && hashes[s.scene] === s.hash && fs.existsSync(s.dest)) {
+    findings.push(finding('scene.skipped', 'info', `scene ${s.scene}: inputs unchanged - skipped`,
+      'pass --force to re-render', { at: s.scene }));
     continue;
   }
-  if (!s.page) continue; // pre-rendered intermediate (path only)
-
-  const sceneDir = path.resolve(dir, path.dirname(s.page));
-  const backend = s.backend ?? tl.backend ?? 'hyperframes';
-  if (backend === 'hyperframes') {
-    if (!fs.existsSync(HF)) fail('hyperframes CLI not installed');
-    if (sh(HF, ['lint'], sceneDir)) fail(`scene ${s.id}: lint failed`);
-    const args = ['render', '-o', dest, '-q', mode === 'draft' ? 'draft' : 'looks', '--fps', String(fmt.fps ?? 30)];
-    if (sh(HF, args, sceneDir)) fail(`scene ${s.id}: render failed`);
-  } else {
-    const page = path.join(sceneDir, path.basename(s.page));
-    if (mode === 'draft') {
-      if (sh('node', [path.join(ENGINE, 'check.mjs'), page])) fail(`scene ${s.id}: check failed`);
-      if (sh('node', [path.join(ENGINE, 'seek-render.mjs'), page, dest, '--fast', '--fps', String(fmt.fps ?? 30),
-        '--duration', String(s.duration ?? fmt.duration ?? 8)])) fail(`scene ${s.id}: render failed`);
-    } else {
-      if (sh('node', [path.join(ENGINE, 'seek-render.mjs'), page, dest, '--fps', String(fmt.fps ?? 30),
-        '--duration', String(s.duration ?? fmt.duration ?? 8), '--subframes', '4'])) fail(`scene ${s.id}: render failed`);
-    }
+  if (s.copy) {
+    try { fs.copyFileSync(s.copy.from, s.copy.to); }
+    catch (e) { per.push(finding('infra.asset-copy', 'error', `scene ${s.scene}: asset copy failed: ${e.message}`,
+      'check the asset path and permissions', { at: s.scene })); }
   }
-  if (sh('node', [path.join(ENGINE, 'contact-sheet.mjs'), dest, path.join(outDir, `${s.id}.sheet.jpg`), '--frames', '6'])) fail(`scene ${s.id}: sheet failed`);
-  console.log(`scene-build: ${s.id} -> ${s.path}`);
+  if (s.argv && !per.some(f => f.severity === 'error')) {
+    const r = run(s.argv, s.cwd);
+    logStep(s.id, s.argv, s.cwd, r);
+    // a missing executable / OS-level spawn failure is infrastructure, not craft
+    const infraFault = !!r.error || /ENOENT|EACCES|command not found/i.test(String(r.error ?? ''));
+    if (r.exit) per.push(finding(infraFault ? 'infra.render' : 'scene.render-failed',
+      'error', `scene ${s.scene}: render exited ${r.exit}${r.error ? ` (${r.error})` : ''}`,
+      `inspect: ${s.argv.join(' ')}`, { at: s.scene, evidence: { cmd: s.argv } }));
+  }
+  if (s.sheet_argv && !per.some(f => f.severity === 'error')) {
+    const r = run(s.sheet_argv, projectDir);
+    logStep(`${s.id}:sheet`, s.sheet_argv, projectDir, r);
+    if (r.exit) per.push(finding('scene.sheet-failed', 'warn', `scene ${s.scene}: sheet failed`,
+      'review the intermediate directly', { at: s.scene }));
+  }
+  const failed = per.some(f => f.severity === 'error');
+  if (!failed) hashes[s.scene] = s.hash;
+  const infra = per.some(f => f.code.startsWith('infra.'));
+  infraRun = infra ? infraRun + 1 : 0;
+  findings.push(...per);
+  if (!failed) findings.push(finding('scene.ok', 'info', `scene ${s.scene}: ok`, 'none needed', { at: s.scene }));
+  if (infraRun >= 3) { findings.push(finding('scene.infra-abort', 'error', '3 consecutive infra.* failures - aborting batch',
+    'fix the infrastructure (chromium/ffmpeg/hyperframes) before retrying')); break; }
 }
-fs.writeFileSync(path.join(dir, 'timeline.json'), JSON.stringify(tl, null, 2) + '\n');
+if (!steps.length) findings.push(finding('scene.no-scenes', 'error', 'plan has no scene steps',
+  'add scenes[] with page/asset to the IR and compile'));
+atomicWrite(hashFile, () => JSON.stringify(hashes, null, 2) + '\n');
 
-// combined per-scene review sheet (the single look gate reviews THIS).
-// Sheets may differ in height (per-scene frame counts vary): normalize each to a fixed
-// cell (scale + pad) so the tile grid never blanks or scrambles.
-const sheets = scenes.map(s => path.join(outDir, `${s.id}.sheet.jpg`)).filter(p => fs.existsSync(p));
+// combined per-scene review sheet (the single look gate artifact). Sheets may
+// differ in height: normalize each to a fixed cell so the tile grid never blanks.
+const sheets = steps.map(s => path.join(outDir, `${s.scene}.sheet.jpg`)).filter(p => fs.existsSync(p));
 if (sheets.length) {
-  const cols = 2;
-  const CELL_W = 560, CELL_H = 1500;
+  const cols = 2, CELL_W = 560, CELL_H = 1500;
   const fc = sheets.map((p, i) => `[${i}:v]scale=${CELL_W}:-1,pad=${CELL_W}:${CELL_H}:(ow-iw)/2:(oh-ih)/2:black[s${i}]`).join(';');
-  const layout = [];
-  for (let i = 0; i < sheets.length; i++) {
-    const c = i % cols, r = Math.floor(i / cols);
-    layout.push(`${c * CELL_W}_${r * CELL_H}`);
-  }
-  const args = ['-y', '-loglevel', 'error'];
-  for (const p of sheets) args.push('-i', p);
-  args.push('-filter_complex', `${fc};${[...Array(sheets.length).keys()].map(i => `[s${i}]`).join('')}xstack=inputs=${sheets.length}:layout=${layout.join('|')}`,
-    '-frames:v', '1', '-q:v', '3', path.join(dir, 'out', 'scenes.sheet.jpg'));
-  if (sh('ffmpeg', args)) fail('combined sheet failed');
-  console.log(`scene-build: combined review sheet -> out/scenes.sheet.jpg (${sheets.length} scenes)`);
+  const layout = sheets.map((_, i) => `${(i % cols) * CELL_W}_${Math.floor(i / cols) * CELL_H}`);
+  const argv = ['ffmpeg', '-y', '-loglevel', 'error'];
+  for (const p of sheets) argv.push('-i', p);
+  argv.push('-filter_complex', `${fc};${sheets.map((_, i) => `[s${i}]`).join('')}xstack=inputs=${sheets.length}:layout=${layout.join('|')}`,
+    '-frames:v', '1', '-q:v', '3', path.join(projectDir, 'out', 'scenes.sheet.jpg'));
+  const r = run(argv, projectDir);
+  logStep('scene:combined-sheet', argv, projectDir, r);
+  if (r.exit) findings.push(finding('scene.combined-sheet', 'warn', 'combined review sheet failed',
+    'review the per-scene sheets individually'));
 }
+
+if (json) emit('scene-build', plan.project, findings, { json: true });
+else {
+  console.log(`scene-build: ${steps.length} scenes (${findings.filter(f => f.code === 'scene.ok').length} ok, ${findings.filter(f => f.severity === 'error').length} errors)`);
+  emit('scene-build', plan.project, findings, { json: false });
+}
+process.exitCode = exitCode(findings);
