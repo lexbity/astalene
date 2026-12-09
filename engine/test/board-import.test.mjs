@@ -218,3 +218,70 @@ test('human warnings keep their format and gain [code] tags', () => {
   assert.match(r.stdout, / {2}warn {2}.*ceiling.*\[board\.ceiling\]/);
   assert.match(r.stdout, / {2}warn {2}.*gap.*\[board\.gap\]/);
 });
+
+/* ---- S3: sound sheet -> cues.json intent (single source, not board.json) ---- */
+
+function writeSoundBoard(dir, rows, extra = {}) {
+  const p = writeBoard(dir, rows);
+  const wb = XLSX.readFile(p);
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+    ['t', 'kind', 'event', 'spec', 'sync_to', 'anchor', 'ref', 'near_t', 'delta_frames', 'search_ms', 'index', 'regex', 'asset'],
+    [0, 'music', 'bed starts', 'pad', 'film start', 'absolute', '', '', '', '', '', '', ''],
+    [1, 'sfx', 'beat hit', 'click', 'beat 2', 'beat', '', '', 0, '', '', '', ''],
+    ['', '', '', '', '', '', '', '', '', '', '', '', ''],
+  ]), 'sound');
+  XLSX.writeFile(wb, p);
+  if (extra.ir) fs.writeFileSync(path.join(dir, 'timeline.json'), JSON.stringify(extra.ir) + '\n');
+  return p;
+}
+
+test('sound-sheet import writes cues.json intent; board.json has no audio_cues', () => {
+  const dir = tmp();
+  const f = writeSoundBoard(dir, [['s1', 0, 4, 'hook', '']]);
+  const r = importBoard(f, dir, ['--json']);
+  assert.equal(r.status, 0, r.stderr);
+  const env = assertEnvelope(r.stdout, 'sound-sheet import');
+  assert.equal(hasCode(env, 'board.overlap'), false);
+  const cp = path.join(dir, 'cues.json');
+  assert.ok(fs.existsSync(cp));
+  const doc = JSON.parse(fs.readFileSync(cp, 'utf8'));
+  assert.equal(doc.version, '1.0');
+  assert.equal(doc.grid.kind, 'beat');
+  assert.deepEqual(doc.cues.map(c => c.id), ['c1', 'c2']);
+  assert.equal(doc.cues[1].anchor.type, 'beat');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'board.json'), 'utf8')).audio_cues, undefined);
+  assert.match(r.stdout, /"tool": "board-import"/);
+});
+
+test('--check covers cues intent staleness via checkCues (no duplicated grammar)', () => {
+  const dir = tmp();
+  const f = writeSoundBoard(dir, [['s1', 0, 4, 'hook', '']]);
+  assert.equal(importBoard(f, dir).status, 0);
+  const c1 = importBoard(f, dir, ['--check', '--json']);
+  assert.equal(c1.status, 0, c1.stderr);
+  assert.equal(hasCode(assertEnvelope(c1.stdout, 'clean cues check'), 'cues.stale'), false);
+
+  // edit the sound sheet without re-importing -> cues.json intent is stale
+  const wb = XLSX.readFile(f);
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets.sound);
+  rows.find(r => r.event === 'beat hit').t = 1.4;
+  wb.Sheets.sound = XLSX.utils.json_to_sheet(rows);
+  XLSX.writeFile(wb, f);
+  const c2 = importBoard(f, dir, ['--check', '--json']);
+  assert.equal(c2.status, 1);
+  assert.equal(hasCode(assertEnvelope(c2.stdout, 'stale cues check'), 'cues.stale', 'error'), true);
+});
+
+test('legacy board.json.audio_cues emits board.cues-legacy info (deprecation path)', () => {
+  const dir = tmp();
+  const f = writeBoard(dir, [['s1', 0, 4, 'hook', '']]);
+  fs.writeFileSync(path.join(dir, 'board.json'), JSON.stringify({
+    generated_from: 'board.xlsx', sections: [], audio_cues: [{ t: 1, kind: 'sfx', event: 'e', spec: 's', sync_to: '' }],
+  }) + '\n');
+  const r = importBoard(f, dir, ['--json']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(hasCode(assertEnvelope(r.stdout, 'deprecation'), 'board.cues-legacy', 'info'), true);
+  // board-import does NOT migrate: the legacy field stays for `cues migrate`
+  assert.ok(JSON.parse(fs.readFileSync(path.join(dir, 'board.json'), 'utf8')).audio_cues);
+  assert.ok(fs.existsSync(path.join(dir, 'cues.json'))); // generated intent from the sound sheet (if any)
+});

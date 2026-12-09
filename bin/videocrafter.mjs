@@ -15,6 +15,8 @@
 //                                            human gate ledger (append-only events + packets)
 //   videocrafter plan <dir>                  filmcraft assembly plan
 //   videocrafter status <dir> [--json]      consolidated gates + findings ladder (S1 v1)
+//   videocrafter cues <dir> resolve|verify|check|migrate   cue contract (S3)
+//   videocrafter migrate <dir>              IR 0.3->0.4 + cues migrate (idempotent)
 //   videocrafter doctor                      environment check
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -28,7 +30,8 @@ const ENGINE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'en
 const ROOT = path.dirname(ENGINE);
 const HF = path.join(ROOT, 'node_modules', '.bin', 'hyperframes');
 const die = m => { console.error('videocrafter: ' + m); process.exit(2); };
-const run = (script, args) => { const r = spawnSync('node', [path.join(ENGINE, script), ...args], { stdio: 'inherit' }); process.exit(r.status ?? 1); };
+const runCode = (script, args) => { const r = spawnSync('node', [path.join(ENGINE, script), ...args], { stdio: 'inherit' }); return r.status ?? 1; };
+const run = (script, args) => process.exit(runCode(script, args));
 const hf = (args, opts = {}) => {
   const r = spawnSync(HF, args, { stdio: 'inherit', cwd: opts.cwd });
   return r.status ?? 1;
@@ -64,6 +67,45 @@ function collectFindings(dir, tools) {
     findings.push(...env.findings);
   }
   return findings;
+}
+const lockMs = () => {
+  const i = rest.indexOf('--lock-timeout');
+  const n = +(i >= 0 ? rest[i + 1] : 120000);
+  return Number.isFinite(n) && n >= 0 ? n : 120000;
+};
+function cuesSummary(dir, t) {
+  const p = path.join(dir, t.audio?.cues_ref ?? 'cues.json');
+  if (!fs.existsSync(p)) return null;
+  const doc = JSON.parse(fs.readFileSync(p, 'utf8'));
+  const results = doc.enrichment?.verify?.results ?? [];
+  return {
+    n: (doc.cues ?? []).length,
+    verified: results.filter(r => r.ok === true).length,
+    miss: results.filter(r => r.ok === false).length,
+    manual: results.filter(r => r.verify === 'manual').length,
+    grid: doc.grid?.kind ?? null,
+  };
+}
+// Q17: adoption gaps are INFO findings, never invalidations of shipped work.
+function adoptionFindings(dir, t) {
+  const out = [];
+  if (+t.version < 0.4) out.push(F.finding('status.adoption-ir', 'info',
+    `IR is ${t.version} - v0.4 cues/style features need migrate`, 'run: videocrafter migrate <dir>'));
+  const cp = path.join(dir, t.audio?.cues_ref ?? 'cues.json');
+  let legacyCues = 0;
+  try { legacyCues = JSON.parse(fs.readFileSync(path.join(dir, 'board.json'), 'utf8')).audio_cues?.length ?? 0; } catch { /* none */ }
+  if (!fs.existsSync(cp) && ((t.audio?.sfx?.length ?? 0) > 0 || legacyCues > 0))
+    out.push(F.finding('status.adoption-cues', 'info',
+      `no ${t.audio?.cues_ref ?? 'cues.json'} while ${t.audio?.sfx?.length ?? legacyCues} audio cue(s) are declared`,
+      'run: videocrafter cues <dir> migrate (offered, never forced)'));
+  const pd = path.join(dir, 'packets');
+  if (fs.existsSync(pd)) {
+    const lacking = fs.readdirSync(pd).filter(d => /^(look|final)-\d+$/.test(d)
+      && !fs.existsSync(path.join(pd, d, 'evidence.json')));
+    if (lacking.length) out.push(F.finding('status.adoption-evidence', 'info',
+      `${lacking.length} look/final packet(s) have no evidence.json`, 'run the critic protocol before re-requesting'));
+  }
+  return out;
 }
 function statusTools(dir) {
   const tools = [];
@@ -125,9 +167,9 @@ switch (cmd) {
   case 'board': {
     // spreadsheet -> board.json. Usage: videocrafter board <project-dir> [file.xlsx|csv]
     if (!target) die('board <project-dir> [board.xlsx|board.csv]');
-    const file = rest[0] ?? path.join(target, 'board.xlsx');
+    const file = rest.find(a => !a.startsWith('--')) ?? path.join(target, 'board.xlsx');
     if (!fs.existsSync(file)) die(`board: no spreadsheet at ${file} (edit board.xlsx in Excel/LibreOffice, or pass a path)`);
-    run('board-import.mjs', [file, target]);
+    run('board-import.mjs', [file, target, ...rest.filter(a => a.startsWith('--'))]);
     break;
   }
   case 'check': {
@@ -150,6 +192,24 @@ switch (cmd) {
   }
   case 'sheet': run('contact-sheet.mjs', target ? [target, ...rest] : process.argv.slice(3)); break;
   case 'probe': run('probe.mjs', target ? [target, ...rest] : process.argv.slice(3)); break;
+  case 'cues': {
+    if (!target) die('cues <project-dir> <resolve|verify|check|migrate> [--json] [--force] [--dry-run]');
+    const sub = rest.find(a => !a.startsWith('--'));
+    if (!['resolve', 'verify', 'check', 'migrate'].includes(sub ?? '')) die('cues <project-dir> <resolve|verify|check|migrate>');
+    const args = [target, ...rest];
+    if (['resolve', 'verify', 'migrate'].includes(sub))
+      await G.withLock(path.resolve(target), `cues ${sub}`, async () => { process.exitCode = runCode('cues.mjs', args); }, { timeoutMs: lockMs() });
+    else process.exit(runCode('cues.mjs', args));
+    break;
+  }
+  case 'migrate': {
+    if (!target) die('migrate <project-dir>');
+    await G.withLock(path.resolve(target), 'migrate', async () => {
+      const clean = rest.filter((a, i) => a !== '--lock-timeout' && rest[i - 1] !== '--lock-timeout');
+      process.exitCode = runCode('cues.mjs', [target, 'migrate', '--ir', ...clean]);
+    }, { timeoutMs: lockMs() });
+    break;
+  }
   case 'status': {
     if (!target) die('status <project-dir> [--json]');
     const dir = path.resolve(target);
@@ -160,6 +220,14 @@ switch (cmd) {
     const events = fs.existsSync(G.logPath(dir)) ? G.readLog(dir) : [];
     const st = G.derive(events);
     const findings = collectFindings(dir, statusTools(dir));
+    const cues = cuesSummary(dir, t);
+    const extraFindings = [
+      ...adoptionFindings(dir, t),
+      ...(cues ? [F.finding('status.cues', 'info',
+        `cues: ${cues.n} cues · ${cues.verified} verified · ${cues.miss} miss · ${cues.manual} manual`,
+        'run: videocrafter cues <dir> verify for acoustic cue offsets',
+        { evidence: { ...cues } })] : []),
+    ];
     const gateFindings = G.STAGES.map(s => F.finding('status.gate', 'info',
       `${s}: ${st[s].state === 'request' ? `staged ${st[s].packet} - awaiting human` : st[s].state}${st[s].approvedAt ? ' ' + st[s].approvedAt : ''}`,
       'see: videocrafter gates <dir> status', { at: s, evidence: {
@@ -168,7 +236,7 @@ switch (cmd) {
         verdict_override: st[s].verdictOverride?.note ?? null,
       } }));
     if (rest.includes('--json')) {
-      F.emit('status', project, [...gateFindings, ...findings], { json: true });
+      F.emit('status', project, [...gateFindings, ...findings, ...extraFindings], { json: true });
       process.exitCode = F.exitCode(findings);
       break;
     }
@@ -186,7 +254,9 @@ switch (cmd) {
     }
     for (const p of events.filter(e => e.event === 'gen-pick'))
       console.log(`  ⭑ gen-pick ${p.batch}: picked ${[].concat(p.picked ?? []).join(', ')} [${p.origin}]`);
-    if (findings.length) F.emit('status', project, findings, { json: false });
+    if (cues) console.log(`  cues: ${cues.n} cues · ${cues.verified} verified · ${cues.miss} miss · ${cues.manual} manual (${cues.grid})`);
+    const all = [...findings, ...extraFindings.filter(f => f.code !== 'status.cues')];
+    if (all.length) F.emit('status', project, all, { json: false });
     else console.log('  findings: none (clean)');
     process.exitCode = F.exitCode(findings);
     break;
@@ -309,5 +379,5 @@ switch (cmd) {
     break;
   }
   default:
-    die(`unknown command "${cmd ?? ''}" - new | lint | check | stills | draft | master | probe | sheet | qc | gates | plan | status | doctor`); // gates subcommands: status|request|approve|reject|require|pick|migrate|verdict
+    die(`unknown command "${cmd ?? ''}" - new | lint | check | stills | draft | master | probe | sheet | qc | gates | plan | status | cues | migrate | doctor`); // gates subcommands: status|request|approve|reject|require|pick|migrate|verdict
 }

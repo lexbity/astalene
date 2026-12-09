@@ -49,6 +49,16 @@ with human text preserved save for `[code]` tags. `gates.mjs` and `status` consu
 those envelopes as data — no stdout scraping. `videocrafter status <dir>` is the
 daily gates+findings ladder; `bash scripts/gates.sh` pins the structural invariants.
 
+Cue contract + IR v0.4 (S3): `board.xlsx#sound` → `cues.json` intent →
+`cues resolve` (4 anchors → integer frames, idempotent by input hash) →
+`cues verify` (acoustic onsets vs the master, bound by `master_sha256`, exact
+frame-correction hints on `cues.miss`) → `cues check` (intent-only canonical
+staleness, grid cross-check, asset license). IR v0.4 is additive: `audio.sync`
+declares the substrate (`beat|word|speech|none`), `audio.cues_ref` points at the
+generated artifact, `scenes[].reason/transition` carry cut metadata. `review-video`
+measures sync against the declared substrate; `videocrafter migrate` upgrades 0.3
+projects idempotently and `status` reports adoption gaps as info.
+
 Ledger v3 (S2): request → fresh-critic `verdict` → approve. The verdict is an
 append-only event keyed to the packet (`packet_hash`, `evidence_hash`, `by:
 critic:<session-id>`), never a mutable packet artifact. `look`/`final` packets
@@ -108,6 +118,7 @@ See `skills/backends/comfyui`.
 
 ```
 videocrafter new|lint|check|stills|draft|master|probe|sheet|gates|plan|board|status|doctor
+videocrafter cues <dir> resolve|verify|check|migrate   migrate <dir>   (S3)
 gates subcommands: status|request|approve|reject|require|pick|migrate|verdict   (see README "Gates")
 engine/: seek-render.mjs  stills.mjs  contact-sheet.mjs  probe.mjs  check.mjs  qc-motion.mjs
          onsets.py  comfy.mjs  gates.mjs  gates-lib.mjs  board-import.mjs  assemble-plan.mjs

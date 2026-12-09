@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "videocrafter timeline IR v0.3",
-  "description": "Canonical intermediate representation. Authored via pre-production gates (board.xlsx -> board.json -> composition); renders to mp4 and assembles into a filmcraft project. v0.2 added scenes[] (multi-asset films + Edit genre), generation (local ComfyUI stage) and the assembly review matrix. v0.3 moved the approval ledger OUT of the IR: gates are append-only events in gates.log.jsonl + review packets (see engine/gates-lib.mjs) - the IR is authoring intent, the ledger is process record.",
+  "title": "videocrafter timeline IR v0.4",
+  "description": "Canonical intermediate representation. Authored via pre-production gates (board.xlsx -> board.json -> composition); renders to mp4 and assembles into a filmcraft project. v0.2 added scenes[] (multi-asset films + Edit genre), generation (local ComfyUI stage) and the assembly review matrix. v0.3 moved the approval ledger OUT of the IR: gates are append-only events in gates.log.jsonl + review packets (see engine/gates-lib.mjs) - the IR is authoring intent, the ledger is process record. v0.4 is a strictly additive diff: audio.sync (declared sync substrate), audio.cues_ref (generated cue artifact), scenes[].reason / scenes[].transition. Readers MUST accept 0.3 and 0.4; validators never hard-fail on the older version.",
   "type": "object",
   "required": ["version", "project", "format", "source"],
   "additionalProperties": true,
   "properties": {
-    "version": { "enum": ["0.1", "0.2", "0.3"], "description": "0.3 = current; ledger external (gates.log.jsonl)" },
+    "version": { "enum": ["0.1", "0.2", "0.3", "0.4"], "description": "0.4 = current (additive: sync substrate + cues_ref); 0.3 and earlier stay valid - ledger external (gates.log.jsonl)" },
     "project": { "type": "string" },
     "backend": { "enum": ["hyperframes", "seek", "assembly"], "description": "hyperframes (default) | seek (procedural) | assembly (Edit genre: existing assets cut to plan)" },
     "format": {
@@ -47,7 +47,16 @@
           "in": { "type": "number", "description": "source in-point (trims)" },
           "out": { "type": "number" },
           "duration": { "type": "number", "description": "composition scene duration override" },
-          "audio": { "type": "boolean" }
+          "audio": { "type": "boolean" },
+          "reason": { "type": "string", "description": "v0.4: why this cut exists (board note column)" },
+          "transition": {
+            "type": "object",
+            "description": "v0.4: declared transition; default {\"type\":\"cut\"}",
+            "properties": {
+              "type": { "enum": ["cut", "dissolve"] },
+              "frames": { "type": "integer", "minimum": 1 }
+            }
+          }
         }
       }
     },
@@ -77,7 +86,21 @@
       "properties": {
         "mix": { "type": "string" }, "music": { "type": "string" }, "vo": { "type": "string" },
         "sfx": { "type": "array", "items": { "type": "object" } },
-        "master": { "type": "boolean", "description": "true = mix went through mix-audio.py two-pass" }
+        "master": { "type": "boolean", "description": "true = mix went through mix-audio.py two-pass" },
+        "sync": {
+          "type": "object",
+          "description": "v0.4 (Q16): declared sync substrate. Genre packs own the default mapping.",
+          "required": ["grid"],
+          "properties": {
+            "grid": { "enum": ["beat", "word", "speech", "none"] },
+            "bpm": { "type": "number", "exclusiveMinimum": 0 },
+            "tolerance_frames": { "type": "integer", "minimum": 0, "default": 2 }
+          },
+          "allOf": [
+            { "if": { "properties": { "grid": { "const": "beat" } } }, "then": { "required": ["bpm"] } }
+          ]
+        },
+        "cues_ref": { "type": "string", "description": "v0.4: generated cue artifact, default cues.json" }
       }
     },
     "outputs": {

@@ -506,6 +506,9 @@ test('legacy dawn-tide snapshot still derives identically (golden status --json 
     evidence: { state: f.evidence.state, packet: f.evidence.packet, by: f.evidence.by, origin: f.evidence.origin },
   }));
   assert.deepEqual(projection, golden.gates);
-  // verdict/override evidence is additive on a legacy ledger, never a state change
-  assert.ok(env.findings.every(f => f.evidence.verdict === null && f.evidence.verdict_override === null));
+  // verdict/override evidence is additive on gate findings; adoption gaps are info
+  assert.ok(env.findings.filter(f => f.code === 'status.gate')
+    .every(f => f.evidence.verdict === null && f.evidence.verdict_override === null));
+  // S3/FR-15: adoption gaps on a legacy snapshot are info findings, not failures
+  assert.ok(env.findings.some(f => f.code === 'status.adoption-ir' && f.severity === 'info'));
 });

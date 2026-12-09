@@ -46,4 +46,17 @@ else
   bad "verdict policy/binding missing"
 fi
 
+# --- S3: cue contract + IR v0.4 ---
+hits=$(grep -n "audio_cues" engine/board-import.mjs 2>/dev/null | grep -vi "deprecat\|legacy" || true)
+[ -z "$hits" ] && ok "board-import mentions audio_cues only on the deprecation path" || bad "board-import still writes/reads legacy audio_cues outside deprecation" "$hits"
+
+hits=$(grep -n "spawnSync('python3'" engine/cues.mjs 2>/dev/null || true)
+[ -z "$hits" ] && ok "cues.mjs uses ff.mjs py() (no direct python3 spawn)" || bad "cues.mjs bypasses ff.mjs py()" "$hits"
+
+if grep -q "export function py(" engine/ff.mjs && test -f schemas/cues.schema.json && test -f config/genre-defaults.json && grep -q '"0.4"' schemas/timeline.schema.json; then
+  ok "cue schema, genre defaults, py() helper and IR 0.4 enum present"
+else
+  bad "S3 schema/config/helper missing"
+fi
+
 exit "$bad"

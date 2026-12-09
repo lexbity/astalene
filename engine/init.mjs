@@ -25,6 +25,11 @@ const fps = opt('fps', '30'), duration = opt('duration', '16');
 if (!Number.isFinite(+fps) || !Number.isFinite(+duration)) { console.error('init: --fps and --duration must be numbers'); process.exit(2); }
 const backend = opt('backend', 'hyperframes');
 if (!['hyperframes', 'seek'].includes(backend)) { console.error('init: --backend must be hyperframes or seek'); process.exit(2); }
+const genre = opt('genre', '');
+const GENRE_DEFAULTS = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'genre-defaults.json'), 'utf8'));
+const sync = { ...GENRE_DEFAULTS.backends[backend], ...(GENRE_DEFAULTS.genres[genre] ?? {}) };
+if (sync.grid !== 'beat') delete sync.bpm; // bpm required iff grid=beat (IR v0.4 schema)
+if (genre && !GENRE_DEFAULTS.genres[genre]) console.log(`init: genre "${genre}" has no sync default - using ${backend} backend default (${sync.grid})`);
 const dir = path.resolve(ROOT, dirArg, slug);
 if (fs.existsSync(dir)) { console.error(`init: ${dir} already exists`); process.exit(1); }
 fs.mkdirSync(path.join(dir, 'out'), { recursive: true });
@@ -62,10 +67,9 @@ const boardRows = [
 const wbT = XLSX.utils.book_new();
 XLSX.utils.book_append_sheet(wbT, XLSX.utils.aoa_to_sheet(boardRows), 'board');
 XLSX.utils.book_append_sheet(wbT, XLSX.utils.aoa_to_sheet([
-  ['t', 'kind', 'event', 'spec', 'sync_to'],
-  [0, 'music', 'bed starts', 'mood + instrumentation spec (feeds generation tags/prompt)', ''],
-  [4, 'sfx', 'act turn', 'sound description (feeds generation prompt)', 'cut at 4s'],
-  ['', '', '', '', ''],
+  ['t', 'kind', 'event', 'spec', 'sync_to', 'anchor', 'ref', 'near_t', 'delta_frames', 'search_ms', 'index', 'regex', 'asset'],
+  [0, 'music', 'bed starts', 'DELETE ME: mood + instrumentation spec', 'film start', 'absolute', '', '', '', '', '', '', ''],
+  [4, 'sfx', 'act turn', 'DELETE ME: sound description', 'cut at 4s', 'beat', '', '', '', '', '', '', ''],
 ]), 'sound');
 XLSX.utils.book_append_sheet(wbT, XLSX.utils.aoa_to_sheet([
   ['board.xlsx — the human planning sheet (edit THIS, never board.json)'],
@@ -74,23 +78,27 @@ XLSX.utils.book_append_sheet(wbT, XLSX.utils.aoa_to_sheet([
   ['optional columns', 'cut (hard | shader:<name>), motion (| separated), refs, vo'],
   ['reading budgets', '0 words ≥1.5s · ≤3 words ≥2s · ≤10 words ≥3s · ≤20 words ≥4s · ≤35 words ≥6s · else split'],
   ['ceiling', '>5s per section needs a named reason ("hold") in intent'],
-  ['audio sheet (optional)', 'columns: t, kind (music|sfx|vo), spec, note'],
+  ['sound sheet', 'columns: t, kind (music|sfx|ambience|vo), event, spec, sync_to + optional anchor/ref/near_t/delta_frames/search_ms/index/regex/asset'],
+  ['sound sheet examples', 'the two DELETE ME rows are examples - delete them, then: videocrafter board <project-dir> writes cues.json intent'],
+  ['cue anchors', 'beat | onset | word | absolute; see Q2 of the v0.4 spec'],
   ['convert', 'videocrafter board <project-dir>'],
 ]), 'notes');
 XLSX.writeFile(wbT, path.join(dir, 'board.xlsx'));
 
 const tl = {
-  version: '0.3', project: slug,
+  version: '0.4', project: slug,
   backend,
+  ...(genre ? { genre } : {}),
   format: { width: w, height: h, fps: +fps, duration: +duration, aspect },
   color: { working: 'srgb', output: 'bt709', loudness: { target: -14, tp: -1.5, lra: 11 } },
   source: { page: 'index.html', contract: backend },
-  audio: {},
+  // v0.4: declared sync substrate + generated cue artifact (Q16/Q1)
+  audio: { sync, cues_ref: 'cues.json' },
   outputs: [
     { kind: 'mp4', path: 'out/video.mp4', crf: 18, subframes: 4 },
     { kind: 'filmcraft', path: `out/${slug}.fcproj` },
   ],
-  // v0.3: no gates[] here - the approval ledger is append-only events in
+  // v0.4: no gates[] here - the approval ledger is append-only events in
   // gates.log.jsonl + packets/ review bundles (engine/gates-lib.mjs)
 };
 fs.writeFileSync(path.join(dir, 'timeline.json'), JSON.stringify(tl, null, 2) + '\n');

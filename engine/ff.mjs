@@ -1,7 +1,8 @@
 // Shared external-tool layer (S1, D5): ONE place that shells out to ffmpeg /
 // ffprobe / python for measurements. Instruments import these helpers instead
 // of each defining their own sh() and ffprobe wrappers (drift risk).
-// Frozen API: sh, ffprobeJSON, ebur128, decodeSeries, atomicWrite.
+// Frozen API: sh, ffprobeJSON, ebur128, decodeSeries, atomicWrite (+ py for the
+// three in-repo python tools; S3 gate: no direct spawnSync('python3') in cues.mjs).
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 
@@ -9,6 +10,11 @@ export function sh(cmd, args = [], { maxBuffer = 64 * 1024 * 1024 } = {}) {
   const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer });
   const stdout = r.stdout ?? '', stderr = r.stderr ?? '';
   return { code: r.status ?? 1, out: stdout + stderr, stdout, stderr, error: r.error ?? null };
+}
+
+// python3 tools (onsets.py, synth-music.py, mix-audio.py) all route through here.
+export function py(script, args = [], opts = {}) {
+  return sh('python3', [script, ...args], opts);
 }
 
 export function ffprobeJSON(file, args = []) {

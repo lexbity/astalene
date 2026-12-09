@@ -32,13 +32,13 @@ test('gates passthrough: status on a real fixture exits 0', () => {
   assert.match(r.stdout, /gates:/);
 });
 
-test('new scaffolds a project through the dispatcher (v0.3, ledger empty)', () => {
+test('new scaffolds a project through the dispatcher (v0.4, ledger empty)', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vc-cli-'));
   const r = run('new', 'clismoke', '--dir', dir, '--backend', 'seek');
   assert.equal(r.status, 0, r.stderr);
   const project = path.join(dir, 'clismoke');
   const tl = JSON.parse(fs.readFileSync(path.join(project, 'timeline.json'), 'utf8'));
-  assert.equal(tl.version, '0.3');
+  assert.equal(tl.version, '0.4');
   assert.equal(tl.source.contract, 'seek');
   assert.equal(tl.gates, undefined);
   assert.equal(fs.existsSync(path.join(project, 'gates.log.jsonl')), false); // ledger starts empty
@@ -66,6 +66,40 @@ test('status --json emits a schema-valid envelope with status.gate info findings
   assert.equal(env.project, 'fixture');
   assert.equal(env.findings.filter(f => f.code === 'status.gate').length, 5);
   assert.equal(hasCode(env, 'status.gate', 'info'), true);
+});
+
+/* ---- S3: migrate + cues status line ---- */
+
+test('videocrafter migrate is idempotent (IR 0.3 -> 0.4 additive, + cues migrate)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vc-migrate-'));
+  fs.cpSync(path.join(ROOT, 'examples/fixture'), dir, { recursive: true });
+  const ip = path.join(dir, 'timeline.json');
+  const before = JSON.parse(fs.readFileSync(ip, 'utf8'));
+  assert.equal(before.version, '0.3');
+  const r = run('migrate', dir, '--json');
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  const after = JSON.parse(fs.readFileSync(ip, 'utf8'));
+  assert.equal(after.version, '0.4');
+  assert.equal(after.audio.sync.grid, 'beat');
+  assert.equal(after.audio.cues_ref, 'cues.json');
+  assert.deepEqual(after.format, before.format); // strictly additive: nothing rewritten
+  assert.equal(after.backend, before.backend);
+  const second = run('migrate', dir, '--json');
+  assert.equal(second.status, 0, second.stderr);
+  assert.match(second.stdout, /migrate\.noop/);
+  assert.equal(fs.existsSync(path.join(dir, '.vc-lock')), false);
+});
+
+test('status shows a cues: N cues · K verified · M miss line for v0.4 projects', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vc-status-cues-'));
+  assert.equal(run('new', 'cuesstatus', '--dir', dir, '--backend', 'seek').status, 0);
+  const project = path.join(dir, 'cuesstatus');
+  const r = run('status', project);
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.match(r.stdout, /cues: \d+ cues · \d+ verified · \d+ miss/);
+  const j = run('status', project, '--json');
+  const env = assertEnvelope(j.stdout, 'status cues');
+  assert.equal(env.findings.some(f => f.code === 'status.cues'), true);
 });
 
 test('status.invalid-envelope: a doctored fake tool on PATH is refused, never silent', () => {

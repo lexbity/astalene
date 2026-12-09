@@ -80,6 +80,32 @@ from a trailing `[code]` tag on warn/error lines, so existing scripts keep worki
 `videocrafter status <dir> [--json]` prints the gates ladder plus machine-collected
 findings; `bash scripts/gates.sh` runs the structural grep gates in CI.
 
+## Cue contract & IR v0.4 (`cues`)
+
+The sound sheet (`board.xlsx#sound`) is now a real artifact: `videocrafter board <dir>`
+writes **generated intent** to `<dir>/cues.json` (schema `schemas/cues.schema.json`),
+and engine stages add `resolved` / `enrichment` blocks. `board.json.audio_cues` is
+deprecated; `videocrafter cues <dir> migrate` moves legacy cues one-shot.
+
+- `videocrafter cues <dir> resolve [--dry-run] [--json]` — anchors (`beat`, `onset`,
+  `word`, `absolute`) resolve to integer frames; idempotent by `by_input_hash`.
+- `videocrafter cues <dir> verify [--force] [--json]` — measures the master's acoustic
+  onsets and reports `cues.miss` with an exact frame-correction hint; the verify block
+  binds to `master_sha256` (`cues.verify-stale` when the master changes).
+- `videocrafter cues <dir> check [--json]` — intent-only canonical staleness,
+  `cues.grid-mismatch` against IR `audio.sync.grid`, and the asset-license rule
+  (paths under `assets/sfx/` are covered by the manifest; otherwise `license`+`source`).
+- `videocrafter migrate <dir>` — idempotent IR 0.3→0.4: `audio.sync`
+  (`beat|word|speech|none`, `bpm` iff beat), `audio.cues_ref`, `scenes[].transition`,
+  plus `cues migrate`. IR v0.3 remains valid; `status` shows adoption gaps as `info`.
+- `new --genre promo|explainer|…` picks the declared substrate from
+  `config/genre-defaults.json`; the sound-sheet stub's `DELETE ME` rows are ignored.
+
+`review-video` measures cut-to-onset sync against the **declared substrate** (beat
+grid, word timings, or skipped for `none`); a missing transcript is `sync.words-missing`,
+not a silent fallback. `onsets.py --json` / `--dips` are the machine contract / quiet
+valley report behind resolution and verification.
+
 ## Usage
 
 ```bash
@@ -89,6 +115,8 @@ node engine/seek-render.mjs examples/fixture/index.html examples/fixture/out/vid
 node engine/probe.mjs examples/fixture/out/video.mp4 --expect width:1920,height:1080,fps:30,dur:6,faststart:yes
 node engine/contact-sheet.mjs examples/fixture/out/video.mp4 --frames 12   # look at it
 node bin/videocrafter.mjs status examples/fixture --json                    # gates + findings
+node bin/videocrafter.mjs migrate <project-dir>                             # IR 0.3 -> 0.4
+node bin/videocrafter.mjs cues <project-dir> resolve|verify|check|migrate --json
 ```
 
 `--alpha` renders a ProRes 4444 .mov with transparency; `--fast` drafts with JPEG capture;

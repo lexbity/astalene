@@ -4,8 +4,13 @@
 // Produces: probe summary, cut timestamps (scene detection), audio onsets,
 // loudness (integrated + LRA), CUT-TO-ONSET ALIGNMENT (% of cuts within 150ms of an
 // audio onset - the measurable "edit to the music" principle), motion density, sheets.
-// Findings envelope on --json: sync.cut (cut listing, cap 40), sync.cut-onset,
-// sync.loudness. Shelling + ffprobe/ebur128 live in ff.mjs (D5, single source).
+// Q16: cut-to-onset alignment is measured against the DECLARED substrate
+// (IR audio.sync.grid): beat -> beat grid from bpm; word/speech -> word timings;
+// none -> skipped with an info finding. Legacy films without a declared grid keep
+// the acoustic-onset fallback, explicitly marked (this is the exploratory surface).
+// Findings envelope on --json: sync.cut (cap 40), sync.cut-onset, sync.loudness,
+// sync.words-missing / sync.bpm-missing / sync.skipped / sync.substrate-default.
+// Shelling + ffprobe/ebur128 live in ff.mjs (D5, single source).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +29,21 @@ else {
   fs.mkdirSync(outDir, { recursive: true });
   const findings = [];
   const info = (code, message, fix, extra = {}) => findings.push(finding(code, 'info', message, fix, extra));
+  const err = (code, message, fix, extra = {}) => {
+    findings.push(finding(code, 'error', message, fix, extra));
+    if (!json) console.error(`  ERROR  ${message} [${code}] → ${fix}`);
+  };
+  // nearest timeline.json above the reviewed file = declared sync substrate
+  const findIR = () => {
+    let d = path.dirname(path.resolve(file));
+    for (;;) {
+      const p = path.join(d, 'timeline.json');
+      if (fs.existsSync(p)) { try { return { tl: JSON.parse(fs.readFileSync(p, 'utf8')), dir: d }; } catch { return { tl: null, dir: d }; } }
+      const up = path.dirname(d);
+      if (up === d) return { tl: null, dir: null };
+      d = up;
+    }
+  };
 
   // ---- probe
   const pj = ffprobeJSON(file);
@@ -61,22 +81,49 @@ else {
       { evidence: { i: lufs, lra, onsets: onsets.slice(0, 40) } });
   }
 
-  // ---- CUT-TO-ONSET ALIGNMENT (the sync metric)
-  if (onsets.length && cuts.length) {
+  // ---- CUT-TO-ONSET ALIGNMENT against the DECLARED substrate (Q16) ----
+  const { tl, dir: irDir } = findIR();
+  const grid = tl?.audio?.sync?.grid ?? null;
+  let substrate = grid ?? 'acoustic (undeclared)';
+  let syncOnsets = onsets; // legacy fallback: measured acoustic onsets
+  if (grid === 'beat') {
+    const bpm = tl.audio.sync.bpm;
+    if (!bpm) err('sync.bpm-missing', 'declared beat substrate but audio.sync.bpm is missing',
+      'set audio.sync.bpm (videocrafter migrate) before reviewing');
+    else syncOnsets = Array.from({ length: Math.ceil(dur * bpm / 60) + 1 }, (_, i) => +(i * 60 / bpm).toFixed(4));
+  } else if (grid === 'word' || grid === 'speech') {
+    const ad = irDir ? path.join(irDir, 'audio') : null;
+    const files = ad && fs.existsSync(ad) ? fs.readdirSync(ad).filter(f => f.endsWith('.words.json')).sort() : [];
+    if (!files.length) {
+      syncOnsets = []; // NO silent fallback to acoustic onsets (Q16)
+      err('sync.words-missing', `declared ${grid} substrate but no audio/*.words.json transcripts exist`,
+        'transcribe the VO to audio/<scene>.words.json (word-level {words:[{text,start,end}]})');
+    } else syncOnsets = files.flatMap(f => (JSON.parse(fs.readFileSync(path.join(ad, f), 'utf8')).words ?? []).map(w => +w.start));
+    syncOnsets = syncOnsets.filter(Number.isFinite);
+  } else if (grid === 'none') {
+    syncOnsets = [];
+    info('sync.skipped', 'sync checks skipped: IR audio.sync.grid is "none"',
+      'declare a substrate in the IR if cut alignment should be measured');
+  } else {
+    info('sync.substrate-default', 'no declared audio.sync.grid - measuring acoustic onsets (legacy/exploratory)',
+      'declare audio.sync (videocrafter migrate) for substrate-correct sync numbers');
+  }
+  if (grid === 'none') say('sync: n/a (declared substrate: none)');
+  else if (syncOnsets.length && cuts.length) {
     const TOL = 0.15;
     let hit = 0;
     const misses = [];
     for (const c of cuts) {
-      const nearest = Math.min(...onsets.map(o => Math.abs(o - c)));
+      const nearest = Math.min(...syncOnsets.map(o => Math.abs(o - c)));
       if (nearest <= TOL) hit++;
       else misses.push({ c, nearest: +nearest.toFixed(2) });
     }
     const pct = Math.round((hit / cuts.length) * 100);
     say(`sync: ${hit}/${cuts.length} cuts within ${TOL * 1000}ms of an audio onset (${pct}%)`);
     if (misses.length) say(`off-beat cuts: ${misses.slice(0, 12).map(m => `${m.c.toFixed(2)}(off ${m.nearest})`).join(' ')}${misses.length > 12 ? ' …' : ''}`);
-    info('sync.cut-onset', `sync: ${hit}/${cuts.length} cuts within ${TOL * 1000}ms of an audio onset (${pct}%)`,
-      'move the off-beat cuts to the nearest onset or declare a word/speech substrate (Q16)',
-      { evidence: { hit, cuts: cuts.length, pct, tol_ms: TOL * 1000, misses: misses.slice(0, 40) } });
+    info('sync.cut-onset', `sync: ${hit}/${cuts.length} cuts within ${TOL * 1000}ms of a ${substrate} onset (${pct}%)`,
+      'move off-substrate cuts to the nearest declared onset, or declare another substrate (Q16)',
+      { evidence: { hit, cuts: cuts.length, pct, tol_ms: TOL * 1000, substrate, misses: misses.slice(0, 40) } });
   } else say('sync: n/a (need both cuts and onsets)');
 
   // ---- motion density + sheets

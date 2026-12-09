@@ -1,0 +1,15 @@
+{
+  "description": "Declared sync substrate defaults (Q16). Genre overrides win over backend defaults; `videocrafter new --genre` and `videocrafter migrate` read this. Genre packs own the finer mapping in S10; this file is the mechanical source of truth for init/migrate.",
+  "backends": {
+    "hyperframes": { "grid": "beat", "bpm": 120, "tolerance_frames": 2 },
+    "seek": { "grid": "beat", "bpm": 120, "tolerance_frames": 2 },
+    "assembly": { "grid": "speech", "tolerance_frames": 2 }
+  },
+  "genres": {
+    "promo": { "grid": "beat", "bpm": 120, "tolerance_frames": 2 },
+    "motion-graphics": { "grid": "beat", "bpm": 120, "tolerance_frames": 2 },
+    "explainer": { "grid": "word", "tolerance_frames": 2 },
+    "essay": { "grid": "speech", "tolerance_frames": 2 },
+    "filmcraft-editing": { "grid": "speech", "tolerance_frames": 2 }
+  }
+}
