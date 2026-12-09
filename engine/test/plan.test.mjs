@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { assertEnvelope, hasCode, ROOT_DIR } from './helpers.mjs';
+import * as G from '../gates-lib.mjs';
 
 const BIN = path.join(ROOT_DIR, Object.values(JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8')).bin)[0]);
 const ENGINE = path.join(ROOT_DIR, 'engine');
@@ -137,4 +138,26 @@ test('scene-build idempotency: unchanged inputs skip re-render; --force rewrites
   const forced = sb(['--force']);
   assert.equal(forced.status, 0);
   assert.notEqual(fs.statSync(dest).mtimeMs, mtime);
+});
+
+test('parity: plan --mode master --dry-run steps === AST_STEP_LOG of a real master run', t => {
+  if (!can) return t.skip('ffmpeg and chromium needed');
+  const d = fresh(path.join(ROOT_DIR, 'examples', 'fixture-hf'));
+  // fixture-hf approves concept/board/look; brief needs a real pinned approve for
+  // the gate pre-flight to clear (the draft fixture is intentionally gate-BLOCKED).
+  fs.writeFileSync(path.join(d, 'brief.md'), '# Brief: fixture-hf\n- **Duration**: 6 s · 1920x1080\n');
+  G.appendEvent(d, {
+    event: 'approve', stage: 'brief', at: '', by: 'unknown', origin: 'migrated',
+    packet: null, packet_hash: null, pins: G.buildPins(d, 'brief'), note: 'parity fixture',
+  });
+  const expected = plan(d, 'master', ['--dry-run']);
+  assert.deepEqual(expected.gates.would_block, []);
+  const log = path.join(tmp(), 'master-steps.jsonl');
+  const real = run(['master', d], { AST_STEP_LOG: log });
+  assert.equal(real.status, 0, real.stderr + real.stdout);
+  const logged = fs.readFileSync(log, 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  const norm = argv => argv.map(a => path.normalize(String(a)));
+  assert.deepEqual(logged.map(l => l.id), expected.steps.map(s => s.id));
+  assert.deepEqual(logged.map(l => norm(l.cmd)), expected.steps.map(s => norm(s.argv)));
+  assert.ok(fs.existsSync(path.join(d, 'out', 'video.mp4')));
 });

@@ -52,11 +52,24 @@ jobs:
         run: node engine/check.mjs examples/fixture/index.html
       - name: hyperframes lint (hf fixture)
         run: node bin/astalene.mjs lint examples/fixture-hf
+      - name: fixture stills (S1 fixture suite)
+        run: node engine/stills.mjs examples/fixture/index.html /tmp/smoke-stills 0 3-6
       - name: end-to-end draft render + probe + sheet
         run: |
+          EXPECT=$(node -e "const f=require('./examples/fixture/timeline.json').format; console.log('width:'+f.width+',height:'+f.height+',fps:'+f.fps+',dur:'+f.duration+',faststart:yes')")
           node engine/seek-render.mjs examples/fixture/index.html /tmp/smoke.mp4 --fast --fps 30 --duration 6
-          node engine/probe.mjs /tmp/smoke.mp4 --expect width:1920,height:1080,fps:30,dur:6,faststart:yes
+          node engine/probe.mjs /tmp/smoke.mp4 --expect "$EXPECT"
           node engine/contact-sheet.mjs /tmp/smoke.mp4 /tmp/smoke.sheet.jpg
+      - name: fixture-hf draft + probe --expect (from IR) + sheet (FR-11)
+        run: |
+          EXPECT=$(node -e "const f=require('./examples/fixture-hf/timeline.json').format; console.log('width:'+f.width+',height:'+f.height+',fps:'+f.fps+',dur:'+f.duration+',faststart:yes')")
+          node bin/astalene.mjs draft examples/fixture-hf
+          node engine/probe.mjs examples/fixture-hf/out/draft.mp4 --expect "$EXPECT"
+          node engine/contact-sheet.mjs examples/fixture-hf/out/draft.mp4 --frames 12
+      - name: fixture sha256 baselines (S6 / FR-11)
+        run: |
+          node_modules/.bin/hyperframes browser ensure
+          node --test engine/test/fixture-baseline.test.mjs
       - name: gate dispatcher wiring
         run: |
           node bin/astalene.mjs gates examples/fixture status

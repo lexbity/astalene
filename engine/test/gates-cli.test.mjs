@@ -500,6 +500,27 @@ test('pick.duplicate: identical (batch, picked) refuses the second event', () =>
   assert.equal(run(d, 'pick', '--batch', 'b2', '--picked', 'x,y', '--attest', 'human picked').status, 0);
 });
 
+test('NFR-4: a verdict survives kill -9 immediately after the CLI replies', () => {
+  const d = makeProject();
+  assert.equal(run(d, 'request', 'brief').status, 0);
+  // The wrapper runs the real CLI to completion, then SIGKILLs its own process
+  // before the parent can read a reply. Only a write->fsync->reply append is
+  // readable afterwards; no graceful shutdown, no buffered stdout to flush.
+  const wrapper = spawnSync(process.execPath, ['-e', `
+    const { spawnSync } = require('node:child_process');
+    const r = spawnSync(process.execPath, [${JSON.stringify(GATES)}, ${JSON.stringify(d)},
+      'verdict', 'brief', '--packet', 'brief-001', '--ship', '--attest', 'fresh critic judged the packet'], { encoding: 'utf8' });
+    if (r.status !== 0) { console.error(r.stderr || r.stdout); process.exit(3); }
+    process.kill(process.pid, 'SIGKILL');
+  `], { encoding: 'utf8' });
+  assert.equal(wrapper.signal, 'SIGKILL', wrapper.stderr);
+  const events = ledger(d).filter(e => e.event === 'verdict');
+  assert.equal(events.length, 1, 'the crashed session must leave exactly one verdict');
+  assert.equal(events[0].packet, 'brief-001');
+  assert.equal(events[0].decision, 'ship');
+  assert.equal(events[0].packet_hash, G.sha256File(path.join(d, 'packets', 'brief-001', 'packet.json')));
+});
+
 test('NFR-2: 100 sequential gate CLI ops on a 200-event ledger stay under 30 s', () => {
   const d = makeProject();
   for (let i = 0; i < 200; i++)

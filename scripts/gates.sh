@@ -88,4 +88,20 @@ else
   bad "plan/net wiring missing"
 fi
 
+# --- S6: hyperframes pin bump + the sha256 upgrade oracle must ship ---
+pin=$(node -p "require('./package.json').dependencies.hyperframes")
+installed=$(node -p "require('./node_modules/hyperframes/package.json').version" 2>/dev/null || true)
+[ "$pin" = "0.10.28" ] && ok "hyperframes pin is 0.10.28" || bad "hyperframes pin drifted: $pin"
+[ "$installed" = "$pin" ] && ok "installed hyperframes matches the pin ($installed)" || bad "installed hyperframes is $installed, pin is $pin (run npm ci)"
+if test -f devdocs/upgrades/baselines-0.10.28.json && test -f devdocs/upgrades/UPGRADE-hyperframes.md && test -f engine/test/fixture-baseline.test.mjs; then
+  ok "upgrade record, baselines and baseline test are in the tree"
+else
+  bad "S6 upgrade oracle is incomplete"
+fi
+if ! git check-ignore -q devdocs/upgrades/baselines-0.10.28.json; then
+  ok "devdocs/upgrades ships on a clean clone (not gitignored)"
+else
+  bad "baseline file is gitignored - CI cannot read the oracle"
+fi
+
 exit "$bad"

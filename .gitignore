@@ -5,7 +5,9 @@ frames/
 *.part
 *.sheet.jpg
 projects/
-devdocs/
+# devdocs is local working state
+devdocs/*
+devdocs/upgrades/
 dist/
 artifacts/
 manager/src-tauri/target/
