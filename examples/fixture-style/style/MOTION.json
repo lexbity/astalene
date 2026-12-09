@@ -1,0 +1,16 @@
+{
+  "version": "1.0",
+  "note": "fixture-style: seeded violations for the S7 rule matrix. Edit the JSON, not MOTION.md.",
+  "tone": "premium",
+  "tone_overrides": { "stagger_rhythm_ms": 50, "bogus_key": 1 },
+  "base_unit_ms": 220,
+  "easing_family": ["power", "expo"],
+  "enter_policy": "ease-out-only",
+  "transition_family": "hard-cut",
+  "stagger_rhythm_ms": 45,
+  "hold_discipline": "no-freeze>1s",
+  "overshoot_budget": 0.02,
+  "damping_min": 0.8,
+  "banned_defaults": [],
+  "waivers": []
+}

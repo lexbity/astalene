@@ -1,0 +1,10 @@
+{
+  "version": "0.4",
+  "project": "fixture-style",
+  "backend": "seek",
+  "format": { "width": 320, "height": 180, "fps": 30, "duration": 12, "aspect": "16:9" },
+  "color": { "working": "srgb", "output": "bt709", "loudness": { "target": -14, "tp": -1.5, "lra": 11 } },
+  "source": { "page": "index.html", "contract": "seek" },
+  "audio": { "sync": { "grid": "beat", "bpm": 120, "tolerance_frames": 2 }, "cues_ref": "cues.json" },
+  "outputs": [{ "kind": "mp4", "path": "out/video.mp4" }]
+}

@@ -1,0 +1,39 @@
+{
+  "description": "House rules v1 (§8.6 / Q8): statically checkable structure only, never taste. The linter reads this file; `banned_defaults` tokens are extended per project by style/MOTION.json. Waivers name a rule (or a token rule like style.cyan-dark) plus a real reason; they downgrade the finding to info with waived_by, never a silent pass. Precision policy: line-based regex scans (false negatives for computed strings are accepted; the determinism prover is the semantic backstop).",
+  "rules": [
+    { "code": "style.ask-me-open", "severity": "error", "check": "any ASK ME value left in style/MOTION.json or style/brand.json", "fix": "complete the brand intake: replace ASK ME with a real value, then: astalene style <dir> render" },
+    { "code": "style.enter-linear", "severity": "error", "check": "ease none/linear in a gsap from()/fromTo() entrance position", "fix": "use an ease-out family for entrances; linear is for holds only" },
+    { "code": "style.display-none-vis", "severity": "error", "check": "CSS display:none on a selector managed by M.vis()/M.apply()", "fix": "let M.vis/M.apply own visibility; never CSS display:none (gotcha ledger #1)" },
+    { "code": "style.easing-families", "severity": "warn", "check": ">2 distinct easing families in pages vs <=2 declared in MOTION.json", "fix": "pick at most two easing families and declare them in style/MOTION.json" },
+    { "code": "style.left-top-text", "severity": "warn", "check": "left/top mutated per-frame in a page that has text", "fix": "animate transforms (translate/scale), never layout properties (gotcha ledger #7)" },
+    { "code": "style.banned-default", "severity": "warn", "check": "a banned default token in page source or brand.json", "fix": "replace the default with a brand-specific choice, or name a waiver with a real reason" },
+    { "code": "style.hold-budget", "severity": "info", "check": "re-emits board-import's >5s-without-hold-intent warning (single source)", "fix": "name the hold in the board intent column, or shorten the section" },
+    { "code": "style.tone-unknown-key", "severity": "error", "check": "tone_overrides key outside the referenced tone cell vocabulary", "fix": "remove the key, or choose tone: custom and declare its cell vocabulary" },
+    { "code": "style.weight-contrast", "severity": "warn", "check": "brand type pair weights span < 500 (300 vs 900, not 400 vs 700)", "fix": "set display_weight/data_weight at least 500 apart" },
+    { "code": "style.waiver-bad-reason", "severity": "error", "check": "a waiver whose reason is under 8 characters", "fix": "write the actual brand/production reason (min 8 chars)" },
+    { "code": "style.waiver", "severity": "info", "check": "a named, reasoned waiver is listed (surfaced for packets, never a silent pass)", "fix": "review the waiver at the look gate; no action needed if the reason holds" },
+    { "code": "style.schema", "severity": "error", "check": "style JSON is invalid or does not match its schema / merged tone cell is out of bounds", "fix": "fix the style JSON; see schemas/motion-language.schema.json and schemas/brand.schema.json" },
+    { "code": "style.adoption-missing", "severity": "info", "check": "legacy project has no style/ directory (Q17 adoption gap, never an invalidation)", "fix": "scaffold style/MOTION.json + style/brand.json, or run astalene new for a fresh project" }
+  ],
+  "banned_defaults": [
+    {
+      "rule": "style.font-default",
+      "match": "\\b(Inter|Roboto|Poppins)\\b",
+      "where": ["page", "brand"],
+      "fix": "replace the default font with the brand's type pair from style/brand.json"
+    },
+    {
+      "rule": "style.pure-black-white",
+      "match": "(background|--bg|--ink|color)\\s*:\\s*#(000|fff)\\b",
+      "where": ["page", "brand"],
+      "fix": "use the brand palette; pure #000/#fff as bg/ink is a banned default"
+    },
+    {
+      "rule": "style.cyan-dark",
+      "match": "cyan|#35c9d8|#00e5ff|#22d3ee",
+      "pair_with": "--bg|background\\s*:\\s*#0[0-9a-f]",
+      "where": ["page", "brand"],
+      "fix": "cyan-on-dark is a banned default; pick the brand accent or waive it with a named reason"
+    }
+  ]
+}

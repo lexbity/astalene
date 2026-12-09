@@ -152,6 +152,27 @@ line per step to `AST_STEP_LOG` (`{id,cmd,cwd,at,dur_ms,exit}`) — so
 per-scene failure, reports per-scene findings, skips unchanged inputs by content
 hash (`--force` to rewrite), and aborts after 3 consecutive `infra.*` failures.
 
+## Style pack (`style`)
+
+Canonical style is `style/MOTION.json` (motion language: tone cell, ≤2 easing
+families, enter policy, transition family, stagger, hold discipline, overshoot,
+damping, banned defaults, waivers) + `style/brand.json` (palette, type pair,
+voice, banned visuals). `astalene style <dir> render` emits `style/MOTION.md`
+one-way for humans; the linter reads JSON only. `init` scaffolds both with
+`ASK ME` values and `astalene style <dir> lint --json` keeps
+`style.ask-me-open` errors until the intake is filled.
+
+`style lint` statically checks the §8.6 rule table (`config/house-rules.json`)
+against the IR, root/scene page source and style JSON, merged with the platform
+tone cells (`config/tone-cells.json`): `style.enter-linear`,
+`style.display-none-vis`, `style.easing-families`, `style.left-top-text`,
+`style.banned-default`, `style.hold-budget`, `style.tone-unknown-key`,
+`style.weight-contrast`, `style.waiver-bad-reason`, `style.schema`,
+`style.adoption-missing`. Waivers name a rule plus a real reason; the finding
+becomes `info` with `waived_by` and is listed in the envelope — never a silent
+pass. Taste is never linted, and project JS is never executed (`--help` states
+the precision policy). Fixture: `examples/fixture-style`.
+
 ## Usage
 
 ```bash
@@ -167,6 +188,7 @@ node bin/astalene.mjs status examples/fixture --json                    # gates 
 node bin/astalene.mjs migrate <project-dir>                             # IR 0.3 -> 0.4
 node bin/astalene.mjs cues <project-dir> resolve|verify|check|migrate --json
 node bin/astalene.mjs critic <project-dir> look --json
+node bin/astalene.mjs style <project-dir> lint|render --json
 ```
 
 `--alpha` renders a ProRes 4444 .mov with transparency; `--fast` drafts with JPEG capture;

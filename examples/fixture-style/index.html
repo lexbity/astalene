@@ -1,0 +1,24 @@
+<!doctype html>
+<!-- fixture-style: SEEDED violations of every house rule (S7). Never a model page. -->
+<html lang="en"><head><meta charset="utf-8"><style>
+  #ghost { display: none; }
+  body { background:#000; font-family: Inter, sans-serif; }
+  #stage { --bg: #0d0f14; --accent: #35c9d8; position:relative; width:320px; height:180px; color:#eef2f5; }
+  #card { position:absolute; left:20px; top:40px; font-size:32px; }
+</style></head><body>
+<div id="stage"><h1 id="card">fixture style</h1><div id="ghost">hidden</div></div>
+<script>
+'use strict';
+const card = document.getElementById('card');
+const tl = gsap.timeline({ paused: true });
+tl.from('#card', { y: 20, duration: 0.5, ease: 'none' }, 0);
+tl.to('#card', { left: 100, duration: 0.5, ease: 'power2.out' }, 1);
+tl.from('#card', { scale: 0.8, duration: 0.4, ease: 'back.out(2)' }, 2);
+tl.to('#card', { y: 4, duration: 0.6, ease: 'expo.out' }, 3);
+window.seek = t => {
+  const v = M.vis(t, 0, 12);
+  M.apply('#ghost', v);
+  tl.time(t);
+};
+window.DURATION = 12; window.FPS = 30;
+</script></body></html>

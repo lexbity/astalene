@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "hyperframes": "0.10.28",
+  "recorded_at": "2026-12-09",
+  "note": "FR-11 upgrade oracle. sha256 of rendered MP4s is environment-specific (chromium build, fonts, ffmpeg/x264). Strict equality runs ONLY when envDetails() in engine/test/fixture-baseline.test.mjs hashes to a recorded fingerprint; elsewhere that test still asserts repeat-render determinism, lint, prover and IR-derived probe floors, and prints the unmatched fingerprint. Record a new environment with: AST_BASELINE_RECORD=/tmp/candidate.json node --test engine/test/fixture-baseline.test.mjs, then append its entry here with a documented verdict.",
+  "companion_pins": {
+    "@hyperframes/shader-transitions": "0.10.25"
+  },
+  "renders": {
+    "fixture-hf/hf-looks": {
+      "fixture": "examples/fixture-hf",
+      "quality": "looks",
+      "argv": ["hyperframes", "render", "-o", "out/video.mp4", "-q", "looks", "--fps", "30"],
+      "pre_0_10_25": "4b10f606e31775f8d43f918d26d8b575609587387ee3af974ee1d4d0f9074b8f",
+      "verdict": "1-byte metadata change (hyperframes_version tag 0.10.25 -> 0.10.28); decoded frames byte-identical (framemd5 e25d6ac06d7d13bd89d5f226f7e56168fd1fd42996183c60b615e10846582e6c). ACCEPTED."
+    },
+    "fixture-hf/hf-draft": {
+      "fixture": "examples/fixture-hf",
+      "quality": "draft",
+      "argv": ["hyperframes", "render", "-o", "out/draft.mp4", "-q", "draft", "--fps", "30"],
+      "pre_0_10_25": "585fc7ede2dd26847ed7da94e4f881afc67009919ffd674f0e0b5e8213e4fb56",
+      "verdict": "same metadata-only tag change; decoded frames byte-identical. ACCEPTED."
+    },
+    "fixture/seek-draft": {
+      "fixture": "examples/fixture",
+      "quality": "draft (--fast, --workers 1)",
+      "argv": ["node", "engine/seek-render.mjs", "<fixture>/index.html", "<fixture>/out/draft.mp4", "--fast", "--fps", "30", "--duration", "6", "--workers", "1"],
+      "pre_0_10_25": null,
+      "verdict": "control: the seek path does not use hyperframes. --workers 1 is required for byte-stability on this host (default 4-worker JPEG capture is not byte-stable - see UPGRADE-hyperframes.md, follow-on debt). Probe floors + 5-order prover hold."
+    }
+  },
+  "environments": [
+    {
+      "fingerprint": "dc4d4ef4b15e479366d86f40f0df01a700a689aa08940136a2c4ed1d1d6b5ea8",
+      "verdict": "reference host (2026-12-09 S6 bump): both hf fixtures changed only in the hyperframes_version tag; seek control stable under --workers 1; lint/prover/probe/sheet green. Recorded with AST_BASELINE_RECORD from the post-bump render.",
+      "details": {
+        "node": "26.12.0",
+        "ffmpeg": "ffmpeg version n9.1 Copyright (c) 2000-2026 the FFmpeg developers",
+        "chromium_seek": "/usr/sbin/chromium Chromium 158.0.8127.107 Arch Linux",
+        "chromium_hyperframes": "Google Chrome for Testing 156.0.8078.47",
+        "fonts": 1906,
+        "hyperframes": "0.10.28"
+      },
+      "hashes": {
+        "fixture-hf/hf-looks": "6d8c2f7be132071cd4837635124e60283becc0d19640e964f60eed74a8bf5807",
+        "fixture-hf/hf-draft": "f557a9385eba9cdd9f85e2c15c2d0532a52704585e58afd631e53abd54eeee37",
+        "fixture/seek-draft": "60d6e4de6fe9ea1b60ddd3cb7b5dce3d5aef1b99e80176dbc35042aa9d1d4f22"
+      }
+    }
+  ]
+}

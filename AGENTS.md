@@ -9,6 +9,7 @@ engineering spec lives in `devdocs/`.
 - `bin/astalene.mjs` — the dispatcher (thin: routes to engine scripts, owns concat + QC wiring)
 - `engine/` — one script per concern (seek-render, gates, probe, comfy, init, setup, workspace, ...)
 - `config/env-doctor.mjs` — the dependency graph (check ids + statuses + per-distro fixes; `--json` is the machine contract consumed by CI, setup and the desktop manager)
+- `docs/upgrades/` — tracked release/upgrade records + fixture sha256 baselines; `devdocs/` is gitignored local working state (the spec draft and honesty notes live there, never files a clean clone needs)
 - `schemas/timeline.schema.json` — the IR (v0.3, additive changes only)
 - `skills/` — agent doctrine (core, backends/*, create/*); SKILL.md frontmatter names are `astalene-*`
 - `examples/fixture*` — CI fixtures; `probes/` — verified capability notes (filmcraft MCP)

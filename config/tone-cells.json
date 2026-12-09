@@ -1,0 +1,27 @@
+{
+  "description": "Platform-owned tone cells (S7 / §6.4): the five named cells from the 31-repo audit. `tone` in style/MOTION.json selects a cell; `tone_overrides` shallow-patches it and style lint validates the merged result. custom = null means the project declares its own vocabulary in tone_overrides (keys must still come from the cell union).",
+  "default": "premium",
+  "cells": {
+    "playful": {
+      "base_unit_ms": 180, "easing_family": ["back", "power"], "enter_policy": "ease-out-only",
+      "transition_family": "hard-cut+hero-effects", "stagger_rhythm_ms": 35,
+      "hold_discipline": "no-freeze>1s", "overshoot_budget": 0.08, "damping_min": 0.72
+    },
+    "premium": {
+      "base_unit_ms": 220, "easing_family": ["power", "expo"], "enter_policy": "ease-out-only",
+      "transition_family": "hard-cut", "stagger_rhythm_ms": 45,
+      "hold_discipline": "no-freeze>1s", "overshoot_budget": 0.02, "damping_min": 0.8
+    },
+    "corporate": {
+      "base_unit_ms": 260, "easing_family": ["power", "sine"], "enter_policy": "ease-in-out",
+      "transition_family": "hard-cut", "stagger_rhythm_ms": 25,
+      "hold_discipline": "freezes-allowed-named", "overshoot_budget": 0.01, "damping_min": 0.85
+    },
+    "energetic": {
+      "base_unit_ms": 150, "easing_family": ["back", "expo"], "enter_policy": "spring",
+      "transition_family": "hard-cut+hero-effects", "stagger_rhythm_ms": 30,
+      "hold_discipline": "no-freeze>1s", "overshoot_budget": 0.12, "damping_min": 0.72
+    },
+    "custom": null
+  }
+}

@@ -1,6 +1,6 @@
 // S6 / FR-11: the hyperframes pin is an accept/reject oracle over real renders.
 // Renders BOTH fixtures (seek path unchanged, fixture-hf via the hyperframes CLI),
-// asserts byte-stability against devdocs/upgrades/baselines-0.10.28.json, then
+// asserts byte-stability against docs/upgrades/baselines-0.10.28.json, then
 // re-runs the prover, lint, probe floors and the 5-order determinism check.
 // Baselines are environment-specific (chromium/fonts/ffmpeg all touch pixels and
 // the encoder), so strict equality is asserted only for a recorded fingerprint;
@@ -19,7 +19,7 @@ import { assertEnvelope, ROOT_DIR } from './helpers.mjs';
 const ENGINE = path.join(ROOT_DIR, 'engine');
 const HF = path.join(ROOT_DIR, 'node_modules', '.bin', 'hyperframes');
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
-const BASELINES = path.join(ROOT_DIR, 'devdocs', 'upgrades', 'baselines-0.10.28.json');
+const BASELINES = path.join(ROOT_DIR, 'docs', 'upgrades', 'baselines-0.10.28.json');
 const FIXTURE = path.join(ROOT_DIR, 'examples', 'fixture');
 const FIXTURE_HF = path.join(ROOT_DIR, 'examples', 'fixture-hf');
 const sha = p => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
@@ -75,7 +75,7 @@ const RENDERS = [
 
 test('FR-11: hyperframes pin, companion pins and baseline file agree on 0.10.28', () => {
   assert.equal(PKG.dependencies.hyperframes, '0.10.28');
-  assert.equal(fs.existsSync(BASELINES), true, 'devdocs/upgrades/baselines-0.10.28.json must ship on a clean clone');
+  assert.equal(fs.existsSync(BASELINES), true, 'docs/upgrades/baselines-0.10.28.json must ship on a clean clone');
   const doc = JSON.parse(fs.readFileSync(BASELINES, 'utf8'));
   assert.equal(doc.version, 1);
   assert.equal(doc.hyperframes, '0.10.28');

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "astalene brand tokens v1",
+  "description": "Canonical per-project style/brand.json: the motion-graphics brand-intake fields, made mechanical (Q7/S7). Palette is role -> {hex, usage}; type carries a display+data pair with numeric weights (weight_contrast lint wants >= 500 span); voice is three adjectives; banned_visuals is a list. 'ASK ME' strings are init placeholders and schema-valid so style lint can report style.ask-me-open until intake is filled.",
+  "type": "object",
+  "required": ["version", "palette", "type", "voice"],
+  "properties": {
+    "version": { "const": "1.0" },
+    "note": { "type": "string" },
+    "palette": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "required": ["hex", "usage"],
+        "properties": {
+          "hex": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+          "usage": { "type": "string" }
+        }
+      }
+    },
+    "type": {
+      "type": "object",
+      "required": ["display", "data"],
+      "properties": {
+        "display": { "type": "string" },
+        "data": { "type": "string" },
+        "display_weight": { "type": "integer", "minimum": 100, "maximum": 900 },
+        "data_weight": { "type": "integer", "minimum": 100, "maximum": 900 },
+        "weight_contrast": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "logos": { "type": "array", "items": { "type": "string" }, "description": "project-relative logo/lockup paths" },
+    "voice": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "string" }, "description": "three adjectives" },
+    "banned_visuals": { "type": "array", "items": { "type": "string" } }
+  },
+  "additionalProperties": false
+}

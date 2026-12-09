@@ -1,0 +1,17 @@
+{
+  "version": "1.0",
+  "note": "fixture-style brand intake: ASK ME placeholders and weak weight contrast are seeded.",
+  "palette": {
+    "bg": { "hex": "#101014", "usage": "ASK ME" },
+    "ink": { "hex": "#eef2f5", "usage": "text on bg" }
+  },
+  "type": {
+    "display": "DejaVu Sans",
+    "data": "DejaVu Sans Mono",
+    "display_weight": 400,
+    "data_weight": 700
+  },
+  "logos": [],
+  "voice": ["ASK ME", "ASK ME", "ASK ME"],
+  "banned_visuals": []
+}

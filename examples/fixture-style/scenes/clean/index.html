@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- fixture-style clean counterpart: declared easing families only, transforms only,
+     no banned tokens, no display:none, no ASK ME. Must produce zero findings. -->
+<html lang="en"><head><meta charset="utf-8"><style>
+  #stage { --bg: #101014; --accent: #8a7cf6; position:relative; width:320px; height:180px;
+           color:#eef2f5; font-family:'DejaVu Sans',sans-serif; }
+  #card { position:absolute; left:20px; top:40px; font-size:32px; }
+</style></head><body>
+<div id="stage"><h1 id="card">clean scene</h1></div>
+<script>
+'use strict';
+const card = document.getElementById('card');
+const tl = gsap.timeline({ paused: true });
+tl.from('#card', { y: 20, duration: 0.5, ease: 'power2.out' }, 0);
+tl.to('#card', { y: 4, duration: 0.6, ease: 'expo.out' }, 3);
+window.seek = t => {
+  const v = M.vis(t, 0, 12);
+  M.apply(card, v) && (card.style.transform = 'translateY(' + ((1 - v.a) * 12).toFixed(1) + 'px)');
+  tl.time(t);
+};
+window.DURATION = 12; window.FPS = 30;
+</script></body></html>

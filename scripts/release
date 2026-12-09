@@ -69,7 +69,7 @@ log "staging $prefix"
 stage="$scratch/$prefix"
 platform="$stage/lib/astalene"
 mkdir -p "$stage/bin" "$platform"
-for item in bin engine config schemas skills assets examples probes AGENTS.md PROCESS.md README.md LICENSE package.json package-lock.json; do
+for item in bin engine config schemas skills assets examples probes docs AGENTS.md PROCESS.md README.md LICENSE package.json package-lock.json; do
   [[ -e "$root/$item" ]] || fail "allowlist item missing: $item"
   cp -r "$root/$item" "$platform/$item"
 done

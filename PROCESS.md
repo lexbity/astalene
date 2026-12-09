@@ -77,6 +77,19 @@ mutations hold the coarse `.astalene-lock/` project lock (`--lock-timeout`, `loc
 stale steal). Unknown valid events remain ignored; a corrupt JSON line fails loud
 (`ledger.corrupt-line`).
 
+## Style pack (S7)
+
+Canonical style is `style/MOTION.json` (motion language, one choice per row) +
+`style/brand.json` (palette, type pair, voice, banned visuals); `style/MOTION.md`
+is a one-way `astalene style <dir> render` for humans. `init` scaffolds both with
+`ASK ME` values and `style lint` keeps them error-blocked (`style.ask-me-open`)
+until the intake is filled. `style lint` reads `config/tone-cells.json` (five tone
+cells) + `config/house-rules.json` (the §8.6 rule table), statically scans the IR
+and page source, emits `style.*` findings on `--json`, and never executes project
+code. Waivers are named + reasoned in MOTION.json: the finding becomes `info` with
+`waived_by`, so no exception is silent. Taste is never linted — that stays with the
+human and the fresh critic.
+
 ## Audio
 
 synth-music.py (local, deterministic) → mix → masters via mix-audio.py **two-pass
@@ -125,10 +138,11 @@ See `skills/backends/comfyui`.
 ## Command surface
 
 ```
-astalene new|lint|check|stills|draft|master|probe|sheet|qc|gates|plan|board|status|cues|critic|migrate|setup|workspace|agents|doctor
+astalene new|lint|check|stills|draft|master|probe|sheet|qc|gates|plan|board|status|cues|critic|style|migrate|setup|workspace|agents|doctor
 gates subcommands: status|request|approve|reject|require|pick|verdict|migrate   (see README "Gates")
 cues:    cues <dir> resolve|verify|check|migrate            (S3 cue contract)
 critic:  critic <dir> <stage>                               (S4: evidence -> request -> verdict -> approve)
+style:   style <dir> lint|render [--json]                   (S7: house-rules findings / MOTION.md render)
 plan:    plan <dir> --mode draft|master|assemble [--json]   # print Plan JSON, execute nothing
          draft|master <dir> --dry-run [--json]              # same plan; --net record|replay|off on renders
          check <page> --record|--replay                     # net records (net/<page_sha256>/)
@@ -146,6 +160,7 @@ engine/: seek-render.mjs  stills.mjs  contact-sheet.mjs  probe.mjs  check.mjs  q
          review-video.mjs (sync.* findings)  critic.mjs (numeric evidence)
          cues.mjs (cue contract)  net.mjs (record/replay)  plan-build.mjs (Plan v3 + executor)
          scene-build.mjs (batch, consumes plan scene_steps, IR-clean)
+         style-lint.mjs (house rules)  style-render.mjs (MOTION.md)  config/{tone-cells,house-rules}.json
 tests:  npm test   (engine/test/ — gates lifecycle, provenance, pins, board doctrine,
          findings envelopes, probe/qc-motion/check/review-video --json, status, ff API)
 gates:  bash scripts/gates.sh   (structural grep gates, run in CI)

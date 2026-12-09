@@ -27,6 +27,7 @@ const backend = opt('backend', 'hyperframes');
 if (!['hyperframes', 'seek'].includes(backend)) { console.error('init: --backend must be hyperframes or seek'); process.exit(2); }
 const genre = opt('genre', '');
 const GENRE_DEFAULTS = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'genre-defaults.json'), 'utf8'));
+const TONE_CELLS = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'tone-cells.json'), 'utf8'));
 const sync = { ...GENRE_DEFAULTS.backends[backend], ...(GENRE_DEFAULTS.genres[genre] ?? {}) };
 if (sync.grid !== 'beat') delete sync.bpm; // bpm required iff grid=beat (IR v0.4 schema)
 if (genre && !GENRE_DEFAULTS.genres[genre]) console.log(`init: genre "${genre}" has no sync default - using ${backend} backend default (${sync.grid})`);
@@ -85,6 +86,32 @@ XLSX.utils.book_append_sheet(wbT, XLSX.utils.aoa_to_sheet([
 ]), 'notes');
 XLSX.writeFile(wbT, path.join(dir, 'board.xlsx'));
 
+// Q7/S7: canonical style is JSON; MOTION.md is a one-way render for humans.
+// ASK ME placeholders are schema-valid so style lint can report them as errors
+// (style.ask-me-open) until the brand intake is filled.
+fs.mkdirSync(path.join(dir, 'style'), { recursive: true });
+const cell = TONE_CELLS.cells[TONE_CELLS.default];
+fs.writeFileSync(path.join(dir, 'style', 'MOTION.json'), JSON.stringify({
+  version: '1.0',
+  note: 'EDIT THIS: canonical motion language (Q7). Run: astalene style <dir> render for the human MOTION.md.',
+  tone: 'ASK ME', tone_overrides: {},
+  base_unit_ms: cell.base_unit_ms, easing_family: ['ASK ME'],
+  enter_policy: 'ASK ME', transition_family: 'ASK ME',
+  stagger_rhythm_ms: cell.stagger_rhythm_ms, hold_discipline: 'ASK ME',
+  overshoot_budget: cell.overshoot_budget, damping_min: cell.damping_min,
+  banned_defaults: [], waivers: [],
+}, null, 2) + '\n');
+fs.writeFileSync(path.join(dir, 'style', 'brand.json'), JSON.stringify({
+  version: '1.0', note: 'EDIT THIS: brand intake (palette, type pair, voice, banned visuals).',
+  palette: {
+    bg: { hex: '#0d0f14', usage: 'ASK ME' },
+    ink: { hex: '#eef2f5', usage: 'ASK ME' },
+    accent: { hex: '#8a7cf6', usage: 'ASK ME' },
+  },
+  type: { display: 'ASK ME', data: 'ASK ME', display_weight: 400, data_weight: 700 },
+  logos: [], voice: ['ASK ME', 'ASK ME', 'ASK ME'], banned_visuals: [],
+}, null, 2) + '\n');
+
 const tl = {
   version: '0.4', project: slug,
   backend,
@@ -121,7 +148,7 @@ if (backend === 'hyperframes') {
 <script src="vendor/gsap.min.js"></script>
 <style>
   :root {
-    --bg: #0d0f14; --ink: #eef2f5; --accent: #35c9d8; --muted: #7d8a94;
+    --bg: #0d0f14; --ink: #eef2f5; --accent: #8a7cf6; --muted: #7d8a94;
     --font-display: "DejaVu Sans", sans-serif; --font-data: "DejaVu Sans Mono", monospace;
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -165,7 +192,7 @@ fs.writeFileSync(path.join(dir, 'index.html'), `<!doctype html>
      Rules (skills/core/SKILL.md): no Math.random/Date/performance.now in seek paths;
      visibility via M.vis + M.apply (never CSS display:none); transforms only. -->
 <html><head><meta charset="utf-8"><style>
-  html,body{margin:0;background:#000}
+  html,body{margin:0;background:#0d0f14}
   #stage{position:relative;width:${w}px;height:${h}px;background:#0d0f14;overflow:hidden;
          font-family:'DejaVu Sans',sans-serif;color:#e8ecef}
   #stage *{margin:0}
@@ -193,3 +220,4 @@ console.log(`  gates: ledger empty (gates.log.jsonl) - fill brief.md, then: asta
 spawnSync('node', [path.join(ENGINE, 'board-import.mjs'), path.join(dir, 'board.xlsx'), dir], { stdio: 'inherit' });
 console.log(`  next:  node bin/astalene.mjs gates ${dirArg}/${slug} status`);
 console.log(`  loop:  ${backend === 'hyperframes' ? 'lint -> draft -> sheet -> master -> probe' : 'check -> stills -> sheet -> draft -> sheet -> master -> probe'}`);
+console.log(`  style: style/{MOTION,brand}.json scaffolded (ASK ME) - fill before look gate; astalene style ${dirArg}/${slug} render`);

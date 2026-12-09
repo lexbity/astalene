@@ -11,18 +11,30 @@ description: >
 
 ## Brand intake (the state every skill reads first)
 
-Before any composition: write/read `brand.md` + `MOTION.md` in the project
-(pattern from motion-graphics-skills, MIT).
+Before any composition: fill `style/brand.json` + `style/MOTION.json` in the project
+(the `init` scaffold marks unfilled values `ASK ME`). JSON is canonical — the linter
+reads it; `astalene style <dir> render` emits `style/MOTION.md` for humans, one-way
+(the MD is a derivative, never an editing surface). Q7 of the v0.4 spec.
 
-`brand.md`: palette (hex + usage), type pairing (display + data font, real names, weight
-contrast dramatic — 300 vs 900, not 400 vs 700), logo/lockup files, voice (three
-adjectives), banned visuals (what this brand would never do).
+`style/brand.json`: palette (role → hex + usage), type pairing (display + data font,
+real names, weight contrast dramatic — 300 vs 900, not 400 vs 700), logo/lockup paths,
+voice (three adjectives), banned visuals (what this brand would never do).
 
-`MOTION.md`: motion vocabulary — spring presets in use, standard durations (entrance
-0.4–0.6s, hold budget per word count), ease vocabulary (≥3 per scene, named), transition
-policy (hard cuts default; effects only at named moments), grain/texture stance.
+`style/MOTION.json`: motion language, one choice per row — tone cell (`playful`,
+`premium`, `corporate`, `energetic`, `custom`), base unit, ≤2 easing families, enter
+policy, transition family, stagger rhythm, hold discipline, overshoot budget, damping
+floor, project-specific banned defaults, and named waivers with real reasons.
+`config/tone-cells.json` owns the platform cells; `tone_overrides` patches one.
 
-Every scene draws from these files; drift from them is a review reject.
+`astalene style <dir> lint --json` is the mechanical check: `style.*` findings for
+ASK-ME placeholders, linear entrance eases, CSS `display:none` on vis-managed elements,
+too many easing families, per-frame `left`/`top` on text, banned defaults, tone-cell
+override typos and low weight contrast (§8.6). Structure is linted; taste is not —
+the Gauntlet below stays the judge of beauty.
+
+**ASK ME must be zero before the look gate.** Every scene draws from these files;
+drift from them is a review reject. A waiver is a named exception with a reason,
+surfaced in the packet — never a silent pass.
 
 ## House rules (anti-slop defaults)
 
@@ -61,7 +73,8 @@ re-creations use `agent-cursor`-style motion with presses on a spring (`M.presse
 
 ## QA
 
-Standard loop (check/lint → draft → sheet → master → probe) plus the Gauntlet for
+Standard loop (check/lint → `astalene style <dir> lint` → draft → sheet → master →
+probe) plus the Gauntlet for
 anything commercial: builder ≠ judge — a fresh critic sees only the render, item-by-item
 against the board, verification ledger in the project. Three named problems minimum,
 fixed, re-sheet, then deliver.

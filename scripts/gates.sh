@@ -93,15 +93,34 @@ pin=$(node -p "require('./package.json').dependencies.hyperframes")
 installed=$(node -p "require('./node_modules/hyperframes/package.json').version" 2>/dev/null || true)
 [ "$pin" = "0.10.28" ] && ok "hyperframes pin is 0.10.28" || bad "hyperframes pin drifted: $pin"
 [ "$installed" = "$pin" ] && ok "installed hyperframes matches the pin ($installed)" || bad "installed hyperframes is $installed, pin is $pin (run npm ci)"
-if test -f devdocs/upgrades/baselines-0.10.28.json && test -f devdocs/upgrades/UPGRADE-hyperframes.md && test -f engine/test/fixture-baseline.test.mjs; then
+if test -f docs/upgrades/baselines-0.10.28.json && test -f docs/upgrades/UPGRADE-hyperframes.md && test -f engine/test/fixture-baseline.test.mjs; then
   ok "upgrade record, baselines and baseline test are in the tree"
 else
   bad "S6 upgrade oracle is incomplete"
 fi
-if ! git check-ignore -q devdocs/upgrades/baselines-0.10.28.json; then
-  ok "devdocs/upgrades ships on a clean clone (not gitignored)"
+if ! git check-ignore -q docs/upgrades/baselines-0.10.28.json; then
+  ok "docs/upgrades ships on a clean clone (not gitignored)"
 else
   bad "baseline file is gitignored - CI cannot read the oracle"
+fi
+
+# --- S7: style pack (canonical JSON, house-rules lint, one-way MD render) ---
+hits=$(grep -n "require(" engine/style-lint.mjs 2>/dev/null || true)
+[ -z "$hits" ] && ok "style-lint has no require() of project code" || bad "style-lint shells/loads project code" "$hits"
+
+n=$(grep -c "style\\." engine/style-lint.mjs 2>/dev/null || true)
+[ "${n:-0}" -ge 8 ] && ok "style-lint carries >= 8 style.* rule codes ($n)" || bad "style rule table missing, found ${n:-0}"
+
+if test -f schemas/motion-language.schema.json && test -f schemas/brand.schema.json && test -f config/tone-cells.json && test -f config/house-rules.json && test -f engine/style-render.mjs && test -f examples/fixture-style/index.html && grep -q "case 'style'" bin/astalene.mjs && grep -q "style:   style" PROCESS.md; then
+  ok "style schemas, tone cells, house rules, fixture, dispatcher + PROCESS entry present"
+else
+  bad "S7 style pack surface is incomplete"
+fi
+
+if grep -q "ASK ME" engine/init.mjs && grep -q "'MOTION.json'" engine/init.mjs && grep -q "'brand.json'" engine/init.mjs && ! git check-ignore -q config/house-rules.json; then
+  ok "init scaffolds ASK ME style stubs that ship on a clean clone"
+else
+  bad "init style stubs or tracked config missing"
 fi
 
 exit "$bad"

@@ -102,6 +102,26 @@ test('status shows a cues: N cues · K verified · M miss line for v0.4 projects
   assert.equal(env.findings.some(f => f.code === 'status.cues'), true);
 });
 
+/* ---- S7: style render produces the human MOTION.md (golden snippet) ---- */
+
+test('style render emits MOTION.md with palette, easing vocabulary, banned list and waivers', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vc-style-render-'));
+  fs.cpSync(path.join(ROOT, 'examples/fixture-style'), dir, { recursive: true });
+  const r = run('style', dir, 'render');
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  const md = fs.readFileSync(path.join(dir, 'style', 'MOTION.md'), 'utf8');
+  assert.match(md, /^# MOTION — fixture-style/m);
+  assert.match(md, /GENERATED from `style\/MOTION\.json`/);
+  for (const section of ['## Motion language', '## Easing vocabulary', '## Palette', '## Type pair', '## Banned list', '## Waivers'])
+    assert.ok(md.includes(section), `missing ${section}`);
+  assert.match(md, /\| bg \| `#101014` \| #101014 \|/); // palette swatch row
+  assert.match(md, /style\.cyan-dark/); // banned default token
+  assert.match(md, /None\. Every house rule holds\./); // waiver section
+  // one-way render is deterministic: byte-identical on a second run
+  assert.equal(run('style', dir, 'render').status, 0);
+  assert.equal(fs.readFileSync(path.join(dir, 'style', 'MOTION.md'), 'utf8'), md);
+});
+
 test('status.invalid-envelope: a doctored fake tool on PATH is refused, never silent', () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'vc-fake-tool-'));
   const fake = path.join(bin, 'vc-probe');

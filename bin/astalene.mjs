@@ -16,6 +16,7 @@
 //   astalene plan <dir>                  filmcraft assembly plan
 //   astalene qc <dir> [video.mp4]        post-assembly QC (probe + motion + sheet)
 //   astalene status <dir> [--json]       consolidated gates + findings ladder (S1 v1)
+//   astalene style <dir> lint|render     style pack: house rules / MOTION.md (S7)
 //   astalene cues <dir> resolve|verify|check|migrate   cue contract (S3)
 //   astalene critic <dir> <stage>           fresh-critic evidence (S4)
 //   astalene migrate <dir>              IR 0.3->0.4 + cues migrate (idempotent)
@@ -206,6 +207,15 @@ switch (cmd) {
     }, { timeoutMs: lockMs() });
     break;
   }
+  case 'style': {
+    // S7: canonical style is JSON; lint reads it, render emits the human MD.
+    if (!target) die('style <project-dir> <lint|render> [--json]');
+    const sub = rest.find(a => !a.startsWith('--'));
+    if (!['lint', 'render'].includes(sub ?? '')) die('style <project-dir> <lint|render> [--json]');
+    const flags = rest.filter(a => a !== sub);
+    run(sub === 'lint' ? 'style-lint.mjs' : 'style-render.mjs', [target, ...flags]);
+    break;
+  }
   case 'migrate': {
     if (!target) die('migrate <project-dir>');
     await G.withLock(path.resolve(target), 'migrate', async () => {
@@ -307,5 +317,5 @@ switch (cmd) {
     break;
   }
   default:
-    die(`unknown command "${cmd ?? ''}" - new | lint | check | stills | draft | master | probe | sheet | qc | gates | plan | board | status | cues | critic | migrate | setup | workspace | agents | doctor`); // gates subcommands: status|request|approve|reject|require|pick|verdict|migrate
+    die(`unknown command "${cmd ?? ''}" - new | lint | check | stills | draft | master | probe | sheet | qc | gates | plan | board | status | cues | critic | style | migrate | setup | workspace | agents | doctor`); // gates subcommands: status|request|approve|reject|require|pick|verdict|migrate
 }

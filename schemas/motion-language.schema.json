@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "astalene motion-language v1",
+  "description": "Canonical per-project style/MOTION.json (Q7). JSON is the machine surface; style/MOTION.md is a one-way render for humans. 'ASK ME' enum values are init-scaffold placeholders: schema-valid on purpose so style lint can report them as style.ask-me-open errors until the intake is filled. §6.4: one choice per row; tone cells come from config/tone-cells.json and tone_overrides patches the merged cell.",
+  "type": "object",
+  "required": ["version", "tone"],
+  "properties": {
+    "version": { "const": "1.0" },
+    "note": { "type": "string" },
+    "tone": { "enum": ["playful", "premium", "corporate", "energetic", "custom", "ASK ME"] },
+    "tone_overrides": { "type": "object", "description": "shallow patch of the tone cell; keys are validated against the cell vocabulary" },
+    "base_unit_ms": { "type": "integer", "minimum": 60, "maximum": 400 },
+    "easing_family": {
+      "type": "array", "minItems": 1, "maxItems": 2,
+      "items": { "enum": ["power", "expo", "back", "elastic", "sine", "spring", "steps", "ASK ME"] }
+    },
+    "enter_policy": { "enum": ["ease-out-only", "ease-in-out", "spring", "ASK ME"] },
+    "transition_family": { "enum": ["hard-cut", "hard-cut+hero-effects", "effects", "ASK ME"] },
+    "stagger_rhythm_ms": { "type": "integer", "minimum": 10, "maximum": 120 },
+    "hold_discipline": { "enum": ["no-freeze>1s", "freezes-allowed-named", "ASK ME"] },
+    "overshoot_budget": { "type": "number", "minimum": 0, "maximum": 0.5 },
+    "damping_min": { "type": "number", "minimum": 0.5, "maximum": 1.0, "default": 0.72 },
+    "banned_defaults": { "type": "array", "items": { "type": "string" }, "description": "project extensions to config/house-rules.json banned defaults" },
+    "waivers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["rule", "reason"],
+        "properties": {
+          "rule": { "type": "string", "minLength": 1 },
+          "reason": { "type": "string", "minLength": 8, "description": "'because I like it' is not a reason" }
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}
