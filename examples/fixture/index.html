@@ -1,0 +1,52 @@
+<!doctype html>
+<!-- videocraft fixture: exercises the seek(t) contract for the harness gate.
+     Pure function of t. Output 1920x1080 @ 30fps, 6s. -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html,body{margin:0;background:#000}
+  #stage{position:relative;width:1920px;height:1080px;background:#0d0f14;overflow:hidden;font-family:'DejaVu Sans',sans-serif}
+  #stage *{margin:0}
+  #ball{position:absolute;left:0;top:0;width:120px;height:120px;border-radius:60px;
+        background:radial-gradient(circle at 35% 30%,#8fd, #17a);box-shadow:0 0 60px rgba(0,180,200,.45)}
+  #title{position:absolute;left:0;right:0;top:420px;text-align:center;font-size:120px;font-weight:800;
+         color:#eef;letter-spacing:-2px}
+  #sub{position:absolute;left:0;right:0;top:600px;text-align:center;font-size:44px;color:#8ab}
+  #bar{position:absolute;left:160px;bottom:120px;height:14px;width:0;background:#3be;border-radius:7px}
+  #frame{position:absolute;left:160px;right:160px;bottom:120px;height:14px;border:2px solid #345;border-radius:9px}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="ball"></div>
+  <h1 id="title">seek(t)</h1>
+  <div id="sub">one deterministic frame machine</div>
+  <div id="frame"></div><div id="bar"></div>
+</div>
+<script src="motion-kit.js"></script>
+<script>
+'use strict';
+const W = 1920, H = 1080, DUR = 6, FPS = 30;
+const ball = document.getElementById('ball'), title = document.getElementById('title'),
+      sub = document.getElementById('sub'), bar = document.getElementById('bar');
+
+// spring-keyed positions: the ball bounces across the stage on closed-form springs
+const bx = M.track(200, [[0.9, 1650], [1.8, 320], [2.7, 1520], [3.6, 960]], M.FAST);
+const by = t => 430 + Math.abs(Math.sin(t * 4.2)) * 300;          // pure hop
+const hue = M.ctrack('#17a', [[1.2, '#a2c'], [2.4, '#c64'], [3.8, '#4a9']]);
+
+window.seek = t => {
+  ball.style.transform = `translate(${(bx(t) - 60).toFixed(2)}px, ${(by(t) - 60).toFixed(2)}px) scale(${(1 + 0.15 * Math.exp(-((t * 4.2) % Math.PI) * 2)).toFixed(3)})`;
+  ball.style.background = `radial-gradient(circle at 35% 30%, #fff8, ${hue(t)})`;
+  const tv = M.vis(t, 0.25, 4.9);  M.apply(title, tv);
+  const sv = M.vis(t, 0.55, 4.9);  M.apply(sub, sv);
+  bar.style.width = (1600 * M.eio(M.clamp(t / (DUR - 0.4)))).toFixed(1) + 'px';
+};
+
+window.DURATION = DUR; window.FPS = FPS;
+document.fonts.ready.then(() => { window.seek(0); window.READY = true; });
+window.seek(0);
+</script>
+</body>
+</html>

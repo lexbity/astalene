@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "historyId": "7b406ed1-5491-4500-85e5-9946d11c8714",
+  "currentRevision": null,
+  "pendingChanges": false,
+  "files": {
+    "index.html": {
+      "hash": "13cc119edf3be350921e8e968e59187be0a9b8f7a974c9fd0780d6591a0fb1e2",
+      "content": "/home/lex/.cache/hyperframes/history/7b406ed1-5491-4500-85e5-9946d11c8714/blobs/13/13cc119edf3be350921e8e968e59187be0a9b8f7a974c9fd0780d6591a0fb1e2"
+    },
+    "vendor/gsap.min.js": {
+      "hash": "c174bfce53a729418d57a8ad8625e7247c793a22fef8e2851e3cfa3de9cd8280",
+      "content": "/home/lex/.cache/hyperframes/history/7b406ed1-5491-4500-85e5-9946d11c8714/blobs/c1/c174bfce53a729418d57a8ad8625e7247c793a22fef8e2851e3cfa3de9cd8280"
+    }
+  },
+  "revisions": {},
+  "checks": {
+    "latest": null,
+    "revisions": {},
+    "unversioned": []
+  },
+  "snapshots": {
+    "latest": null,
+    "revisions": {},
+    "unversioned": []
+  },
+  "renders": {
+    "latest": {
+      "id": "79ce394c-f5d2-4af2-bed5-5bf75ad8ff04",
+      "completedAt": 1796778620087,
+      "output": "/home/lex/Public/thePrep/videocraft/examples/fixture-hf/out/video.mp4",
+      "status": "completed",
+      "revision": null
+    },
+    "retainedRevisions": []
+  },
+  "pendingArtifactCleanup": []
+}

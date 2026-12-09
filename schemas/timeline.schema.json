@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "videocraft timeline IR v0",
+  "description": "Canonical intermediate representation. The agent authors this (from approved pre-production gates); the engine renders it to mp4 and the assembler converts it into a filmcraft project. v0 covers single-page seek(t) projects; scenes/shots tracks arrive with the Edit genre.",
+  "type": "object",
+  "required": ["version", "project", "format", "source"],
+  "additionalProperties": true,
+  "properties": {
+    "version": { "const": "0.1" },
+    "project": { "type": "string", "description": "slug; folders and outputs derive from this" },
+    "format": {
+      "type": "object", "required": ["width", "height", "fps", "duration"],
+      "properties": {
+        "width": { "type": "integer" }, "height": { "type": "integer" },
+        "fps": { "description": "number or rational string like 30000/1001", "type": ["number", "string"] },
+        "duration": { "type": "number", "description": "seconds" },
+        "aspect": { "enum": ["16:9", "9:16", "1:1", "4:5", "21:9"] }
+      }
+    },
+    "color": {
+      "type": "object",
+      "properties": {
+        "working": { "const": "srgb" },
+        "output": { "const": "bt709" },
+        "loudness": { "type": "object", "properties": { "target": { "const": -14 }, "tp": { "const": -1.5 }, "lra": { "const": 11 } } }
+      }
+    },
+    "backend": {
+      "description": "render backend; default hyperframes (blocks + gsap). seek = videocraft's procedural seek(t) harness (motion-kit).",
+      "enum": ["hyperframes", "seek"]
+    },
+    "blocks": {
+      "description": "hyperframes registry blocks used by this project (for provenance + reproducibility)",
+      "type": "array", "items": { "type": "string" }
+    },
+    "variables": {
+      "description": "approved values for composition data-composition-variables (what a human gate approves)",
+      "type": "object", "additionalProperties": true
+    },
+    "source": {
+      "type": "object", "required": ["page"],
+      "properties": {
+        "page": { "type": "string", "description": "path to the composition (hyperframes index.html or seek page), relative to the project dir" },
+        "contract": { "enum": ["seek", "hyperframes"], "description": "authoring contract; inferred from backend when absent" }
+      }
+    },
+    "audio": {
+      "type": "object",
+      "properties": {
+        "mix": { "type": "string", "description": "final mix file (wav); muxed at render or mastered via mix-audio.py" },
+        "music": { "type": "string" }, "vo": { "type": "string" }, "sfx": { "type": "array", "items": { "type": "object" } }
+      }
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["kind"],
+        "properties": {
+          "kind": { "enum": ["mp4", "prores-alpha", "filmcraft", "stills"] },
+          "path": { "type": "string" },
+          "crf": { "type": "number" },
+          "subframes": { "type": "integer", "description": "motion-blur subframes per frame; 1 = off" }
+        }
+      }
+    },
+    "gates": {
+      "description": "human approval ledger; production stages must not run past a missing gate",
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["stage", "status"],
+        "properties": {
+          "stage": { "enum": ["brief", "concept", "board", "look", "final"] },
+          "status": { "enum": ["pending", "approved", "rejected"] },
+          "artifact": { "type": "string", "description": "path of the reviewed artifact" },
+          "hash": { "type": "string", "description": "sha256 of the approved artifact" },
+          "at": { "type": "string" }, "by": { "type": "string" }, "note": { "type": "string" }
+        }
+      }
+    }
+  }
+}

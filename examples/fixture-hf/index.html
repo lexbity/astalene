@@ -1,0 +1,69 @@
+<!doctype html>
+<!-- videocraft fixture-hf: hyperframes-backend proof fixture.
+     Two scenes, hard cut, local vendor scripts, no shaders. 1920x1080 @ 30fps, 6s. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1920, height=1080" />
+<script src="vendor/gsap.min.js"></script>
+<style>
+  :root {
+    --bg: #0d0f14;
+    --ink: #eef2f5;
+    --accent: #35c9d8;
+    --muted: #7d8a94;
+    --font-display: "DejaVu Sans", sans-serif;
+    --font-data: "DejaVu Sans Mono", monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); color: var(--ink);
+               font-family: var(--font-display); }
+  .scene { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; overflow: hidden; }
+  .scene-content { width: 100%; height: 100%; padding: 140px 160px; display: flex; flex-direction: column;
+                   justify-content: center; gap: 28px; box-sizing: border-box; position: relative; z-index: 1; }
+  .display { font-weight: 800; line-height: 1.05; letter-spacing: -2px; }
+  .body-text { font-weight: 300; color: var(--muted); }
+  .data-text { font-family: var(--font-data); font-variant-numeric: tabular-nums; color: var(--accent); }
+  #s1-title { font-size: 150px; }
+  #s1-sub { font-size: 44px; }
+  #s2-title { font-size: 96px; }
+  .bar { height: 60px; background: var(--accent); border-radius: 8px; width: 0; }
+  .bar-row { display: flex; align-items: center; gap: 28px; font-size: 34px; }
+  .bar-label { width: 320px; color: var(--muted); }
+</style>
+</head>
+<body>
+  <div id="main" data-composition-id="main" data-width="1920" data-height="1080" data-start="0" data-duration="6">
+    <div class="scene clip" id="s1" data-start="0" data-duration="3" data-track-index="0">
+      <div class="scene-content">
+        <h1 id="s1-title" class="display">hyperframes</h1>
+        <p id="s1-sub" class="body-text">backend two — blocks + gsap, rendered by the same QC</p>
+      </div>
+    </div>
+
+    <div class="scene clip" id="s2" data-start="3" data-duration="3" data-track-index="0" style="visibility:hidden;">
+      <div class="scene-content">
+        <h2 id="s2-title" class="display">hard cut, then bars fill</h2>
+        <div class="bar-row"><span class="bar-label">determinism</span><div class="bar" id="b1" data-value="0.9"></div></div>
+        <div class="bar-row"><span class="bar-label">gates</span><div class="bar" id="b2" data-value="0.7"></div></div>
+        <div class="bar-row"><span class="bar-label">two backends</span><div class="bar" id="b3" data-value="1"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // scene 1 entrances + mid-scene drift (framework owns clip visibility; no autoAlpha on scenes)
+    tl.from("#s1-title", { y: 60, autoAlpha: 0, duration: 0.7, ease: "expo.out" }, 0.2);
+    tl.from("#s1-sub", { y: 30, autoAlpha: 0, duration: 0.5, ease: "power2.out" }, 0.55);
+    tl.to("#s1-title", { scale: 1.02, duration: 2.2, ease: "none" }, 0.8);
+    // scene 2: entrances + bar fill (ease the width from data-value)
+    tl.from("#s2-title", { y: 40, autoAlpha: 0, duration: 0.6, ease: "power3.out" }, 3.2);
+    tl.from(".bar-row", { x: -40, autoAlpha: 0, duration: 0.5, stagger: 0.15, ease: "power2.out" }, 3.4);
+    tl.to("#b1", { width: () => document.getElementById("b1").dataset.value * 1200 + "px", duration: 1.1, ease: "expo.out" }, 3.7);
+    tl.to("#b2", { width: () => document.getElementById("b2").dataset.value * 1200 + "px", duration: 1.1, ease: "expo.out" }, 3.9);
+    tl.to("#b3", { width: () => document.getElementById("b3").dataset.value * 1200 + "px", duration: 1.1, ease: "expo.out" }, 4.1);
+    window.__timelines = { main: tl };
+  </script>
+</body>
+</html>

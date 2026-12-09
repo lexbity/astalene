@@ -1,0 +1,7 @@
+node_modules/
+out/
+stills/
+frames/
+*.part
+*.sheet.jpg
+projects/

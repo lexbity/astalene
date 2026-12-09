@@ -1,0 +1,30 @@
+{
+  "name": "videocraft",
+  "version": "0.1.0",
+  "description": "Local-first video creation foundation: seek(t) HTML harness -> ffmpeg, timeline IR, filmcraft handoff",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "videocraft": "bin/videocraft.mjs"
+  },
+  "scripts": {
+    "render": "node engine/seek-render.mjs",
+    "stills": "node engine/stills.mjs",
+    "check": "node engine/check.mjs",
+    "probe": "node engine/probe.mjs",
+    "sheet": "node engine/contact-sheet.mjs",
+    "doctor": "node config/env-doctor.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "^1.55.0"
+  },
+  "devDependencies": {
+    "@hyperframes/shader-transitions": "0.10.25",
+    "gsap": "3.14.2",
+    "hyperframes": "0.10.25",
+    "xlsx": "0.18.5"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
+}
