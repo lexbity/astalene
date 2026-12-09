@@ -1,5 +1,5 @@
 {
-  "name": "videocrafter",
+  "name": "astalene",
   "version": "0.1.0",
   "description": "Local-first video creation foundation: seek(t) HTML harness -> ffmpeg, timeline IR, filmcraft handoff",
   "type": "module",
@@ -8,7 +8,7 @@
     "node": ">=22"
   },
   "bin": {
-    "videocrafter": "bin/videocrafter.mjs"
+    "astalene": "bin/astalene.mjs"
   },
   "scripts": {
     "render": "node engine/seek-render.mjs",

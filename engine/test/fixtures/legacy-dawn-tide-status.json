@@ -1,5 +1,5 @@
 {
-  "note": "Golden gate-state projection of `videocrafter status <dir> --json` over a copy of the dawn-tide (pre-v0.4) ledger. Captured at the start of S2; S2's verdict/override evidence fields are ADDITIVE and are deliberately excluded from the comparison - this fixture pins that legacy ledgers still DERIVE identically (state, packet, by, origin, message), not that new fields never appear.",
+  "note": "Golden gate-state projection of `astalene status <dir> --json` over a copy of the dawn-tide (pre-v0.4) ledger. Captured at the start of S2; S2's verdict/override evidence fields are ADDITIVE and are deliberately excluded from the comparison - this fixture pins that legacy ledgers still DERIVE identically (state, packet, by, origin, message), not that new fields never appear.",
   "project": "dawn-tide",
   "gates": [
     { "code": "status.gate", "severity": "info", "message": "brief: approve 2026-12-09T05:15:30Z", "at": "brief", "evidence": { "state": "approve", "packet": null, "by": "human", "origin": "migrated" } },

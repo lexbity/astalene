@@ -61,7 +61,7 @@ fs.writeFileSync(path.join(dir, 'concepts.md'), `# Concepts (stage 2 — GATE 1 
 // board.xlsx is the human planning surface (Excel/LibreOffice); board.json is generated
 const boardRows = [
   ['id', 'in', 'out', 'text', 'intent', 'cut', 'motion', 'refs', 'vo'],
-  ['s1', 0, 3, 'example: $ videocrafter new promo', 'cold open: prompt types on', 'hard', 'type-on|cursor blink', '', ''],
+  ['s1', 0, 3, 'example: $ astalene new promo', 'cold open: prompt types on', 'hard', 'type-on|cursor blink', '', ''],
   ['s2', 3, 6, 'example: gate 1/3 HUMAN APPROVED', 'pipeline answers; >5s needs hold in intent', 'hard', 'type-on|highlight', '', ''],
 ];
 const wbT = XLSX.utils.book_new();
@@ -79,9 +79,9 @@ XLSX.utils.book_append_sheet(wbT, XLSX.utils.aoa_to_sheet([
   ['reading budgets', '0 words ≥1.5s · ≤3 words ≥2s · ≤10 words ≥3s · ≤20 words ≥4s · ≤35 words ≥6s · else split'],
   ['ceiling', '>5s per section needs a named reason ("hold") in intent'],
   ['sound sheet', 'columns: t, kind (music|sfx|ambience|vo), event, spec, sync_to + optional anchor/ref/near_t/delta_frames/search_ms/index/regex/asset'],
-  ['sound sheet examples', 'the two DELETE ME rows are examples - delete them, then: videocrafter board <project-dir> writes cues.json intent'],
+  ['sound sheet examples', 'the two DELETE ME rows are examples - delete them, then: astalene board <project-dir> writes cues.json intent'],
   ['cue anchors', 'beat | onset | word | absolute; see Q2 of the v0.4 spec'],
-  ['convert', 'videocrafter board <project-dir>'],
+  ['convert', 'astalene board <project-dir>'],
 ]), 'notes');
 XLSX.writeFile(wbT, path.join(dir, 'board.xlsx'));
 
@@ -189,7 +189,7 @@ window.seek(0);
   console.log(`init: ${dir} (backend: seek, motion-kit vendored)`);
 }
 
-console.log(`  gates: ledger empty (gates.log.jsonl) - fill brief.md, then: videocrafter gates ${dirArg}/${slug} request brief`);
+console.log(`  gates: ledger empty (gates.log.jsonl) - fill brief.md, then: astalene gates ${dirArg}/${slug} request brief`);
 spawnSync('node', [path.join(ENGINE, 'board-import.mjs'), path.join(dir, 'board.xlsx'), dir], { stdio: 'inherit' });
-console.log(`  next:  node bin/videocrafter.mjs gates ${dirArg}/${slug} status`);
+console.log(`  next:  node bin/astalene.mjs gates ${dirArg}/${slug} status`);
 console.log(`  loop:  ${backend === 'hyperframes' ? 'lint -> draft -> sheet -> master -> probe' : 'check -> stills -> sheet -> draft -> sheet -> master -> probe'}`);

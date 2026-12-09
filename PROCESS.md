@@ -1,4 +1,4 @@
-# videocrafter process — how a video gets made
+# astalene process — how a video gets made
 
 The living map. Skills carry the detail (`skills/core`, `skills/backends/*`, `skills/create/*`);
 this file is the bird's-eye view and the place to check "where am I?"
@@ -11,7 +11,7 @@ HUMAN GATED                          AGENT (gated stages may render drafts only)
 0-1 brief      you provide goal/audience/CTA          intake, references
 2 concept      you pick 1 of 2-3 mechanisms           concepts.md + teaser stills
                GATE 1
-3 board        YOU edit board.xlsx (Excel)            videocrafter board → board.json
+3 board        YOU edit board.xlsx (Excel)            astalene board → board.json
                GATE 2                                 (validator: overlaps/gaps/budgets)
 4 author       you play draft.mp4                     composition (backend below)
                GATE 3                                 lint|check → draft → sheet loop
@@ -26,11 +26,11 @@ Ledger: `gates.log.jsonl` — **append-only events** (request → approve | reje
 is the authorship record. Approvals bind **pins** (per-stage artifact sets — the look gate
 binds the draft AND the composition that produced it) and reference a **packet**
 (`packets/<stage>-NNN/`: sheet, diff vs previous review, probe report, checklist of what
-the human checked). `videocrafter gates require X` walks the whole upstream chain,
+the human checked). `astalene gates require X` walks the whole upstream chain,
 re-verifies every pin, and re-checks board.json ≡ board.xlsx. Provenance is recorded
 honestly: interactive approve = `tty`; agents may only `--attest "what the human said"`
 = `agent-attested` (second-hand, visible in status). Legacy `timeline.json gates[]`
-projects: `videocrafter gates <dir> migrate` (one-shot).
+projects: `astalene gates <dir> migrate` (one-shot).
 
 ## Backends (IR `backend` field — swappable)
 
@@ -46,7 +46,7 @@ Shared QC: probe.mjs (codec/pix_fmt/BT.709/fps/duration/faststart/LUFS) + contac
 Findings (S1): every instrument emits `schemas/findings.schema.json` envelopes on
 `--json` (`{code, severity, message, fix, at?, evidence?}`; exit 1 iff `error`),
 with human text preserved save for `[code]` tags. `gates.mjs` and `status` consume
-those envelopes as data — no stdout scraping. `videocrafter status <dir>` is the
+those envelopes as data — no stdout scraping. `astalene status <dir>` is the
 daily gates+findings ladder; `bash scripts/gates.sh` pins the structural invariants.
 
 Critic protocol (S4): `critic <dir> <stage>` writes a timestamp-free
@@ -64,7 +64,7 @@ frame-correction hints on `cues.miss`) → `cues check` (intent-only canonical
 staleness, grid cross-check, asset license). IR v0.4 is additive: `audio.sync`
 declares the substrate (`beat|word|speech|none`), `audio.cues_ref` points at the
 generated artifact, `scenes[].reason/transition` carry cut metadata. `review-video`
-measures sync against the declared substrate; `videocrafter migrate` upgrades 0.3
+measures sync against the declared substrate; `astalene migrate` upgrades 0.3
 projects idempotently and `status` reports adoption gaps as info.
 
 Ledger v3 (S2): request → fresh-critic `verdict` → approve. The verdict is an
@@ -125,15 +125,20 @@ See `skills/backends/comfyui`.
 ## Command surface
 
 ```
-videocrafter new|lint|check|stills|draft|master|probe|sheet|gates|plan|board|status|doctor
-videocrafter cues <dir> resolve|verify|check|migrate   migrate <dir>   (S3)
-videocrafter critic <dir> <stage>                    (S4: evidence -> request -> verdict -> approve)
+astalene new|lint|check|stills|draft|master|probe|sheet|gates|plan|board|status|doctor
+astalene cues <dir> resolve|verify|check|migrate   migrate <dir>   (S3)
+astalene critic <dir> <stage>                    (S4: evidence -> request -> verdict -> approve)
+astalene plan <dir> --mode draft|master|assemble [--json]   # print Plan JSON, execute nothing
+astalene draft|master <dir> --dry-run [--json]   # same plan; --net record|replay|off on renders
+astalene check <page> --record|--replay          # net records (net/<page_sha256>/)
 gates subcommands: status|request|approve|reject|require|pick|migrate|verdict   (see README "Gates")
 engine/: seek-render.mjs  stills.mjs  contact-sheet.mjs  probe.mjs  check.mjs  qc-motion.mjs
          onsets.py  comfy.mjs  gates.mjs  gates-lib.mjs  board-import.mjs  assemble-plan.mjs
          init.mjs  synth-music.py  mix-audio.py  motion-kit.js
          findings.mjs (envelope/validate/canonicalJson)  ff.mjs (shared ffmpeg/ffprobe)
-         review-video.mjs (sync.* findings)
+         review-video.mjs (sync.* findings)  critic.mjs (numeric evidence)
+         cues.mjs (cue contract)  net.mjs (record/replay)  plan-build.mjs (Plan v3 + executor)
+         scene-build.mjs (batch, consumes plan scene_steps, IR-clean)
 tests:  npm test   (engine/test/ — gates lifecycle, provenance, pins, board doctrine,
          findings envelopes, probe/qc-motion/check/review-video --json, status, ff API)
 gates:  bash scripts/gates.sh   (structural grep gates, run in CI)

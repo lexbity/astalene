@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "videocrafter findings envelope v1",
+  "title": "astalene findings envelope v1",
   "description": "Every analysis instrument emits this envelope on --json. Codes are namespace.metric, namespaced by tool (probe.*, board.*, motion.*, check.*, cues.*, style.*, critic.*, assemble.*, sync.*, status.*). A process exits 1 iff any finding has severity 'error'. Extra top-level fields are allowed so instruments can attach raw reports / input hashes without a second grammar.",
   "type": "object",
   "required": ["tool", "findings"],

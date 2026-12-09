@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Cue contract v1 (Q1/Q2/Q16): board.xlsx#sound -> cues.json intent -> engine
 // resolution (4 anchors) -> post-render verification bound to the master hash.
-//   videocrafter cues <dir> resolve|verify|check|migrate [--json] [--force] [--dry-run]
+//   astalene cues <dir> resolve|verify|check|migrate [--json] [--force] [--dry-run]
 //   node engine/cues.mjs <dir> migrate --ir   # internal: IR 0.3->0.4 + cues migrate
 // Everything is additive over v0.3 projects: board.json.audio_cues is deprecated
 // and one-shot migrated; IR carries only audio.sync + audio.cues_ref.
@@ -133,7 +133,7 @@ export function writeCuesIntent(dir, boardFile) {
   });
   const doc = {
     version: '1.0', generated_from: 'board.xlsx#sound',
-    note: 'GENERATED — edit the spreadsheet, run: videocrafter board <dir>. Resolution and enrichment are engine-written and overwritten on the next resolve.',
+    note: 'GENERATED — edit the spreadsheet, run: astalene board <dir>. Resolution and enrichment are engine-written and overwritten on the next resolve.',
     grid, cues: merged, ...(old?.enrichment ? { enrichment: old.enrichment } : {}),
   };
   const p = cuesPath(dir);
@@ -177,7 +177,7 @@ export function checkCues(dir, { boardFile } = {}) {
   const hasSound = fs.existsSync(bx) && !!XLSX.readFile(bx).Sheets.sound;
   if (!doc) {
     if (hasSound) findings.push(F.finding('cues.missing', 'info', 'no cues.json for a project with a sound sheet',
-      'run: videocrafter board <dir> (or videocrafter cues <dir> migrate for legacy board.json.audio_cues)'));
+      'run: astalene board <dir> (or astalene cues <dir> migrate for legacy board.json.audio_cues)'));
     return findings;
   }
   findings.push(...assetLicenseFindings(doc));
@@ -187,13 +187,13 @@ export function checkCues(dir, { boardFile } = {}) {
   const grid = gridOf(tl);
   if (doc.grid?.kind !== grid.kind) findings.push(F.finding('cues.grid-mismatch', 'error',
     `cues.json grid ${doc.grid?.kind} != IR audio.sync.grid ${grid.kind}`,
-    'set IR audio.sync.grid (videocrafter migrate) or regenerate cues.json from the sheet', { evidence: { cues: doc.grid?.kind, ir: grid.kind } }));
+    'set IR audio.sync.grid (astalene migrate) or regenerate cues.json from the sheet', { evidence: { cues: doc.grid?.kind, ir: grid.kind } }));
   if (hasSound) {
     const expected = soundIntent(bx);
     if (F.canonicalJson(intentOf(doc)) !== F.canonicalJson(expected))
       findings.push(F.finding('cues.stale', 'error',
         'cues.json intent does not match board.xlsx#sound (canonical compare)',
-        'regenerate the intent: videocrafter board <dir>', { evidence: { cues: doc.cues.length, sheet: expected.length } }));
+        'regenerate the intent: astalene board <dir>', { evidence: { cues: doc.cues.length, sheet: expected.length } }));
   }
   for (const c of doc.cues ?? [])
     if (!c.anchor) findings.push(F.finding('cues.anchor-less', 'info',
@@ -205,7 +205,7 @@ export function checkCues(dir, { boardFile } = {}) {
   if (verify?.master_sha256 && verify.master_sha256 !== currentMaster)
     findings.push(F.finding('cues.verify-stale', 'warn',
       'verification binds to a different master_sha256 - it counts as absent',
-      're-run: videocrafter cues <dir> verify --force'));
+      're-run: astalene cues <dir> verify --force'));
   return findings;
 }
 
@@ -276,7 +276,7 @@ function loadWords(dir) {
 }
 export function resolveCues(dir, { dryRun = false } = {}) {
   const doc = loadCues(dir);
-  if (!doc) return { findings: [F.finding('cues.missing', 'error', 'no cues.json - run: videocrafter board <dir>',
+  if (!doc) return { findings: [F.finding('cues.missing', 'error', 'no cues.json - run: astalene board <dir>',
     'generate the cue intent from board.xlsx#sound')], written: false, changed: false };
   const tl = readIR(dir), grid = gridOf(tl), fps = fpsOf(tl);
   const findings = checkCues(dir);
@@ -305,7 +305,7 @@ export function resolveCues(dir, { dryRun = false } = {}) {
       changed = true; wouldResolve++;
     } catch (e) {
       findings.push(F.finding(e.code ?? 'cues.anchor-unresolved', 'error', e.message,
-        e.code === 'cues.bpm-missing' ? 'set audio.sync.bpm (grid=beat) then videocrafter migrate'
+        e.code === 'cues.bpm-missing' ? 'set audio.sync.bpm (grid=beat) then astalene migrate'
           : 'fix the anchor regex/ref/search_ms or the referenced audio, then resolve again', { at: c.id }));
     }
   }
@@ -325,7 +325,7 @@ export function resolveCues(dir, { dryRun = false } = {}) {
 export function verifyCues(dir, master, { force = false } = {}) {
   const doc = loadCues(dir);
   if (!doc) return { findings: [F.finding('cues.missing', 'error', 'no cues.json to verify',
-    'run: videocrafter board <dir>')], results: null, written: false };
+    'run: astalene board <dir>')], results: null, written: false };
   const tl = readIR(dir);
   const mp = master ?? masterPath(dir, tl);
   const hash = fs.existsSync(mp) ? sha256(fs.readFileSync(mp)) : null;
@@ -335,7 +335,7 @@ export function verifyCues(dir, master, { force = false } = {}) {
   if (prior?.master_sha256 && prior.master_sha256 !== hash && !force)
     return { findings: [F.finding('cues.verify-stale', 'warn',
       `verify block is bound to master ${String(prior.master_sha256).slice(0, 12)} but the master is ${hash.slice(0, 12)} - verification counts as absent`,
-      're-run: videocrafter cues <dir> verify --force')], results: null, written: false };
+      're-run: astalene cues <dir> verify --force')], results: null, written: false };
 
   const tmp = path.join(dir, 'out', `.cues-verify-${process.pid}.wav`);
   fs.mkdirSync(path.dirname(tmp), { recursive: true });
@@ -361,7 +361,7 @@ export function verifyCues(dir, master, { force = false } = {}) {
         continue;
       }
       if (!c.resolved) findings.push(F.finding('cues.unresolved', 'error', `cue ${c.id} is not resolved`,
-        'run: videocrafter cues <dir> resolve', { at: c.id }));
+        'run: astalene cues <dir> resolve', { at: c.id }));
       const expected = c.resolved?.t ?? c.t;
       let tol = tolFrames;
       if (c.kind === 'music' && a.type === 'beat') tol = 1;
@@ -402,7 +402,7 @@ export function migrateCues(dir) {
   const findings = [];
   if (loadCues(dir)) {
     findings.push(F.finding('cues.migrate-noop', 'info', 'cues.json already exists - nothing to migrate',
-      'run: videocrafter cues <dir> check'));
+      'run: astalene cues <dir> check'));
     return { findings, written: false };
   }
   const bp = path.join(dir, 'board.json');
@@ -410,7 +410,7 @@ export function migrateCues(dir) {
   const legacy = board.audio_cues;
   if (!Array.isArray(legacy) || !legacy.length) {
     findings.push(F.finding('cues.migrate-nothing', 'info', 'no legacy board.json.audio_cues to migrate',
-      'run: videocrafter board <dir> to generate cues.json from the sound sheet'));
+      'run: astalene board <dir> to generate cues.json from the sound sheet'));
     return { findings, written: false };
   }
   const cues = legacy.map((c, i) => ({
@@ -421,12 +421,12 @@ export function migrateCues(dir) {
   if (F.canonicalJson(roundTrip) !== F.canonicalJson(legacy)) {
     findings.push(F.finding('cues.migrate-diff', 'error',
       `legacy audio_cues do not round-trip (extra/odd fields): ${F.canonicalJson(legacy).slice(0, 240)}`,
-      'normalize board.json.audio_cues by hand (or run: videocrafter board <dir>) before migrating'));
+      'normalize board.json.audio_cues by hand (or run: astalene board <dir>) before migrating'));
     return { findings, written: false };
   }
   const doc = {
     version: '1.0', generated_from: 'board.json#audio_cues (migrated)',
-    note: 'GENERATED — edit the spreadsheet, run: videocrafter board <dir>. Resolution and enrichment are engine-written.',
+    note: 'GENERATED — edit the spreadsheet, run: astalene board <dir>. Resolution and enrichment are engine-written.',
     grid: gridOf(readIROrEmpty(dir)), cues,
   };
   writeCues(dir, doc);
@@ -434,7 +434,7 @@ export function migrateCues(dir) {
   delete clean.audio_cues;
   atomicWrite(bp, () => JSON.stringify(clean, null, 2) + '\n');
   findings.push(F.finding('cues.migrated', 'info', `migrated ${cues.length} cues to ${path.basename(cuesPath(dir))}; board.json.audio_cues removed`,
-    'run: videocrafter cues <dir> resolve'));
+    'run: astalene cues <dir> resolve'));
   return { findings, written: true };
 }
 export function migrateIR(dir) {
@@ -443,7 +443,7 @@ export function migrateIR(dir) {
   const scenes = tl.scenes ?? [];
   const done = tl.version === '0.4' && tl.audio?.sync && tl.audio?.cues_ref && scenes.every(s => s.transition);
   if (done) findings.push(F.finding('migrate.noop', 'info', 'IR is already v0.4 (additive fields present)',
-    'run: videocrafter status <dir>'));
+    'run: astalene status <dir>'));
   else {
     tl.version = '0.4';
     tl.audio ??= {};
@@ -452,7 +452,7 @@ export function migrateIR(dir) {
     for (const s of scenes) s.transition ??= { type: 'cut' };
     atomicWrite(p, () => JSON.stringify(tl, null, 2) + '\n');
     findings.push(F.finding('migrate.ir', 'info', `IR ${p} -> v0.4 (sync ${tl.audio.sync.grid}, cues_ref ${tl.audio.cues_ref}, ${scenes.length} scene transitions)`,
-      'run: videocrafter cues <dir> check'));
+      'run: astalene cues <dir> check'));
   }
   findings.push(...migrateCues(dir).findings); // idempotent, offered never forced
   return { findings };

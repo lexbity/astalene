@@ -89,7 +89,7 @@ else {
   if (grid === 'beat') {
     const bpm = tl.audio.sync.bpm;
     if (!bpm) err('sync.bpm-missing', 'declared beat substrate but audio.sync.bpm is missing',
-      'set audio.sync.bpm (videocrafter migrate) before reviewing');
+      'set audio.sync.bpm (astalene migrate) before reviewing');
     else syncOnsets = Array.from({ length: Math.ceil(dur * bpm / 60) + 1 }, (_, i) => +(i * 60 / bpm).toFixed(4));
   } else if (grid === 'word' || grid === 'speech') {
     const ad = irDir ? path.join(irDir, 'audio') : null;
@@ -106,7 +106,7 @@ else {
       'declare a substrate in the IR if cut alignment should be measured');
   } else {
     info('sync.substrate-default', 'no declared audio.sync.grid - measuring acoustic onsets (legacy/exploratory)',
-      'declare audio.sync (videocrafter migrate) for substrate-correct sync numbers');
+      'declare audio.sync (astalene migrate) for substrate-correct sync numbers');
   }
   if (grid === 'none') say('sync: n/a (declared substrate: none)');
   else if (syncOnsets.length && cuts.length) {

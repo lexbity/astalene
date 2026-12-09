@@ -109,8 +109,8 @@ export function main(argv = process.argv.slice(2)) {
     if (!json) printWarnings();
     const stale = !prev.sections || canonicalJson(prev.sections) !== canonicalJson(out);
     if (stale) {
-      const msg = `board-import: STALE - board.json does not match ${path.basename(file)}; re-run: videocrafter board ${dir}`;
-      err('board.stale', msg, `re-run: videocrafter board ${dir}`);
+      const msg = `board-import: STALE - board.json does not match ${path.basename(file)}; re-run: astalene board ${dir}`;
+      err('board.stale', msg, `re-run: astalene board ${dir}`);
       if (!json) serr(`${msg} [board.stale]`);
     } else say(`board-import: check OK - board.json matches ${path.basename(file)} (${out.length} sections)`);
     findings.push(...checkCues(dir, { boardFile: file })); // single source for cues intent staleness
@@ -119,7 +119,7 @@ export function main(argv = process.argv.slice(2)) {
 
   // deprecated: legacy board.json.audio_cues is kept read-only for `cues migrate`
   if (prev.audio_cues) info('board.cues-legacy', 'board.json carries legacy audio_cues - migrate to cues.json',
-    `run: videocrafter cues ${dir} migrate`);
+    `run: astalene cues ${dir} migrate`);
   const board = {
     ...prev,
     generated_from: path.basename(file),

@@ -15,7 +15,7 @@ import { assertEnvelope, hasCode, ROOT_DIR } from './helpers.mjs';
 const XLSX = XLSXns.default ?? XLSXns;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ENGINE = path.resolve(HERE, '..');
-const BIN = path.join(ROOT_DIR, 'bin', 'videocrafter.mjs');
+const BIN = path.join(ROOT_DIR, 'bin', 'astalene.mjs');
 const FIXTURE = path.join(ROOT_DIR, 'examples', 'fixture-cues');
 const SYNTH = path.join(ENGINE, 'synth-music.py');
 const ONSETS = path.join(ENGINE, 'onsets.py');

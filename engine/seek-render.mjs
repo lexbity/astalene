@@ -21,12 +21,15 @@
 //   --crf 18                x264 quality
 //   --range 2-5             render seconds subset
 //   --audio track.wav       mux audio after encode (single-pass loudnorm to -14 LUFS; masters use mix-audio.py)
-// Exit 1 on page errors or ffmpeg failure. Output appears atomically (out.part -> rename).
+//   --net record|replay|off network record/replay (default off; engine/net.mjs shared with check.mjs)
+// Exit 1 on page errors, ffmpeg failure or net errors. Output appears atomically (out.part -> rename).
 import { chromium } from 'playwright-core';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { sourceHash } from './ff.mjs';
+import { installNet, netContext, netFindings } from './net.mjs';
 
 // ---------- args ----------
 const argv = process.argv.slice(2);
@@ -56,6 +59,10 @@ if (!exe) { console.error('seek-render: no Chromium found (set VC_CHROME)'); pro
 
 // ---------- serve the project dir over HTTP (fonts, modules, fetch all work) ----------
 const root = path.dirname(pageHtml);
+const netMode = flag('net', 'off');
+const pageSha = netMode === 'off' ? null : sourceHash(pageHtml);
+const ctx = netContext(netMode, root, pageSha, { strict: true });
+if (ctx?.error) { console.error(`seek-render: ${ctx.error.code}: ${ctx.error.message.replace(/^[^:]+: /, '')}`); process.exit(1); }
 const pageFile = path.basename(pageHtml);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff': 'font/woff', '.woff2': 'font/woff2', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.webm': 'video/webm' };
 const server = http.createServer((req, res) => {
@@ -71,6 +78,7 @@ async function openPage() {
   const p = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
   p.on('pageerror', e => { console.error('pageerror:', e.message.split('\n')[0]); process.exitCode = 1; process.exit(1); });
   p.on('console', m => m.type() === 'error' && !m.text().includes('Failed to load resource') && console.error('console:', m.text()));
+  await installNet(p, ctx); // BEFORE page.goto: route interception must precede navigation
   await p.goto(url, { waitUntil: 'load', timeout: 60000 });
   await p.evaluate(() => document.fonts.ready);
   await p.waitForFunction('window.READY === undefined || window.READY === true', null, { timeout: 30000 }).catch(() => {});
@@ -170,3 +178,11 @@ if (fs.existsSync(audioPath)) {
   console.log('seek-render: audio muxed with single-pass loudnorm (masters: engine/mix-audio.py two-pass)');
 }
 console.log(`seek-render: wrote ${out} (${(fs.statSync(out).size / 1e6).toFixed(1)} MB, ${((Date.now() - t0) / 1000).toFixed(0)}s)`);
+
+// ---------- net findings (record finish / replay miss list) ----------
+const nf = await netFindings(ctx);
+for (const f of nf) {
+  if (f.severity === 'error') console.error(`seek-render: FAIL ${f.message} [${f.code}] → ${f.fix}`);
+  else if (f.severity === 'warn') console.error(`seek-render: warn ${f.message} [${f.code}] → ${f.fix}`);
+}
+if (nf.some(f => f.severity === 'error')) process.exitCode = 1;

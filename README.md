@@ -1,7 +1,7 @@
-# Videocrafter
+# astalene
 
 Video creation a finger tap away.
-Videocrafter is a video creation platform that leverages 
+astalene is a video creation platform that leverages 
 opensource and local-first tooling on your workstation using 
 coding agents.
 
@@ -45,7 +45,7 @@ re-verifies every pin plus the whole upstream chain.
 - `gates migrate` converts v1 `timeline.json gates[]` projects (one-shot).
 - `gates pick` records ComfyUI candidate picks (the human selection act) in the ledger.
 - **Verdicts (v3)**: a fresh critic's judgment is a `verdict` **ledger event**, not a
-  mutable packet file. `videocrafter gates <dir> verdict <stage> --packet <name>
+  mutable packet file. `astalene gates <dir> verdict <stage> --packet <name>
   --ship|--rework [--findings f.json] [--attest "…"]` records `{decision, findings,
   evidence_hash, packet_hash, by: "critic:<session-id>", origin}`. The requirement
   binds at **request time**: packets staged now carry `verdict_required: true` for
@@ -77,12 +77,12 @@ validated against `schemas/findings.schema.json`:
 Codes are `namespace.metric`; every `warn`/`error` carries an actionable `fix`;
 the process exits 1 iff any finding is an `error`. Human output is unchanged apart
 from a trailing `[code]` tag on warn/error lines, so existing scripts keep working.
-`videocrafter status <dir> [--json]` prints the gates ladder plus machine-collected
+`astalene status <dir> [--json]` prints the gates ladder plus machine-collected
 findings; `bash scripts/gates.sh` runs the structural grep gates in CI.
 
 ## Critic protocol (`critic`)
 
-`videocrafter critic <dir> <stage> [--master f] [--json] [--force]` writes
+`astalene critic <dir> <stage> [--master f] [--json] [--force]` writes
 `out/critic-evidence.<stage>.json`: a findings envelope + per-collector summaries +
 `inputs:{master_sha256, board_sha256, pages:[sha]}`. Collectors: `frozen-run` (4 fps
 YDIF, longest static run, final-2 s hold exemption), `pops` (bounded decode at
@@ -100,20 +100,20 @@ the engine can mechanically prove.
 
 ## Cue contract & IR v0.4 (`cues`)
 
-The sound sheet (`board.xlsx#sound`) is now a real artifact: `videocrafter board <dir>`
+The sound sheet (`board.xlsx#sound`) is now a real artifact: `astalene board <dir>`
 writes **generated intent** to `<dir>/cues.json` (schema `schemas/cues.schema.json`),
 and engine stages add `resolved` / `enrichment` blocks. `board.json.audio_cues` is
-deprecated; `videocrafter cues <dir> migrate` moves legacy cues one-shot.
+deprecated; `astalene cues <dir> migrate` moves legacy cues one-shot.
 
-- `videocrafter cues <dir> resolve [--dry-run] [--json]` — anchors (`beat`, `onset`,
+- `astalene cues <dir> resolve [--dry-run] [--json]` — anchors (`beat`, `onset`,
   `word`, `absolute`) resolve to integer frames; idempotent by `by_input_hash`.
-- `videocrafter cues <dir> verify [--force] [--json]` — measures the master's acoustic
+- `astalene cues <dir> verify [--force] [--json]` — measures the master's acoustic
   onsets and reports `cues.miss` with an exact frame-correction hint; the verify block
   binds to `master_sha256` (`cues.verify-stale` when the master changes).
-- `videocrafter cues <dir> check [--json]` — intent-only canonical staleness,
+- `astalene cues <dir> check [--json]` — intent-only canonical staleness,
   `cues.grid-mismatch` against IR `audio.sync.grid`, and the asset-license rule
   (paths under `assets/sfx/` are covered by the manifest; otherwise `license`+`source`).
-- `videocrafter migrate <dir>` — idempotent IR 0.3→0.4: `audio.sync`
+- `astalene migrate <dir>` — idempotent IR 0.3→0.4: `audio.sync`
   (`beat|word|speech|none`, `bpm` iff beat), `audio.cues_ref`, `scenes[].transition`,
   plus `cues migrate`. IR v0.3 remains valid; `status` shows adoption gaps as `info`.
 - `new --genre promo|explainer|…` picks the declared substrate from
@@ -124,6 +124,34 @@ grid, word timings, or skipped for `none`); a missing transcript is `sync.words-
 not a silent fallback. `onsets.py --json` / `--dips` are the machine contract / quiet
 valley report behind resolution and verification.
 
+## Net records & plan/execute parity (`--record`, `--net`, `plan`, `--dry-run`)
+
+`astalene check <page> --record` (or `draft|master … --net record`) turns a
+network FAIL into a project asset: `<project>/net/<page_sha256>/` holds
+`manifest.json` + `<key>.json` records (`key = sha256(method + canonical URL +
+sha256(request body[0:4KiB]))`). Secret query params (`key|token|secret|signature|
+api_key`) become `[REDACTED]`, `Authorization`/`Cookie` are never stored, bodies
+> 5 MiB get a `check.net-too-large` error, and the total dir is capped at 64 MiB.
+An `.incomplete` sentinel is removed only on a clean finish — replay refuses
+incomplete or stale (page-bumped) records. Local-origin ephemeral ports are
+normalized so records survive `check.mjs`'s new port on each run.
+
+`check --replay` / `seek-render --net replay|off` serve recorded bytes via
+Playwright `route.fulfill`; a miss aborts the request and is reported once at the
+end as `check.net-miss` with `url` + `first_seen_t`. `VC_NO_NET=1` permits replay
+only (0 outbound sockets). Both `check.mjs` and `seek-render.mjs` share the single
+implementation in `engine/net.mjs`.
+
+`astalene plan <dir> [--mode draft|master|assemble] [--json]` is the dry-run alias:
+it prints a Plan v3 (`ir_hash`, gate `would_block` summary, `steps` with stable ids
+and argv, honest `est`), executing nothing. `draft|master --dry-run` prints the same
+plan; execution walks exactly those steps, holds the project lock, backfills
+`scenes[].path` in `plan-build.mjs` (never in the renderer), and appends one JSON
+line per step to `VC_STEP_LOG` (`{id,cmd,cwd,at,dur_ms,exit}`) — so
+`plan --dry-run` steps ≡ the real execution trace. `scene-build` now continues on
+per-scene failure, reports per-scene findings, skips unchanged inputs by content
+hash (`--force` to rewrite), and aborts after 3 consecutive `infra.*` failures.
+
 ## Usage
 
 ```bash
@@ -132,10 +160,10 @@ node engine/check.mjs examples/fixture/index.html          # determinism gate
 node engine/seek-render.mjs examples/fixture/index.html examples/fixture/out/video.mp4 --subframes 4
 node engine/probe.mjs examples/fixture/out/video.mp4 --expect width:1920,height:1080,fps:30,dur:6,faststart:yes
 node engine/contact-sheet.mjs examples/fixture/out/video.mp4 --frames 12   # look at it
-node bin/videocrafter.mjs status examples/fixture --json                    # gates + findings
-node bin/videocrafter.mjs migrate <project-dir>                             # IR 0.3 -> 0.4
-node bin/videocrafter.mjs cues <project-dir> resolve|verify|check|migrate --json
-node bin/videocrafter.mjs critic <project-dir> look --json
+node bin/astalene.mjs status examples/fixture --json                    # gates + findings
+node bin/astalene.mjs migrate <project-dir>                             # IR 0.3 -> 0.4
+node bin/astalene.mjs cues <project-dir> resolve|verify|check|migrate --json
+node bin/astalene.mjs critic <project-dir> look --json
 ```
 
 `--alpha` renders a ProRes 4444 .mov with transparency; `--fast` drafts with JPEG capture;

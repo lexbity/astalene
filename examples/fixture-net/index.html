@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- fixture-net: fetch(./data/tones.json?api_key=XYZ) drives seek(t).
+     Served over http://127.0.0.1:<ephemeral>/ so net.mjs can intercept it.
+     The secret param must be REDACTED in the stored record. -->
+<html><head><meta charset="utf-8"><style>
+  html,body{margin:0;background:#000}
+  #stage{position:relative;width:160px;height:90px;background:#101010;overflow:hidden;color:#fff;font:14px sans-serif}
+  #card{position:absolute;left:20px;top:30px}
+</style></head><body>
+<div id="stage"><div id="card">loading</div></div>
+<script>
+'use strict';
+const DUR = 2, FPS = 30;
+const card = document.getElementById('card');
+let tones = [0, 0, 0];
+window.seek = t => {
+  const v = tones[Math.floor(t * 10) % tones.length];
+  card.textContent = 't=' + t.toFixed(2) + ' v=' + v;
+  card.style.transform = `translateX(${(v + t * 5).toFixed(1)}px)`;
+};
+window.DURATION = DUR; window.FPS = FPS;
+// harness waits for `window.READY === undefined || true`: start FALSE so every
+// worker page waits for the fetch before any frame is captured (determinism).
+window.READY = false;
+fetch('./data/tones.json?api_key=XYZ').then(r => r.json()).then(d => {
+  tones = d.tones; window.seek(0); window.READY = true;
+}).catch(() => { window.READY = true; });
+</script></body></html>

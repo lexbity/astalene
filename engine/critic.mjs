@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Fresh-critic evidence (S4): numeric collectors -> a PURE, hash-bound evidence
 // file that `gates request look|final` requires and `gates verdict` chains by hash.
-//   videocrafter critic <dir> <stage> [--master f] [--json] [--force]
+//   astalene critic <dir> <stage> [--master f] [--json] [--force]
 // Collectors (§8.2): frozen-run (4 fps pass), pops (bounded decode at cuts),
 // boundary (review matrix ±1 frame), cue-offsets (carried from cues verify),
 // seam (only when the page exports window.LOOP === true; playwright, read-only).
@@ -84,7 +84,7 @@ export function cueOffsetsCollector(dir) {
   const results = doc?.enrichment?.verify?.results ?? null;
   const findings = [];
   if (!results) findings.push(F.finding('critic.cue-offsets', 'info', 'no cue verification yet - cue-offsets collector has nothing to carry',
-    'run: videocrafter cues <dir> verify'));
+    'run: astalene cues <dir> verify'));
   for (const r of (results ?? []).filter(x => x.ok === false))
     findings.push(F.finding('cues.miss', 'error', `cue ${r.id}: off ${r.off_frames} frames (carried from cues verify)`,
       `shift ${r.id} delta_frames by ${r.off_frames >= 0 ? '+' : ''}${r.off_frames}f, then re-run cues verify`,
@@ -217,7 +217,7 @@ export async function writeEvidence(dir, stage, { master, force = false } = {}) 
   const out = refused && existing ? existing : env;
   if (refused) out.findings = [...out.findings, F.finding('critic.fresh', 'info',
     'evidence is fresh for these inputs - not overwritten (use --force to rewrite)',
-    'run: videocrafter critic <dir> <stage> --force')];
+    'run: astalene critic <dir> <stage> --force')];
   return { env: out, findings: out.findings, written, refused, path: p };
 }
 

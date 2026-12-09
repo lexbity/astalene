@@ -31,7 +31,7 @@ having seen the process. Mirrors the Gauntlet: builder ≠ judge.
 
 ## Fresh-critic protocol (hard requirement, v0.4)
 
-The loop is: iterate → `videocrafter critic <dir> <stage>` → `gates request <stage>`
+The loop is: iterate → `astalene critic <dir> <stage>` → `gates request <stage>`
 → fresh judge reads the packet → `gates verdict <stage> --packet <name> --ship|--rework`
 → `gates approve`. `request` refuses look/final packets whose
 `out/critic-evidence.<stage>.json` is missing, invalid, or stale against the current

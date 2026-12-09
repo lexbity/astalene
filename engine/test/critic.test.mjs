@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { assertEnvelope, hasCode, ROOT_DIR } from './helpers.mjs';
 
-const BIN = path.join(ROOT_DIR, 'bin', 'videocrafter.mjs');
+const BIN = path.join(ROOT_DIR, 'bin', 'astalene.mjs');
 const FIXTURE = path.join(ROOT_DIR, 'examples', 'fixture-critic');
 const W = 160, H = 90, FPS = 30, DUR = 8, N = DUR * FPS;
 const hasFF = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' }).status === 0;

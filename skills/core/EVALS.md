@@ -1,11 +1,11 @@
-# EVALS — videocrafter-core
+# EVALS — astalene-core
 
 ## routing
 ### routes here
 - any video production task in this workspace (before any genre pack)
 ### routes elsewhere
 - pure image work → photocraft/vectorcraft skills, not this
-- NLE hand-finishing questions → videocrafter-filmcraft-editing
+- NLE hand-finishing questions → astalene-filmcraft-editing
 
 ## rubric (any deliverable)
 - [ ] gates ledger shows all gates approved before the master ran

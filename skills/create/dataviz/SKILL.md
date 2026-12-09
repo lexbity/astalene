@@ -1,12 +1,12 @@
 ---
-name: videocrafter-dataviz
+name: astalene-dataviz
 description: >
   Data-visualization motion graphics: animated charts, races, counters, maps. Uses the
   hyperframes block registry + correctness doctrine ported from data-animation-skills
   (MIT). Read with skills/core and skills/backends/hyperframes.
 ---
 
-# videocrafter data-viz genre pack
+# astalene data-viz genre pack
 
 ## Blocks (registry, Apache-2.0)
 

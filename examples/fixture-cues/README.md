@@ -15,6 +15,6 @@ cue rows exercising all four anchors:
 Test setup (`engine/test/cues.test.mjs`) copies this fixture into a temp dir,
 synthesizes `audio/bed.wav` with `synth-music.py --bpm 120 --sfx "1.0:pop"`,
 measures `audio/bed.onsets.json` with `onsets.py --json`, writes
-`audio/s2.words.json`, generates `cues.json` intent via `videocrafter board`, and
+`audio/s2.words.json`, generates `cues.json` intent via `astalene board`, and
 builds a deterministic master (`black video + bed.wav`) for `cues verify`.
 No binary artifacts are committed: the fixture is text + one xlsx.

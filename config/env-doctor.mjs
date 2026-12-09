@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Environment doctor for videocrafter: verifies the local toolchain the foundation assumes.
+// Environment doctor for astalene: verifies the local toolchain the foundation assumes.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 
@@ -7,7 +7,7 @@ let bad = 0;
 const row = (ok, label, detail) => { if (!ok) bad++; console.log(`  ${ok ? 'ok  ' : 'MISS'} ${label.padEnd(22)} ${detail}`); };
 const sh = (cmd, args) => { const r = spawnSync(cmd, args, { encoding: 'utf8' }); return r.status === 0 ? r.stdout : null; };
 
-console.log('videocrafter env-doctor');
+console.log('astalene env-doctor');
 row(process.version >= 'v20', 'node', process.version);
 const ffv = sh('ffmpeg', ['-version'])?.split('\n')[0];
 row(!!ffv, 'ffmpeg', ffv ?? 'not found');

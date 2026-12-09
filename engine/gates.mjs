@@ -3,16 +3,16 @@
 // fresh-critic verdict events + fsync durability + a coarse project lock.
 // A gate is an EVENT, not a state - the request/reject/re-approve trail IS the
 // authorship record. Nothing is ever overwritten; state is derived (gates-lib.mjs).
-//   videocrafter gates <project-dir> status
-//   videocrafter gates <project-dir> request <stage>      # agent: build review packet + stage it
-//   videocrafter gates <project-dir> approve <stage> [--packet <name>] [--pick <slug>] [--note "..."]
+//   astalene gates <project-dir> status
+//   astalene gates <project-dir> request <stage>      # agent: build review packet + stage it
+//   astalene gates <project-dir> approve <stage> [--packet <name>] [--pick <slug>] [--note "..."]
 //       # THE human act - run it in YOUR terminal (tty -> confirm prompt + checklist)
-//   videocrafter gates <project-dir> reject <stage> --note "why" [--packet <name>]
-//   videocrafter gates <project-dir> verdict <stage> --packet <name> (--ship|--rework)
+//   astalene gates <project-dir> reject <stage> --note "why" [--packet <name>]
+//   astalene gates <project-dir> verdict <stage> --packet <name> (--ship|--rework)
 //       [--findings findings.json] [--attest "..."] [--note "..."] [--by critic:<session-id>]
-//   videocrafter gates <project-dir> require <stage>      # chain + pins + board freshness
-//   videocrafter gates <project-dir> pick --batch <id> --picked <id1,id2> [--note]
-//   videocrafter gates <project-dir> migrate              # v1 timeline gates[] -> event log
+//   astalene gates <project-dir> require <stage>      # chain + pins + board freshness
+//   astalene gates <project-dir> pick --batch <id> --picked <id1,id2> [--note]
+//   astalene gates <project-dir> migrate              # v1 timeline gates[] -> event log
 // All MUTATIONS (request/approve/reject/verdict/pick/migrate) hold .vc-lock and
 // append with fsync before answering. --lock-timeout <ms> (default 120000).
 //
@@ -56,7 +56,7 @@ const migrated = () => fs.existsSync(G.logPath(dir));
 // commands below need the event log; refuse to half-run against the v1 slot ledger
 const needLedger = forWhat => {
   if (migrated()) return G.readLog(dir);
-  if (legacy()) die(`${forWhat}: legacy ledger (timeline gates[]) - run first: videocrafter gates ${dirArg} migrate`);
+  if (legacy()) die(`${forWhat}: legacy ledger (timeline gates[]) - run first: astalene gates ${dirArg} migrate`);
   return []; // fresh project: empty ledger is legitimate
 };
 
@@ -103,7 +103,7 @@ const collectJson = (script, args) => {
 function requireEvidence() {
   // out/critic-evidence.<stage>.json: the critic's pure, hash-bound evidence file
   const p = G.evidencePath(dir, stage);
-  if (!fs.existsSync(p)) die(`request ${stage}: request.evidence-missing - run: videocrafter critic ${dirArg} ${stage}`, 2);
+  if (!fs.existsSync(p)) die(`request ${stage}: request.evidence-missing - run: astalene critic ${dirArg} ${stage}`, 2);
   let env;
   try { env = JSON.parse(fs.readFileSync(p, 'utf8')); }
   catch (e) { die(`request.evidence-stale: evidence is not JSON (${e.message})`, 2); }
@@ -117,7 +117,7 @@ function requireEvidence() {
     if (env.inputs?.[k] !== inputs[k]) mismatches.push(`${k} ${String(env.inputs?.[k]).slice(0, 12)} -> ${String(inputs[k]).slice(0, 12)}`);
   if (F.canonicalJson(env.inputs?.pages ?? []) !== F.canonicalJson(inputs.pages))
     mismatches.push(`pages hashes ${(env.inputs?.pages ?? []).map(h => String(h).slice(0, 8)).join(',')} -> ${inputs.pages.map(h => h.slice(0, 8)).join(',')}`);
-  if (mismatches.length) die(`request ${stage}: request.evidence-stale - ${mismatches.join('; ')} - re-run: videocrafter critic ${dirArg} ${stage}`, 2);
+  if (mismatches.length) die(`request ${stage}: request.evidence-stale - ${mismatches.join('; ')} - re-run: astalene critic ${dirArg} ${stage}`, 2);
   return { env, path: p };
 }
 
@@ -175,7 +175,7 @@ function buildRequest(events, st) {
     }
   } else if (stage === 'look') {
     const draft = path.join(dir, 'out', 'draft.mp4');
-    if (!fs.existsSync(draft)) errors.push('out/draft.mp4 missing - render one first (videocrafter draft <dir>)');
+    if (!fs.existsSync(draft)) errors.push('out/draft.mp4 missing - render one first (astalene draft <dir>)');
   } else if (stage === 'final') {
     const master = path.join(dir, 'out', 'video.mp4');
     if (!fs.existsSync(master)) errors.push('out/video.mp4 missing - master first');
@@ -256,7 +256,7 @@ function buildRequest(events, st) {
   if (evidence) for (const f of evidence.env.findings.filter(x => x.severity === 'warn' || x.severity === 'error'))
     checklist.push({ kind: 'derived', ref: f.code, item: `${f.code}: ${f.message} → ${f.fix}` });
   const packetJson = {
-    tool: 'videocrafter-gates', stage, n, name, built_at: at(),
+    tool: 'astalene-gates', stage, n, name, built_at: at(),
     // Q4: the requirement binds at REQUEST time; pre-upgrade packets lack the field
     ...(G.VERDICT_POLICY[stage] === 'required' ? { verdict_required: true } : {}),
     ...(evidence ? { evidence: { path: 'evidence.json', sha256: G.sha256File(path.join(pktDir, 'evidence.json')), tool_versions: { critic: '1.0' } } } : {}),
@@ -273,8 +273,8 @@ function buildRequest(events, st) {
   console.log(`GATE ${stage} — packet ${name}`);
   packetJson.checklist.forEach((c, i) =>
     console.log(`  ${i + 1}. ${c.item.replace(/\n/g, '\n      ')}${c.kind === 'doctrine' ? '   [check]' : ''}`));
-  console.log(`Approve in YOUR terminal:  videocrafter gates ${dirArg} approve ${stage} --packet ${name}${stage === 'concept' ? ' --pick <slug>' : ''}`);
-  console.log(`Fresh-critic verdict:      videocrafter gates ${dirArg} verdict ${stage} --packet ${name} --ship|--rework`);
+  console.log(`Approve in YOUR terminal:  astalene gates ${dirArg} approve ${stage} --packet ${name}${stage === 'concept' ? ' --pick <slug>' : ''}`);
+  console.log(`Fresh-critic verdict:      astalene gates ${dirArg} verdict ${stage} --packet ${name} --ship|--rework`);
   console.log('─'.repeat(64));
 }
 
@@ -298,7 +298,7 @@ async function runVerdict(events, st) {
   if (ship === rework) die('verdict: exactly one of --ship or --rework is required', 2);
   const decision = ship ? 'ship' : 'rework';
   const name = opt('packet') || st[stage]?.packet;
-  if (!name) die(`verdict ${stage}: nothing staged - run: videocrafter gates ${dirArg} request ${stage}`, 2);
+  if (!name) die(`verdict ${stage}: nothing staged - run: astalene gates ${dirArg} request ${stage}`, 2);
   const pjPath = path.join(dir, 'packets', name, 'packet.json');
   if (!fs.existsSync(pjPath)) die(`verdict: packet ${name} not found (${pjPath})`, 2);
   const req = events.find(e => e.event === 'request' && e.packet === name);
@@ -333,7 +333,7 @@ async function main() {
     case 'status': {
       if (!migrated() && legacy()) {
         console.log(`gates: ${tl.project ?? dirArg} — LEGACY slot ledger (timeline gates[]) — migrate to the event log:`);
-        console.log(`  videocrafter gates ${dirArg} migrate`);
+        console.log(`  astalene gates ${dirArg} migrate`);
         for (const s of G.STAGES) {
           const g = tl.gates.filter(x => x.stage === s).at(-1);
           console.log(`  ${g?.status === 'approved' ? '✓' : g?.status === 'rejected' ? '✗' : '·'} ${s.padEnd(8)} ${g?.status ?? 'pending'}${g?.at ? '  ' + g.at : ''}`);
@@ -376,7 +376,7 @@ async function main() {
         const gaps = G.chainGaps(st, stage).filter(s => s !== stage);
         if (gaps.length) die(`approve ${stage}: upstream gates pending: ${gaps.join(', ')} - the spine is ordered`);
         const name = opt('packet') || st[stage].packet;
-        if (!name) die(`approve ${stage}: nothing staged - run: videocrafter gates ${dirArg} request ${stage}`);
+        if (!name) die(`approve ${stage}: nothing staged - run: astalene gates ${dirArg} request ${stage}`);
         const pjPath = path.join(dir, 'packets', name, 'packet.json');
         if (!fs.existsSync(pjPath)) die(`approve ${stage}: packet ${name} not found (${pjPath})`);
         const pj = JSON.parse(fs.readFileSync(pjPath, 'utf8'));
@@ -415,7 +415,7 @@ async function main() {
               `approve ${stage}: ${label} on ${name} - a ship verdict is required (escape honestly: --override-verdict --note "…")`,
               ...(v?.findings ?? []).map(f => `  ${f.severity} ${f.code} ${f.message} → ${f.fix}`),
               ...((v?.findings ?? []).length ? [`  findings: ${v.findings.map(f => f.code).join(', ')}`] : []),
-              ...(!v ? ['  run: videocrafter gates <dir> verdict <stage> --packet <name> --ship'] : []),
+              ...(!v ? ['  run: astalene gates <dir> verdict <stage> --packet <name> --ship'] : []),
               ...((pj.checklist ?? []).filter(c => c.kind === 'derived').slice(0, 6).map(c => `  checklist: ${c.item.split('\n')[0]}`)),
             ];
             die(lines.join('\n'), 2);
@@ -472,7 +472,7 @@ async function main() {
         const g = st[s];
         if (g.state !== 'approve') {
           const w = g.state === 'reject' ? 'rejected' : g.state === 'request' ? `staged (${g.packet}) - awaiting human` : 'pending';
-          console.error(`gates: BLOCKED - ${s} is ${w} (use: videocrafter gates ${dirArg} request ${s})`);
+          console.error(`gates: BLOCKED - ${s} is ${w} (use: astalene gates ${dirArg} request ${s})`);
           blocked = true; continue;
         }
         const ev = g.lastApprove;

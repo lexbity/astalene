@@ -17,7 +17,7 @@ const XLSX = XLSXns.default ?? XLSXns;
 const ENGINE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(ENGINE, '..', '..');
 const GATES = path.join(ENGINE, '..', 'gates.mjs');
-const BIN = path.join(ROOT, 'bin', 'videocrafter.mjs');
+const BIN = path.join(ROOT, 'bin', 'astalene.mjs');
 const IMPORT = path.join(ENGINE, '..', 'board-import.mjs');
 const run = (dir, ...args) => spawnSync(process.execPath, [GATES, dir, ...args], { encoding: 'utf8' });
 // verdicts are non-tty in tests: --attest is the honest agent path

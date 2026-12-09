@@ -1,4 +1,4 @@
-# videocrafter CI. Two lanes:
+# astalene CI. Two lanes:
 #   lint-test : pure (no system deps by design) - eslint + node:test suite, Node 22/26.
 #   smoke     : the toolchain assembles on a clean machine - determinism prover on the
 #               seek fixture, hyperframes lint, a real --fast render + probe + sheet.
@@ -45,7 +45,7 @@ jobs:
       - name: determinism prover (seek fixture)
         run: node engine/check.mjs examples/fixture/index.html
       - name: hyperframes lint (hf fixture)
-        run: node bin/videocrafter.mjs lint examples/fixture-hf
+        run: node bin/astalene.mjs lint examples/fixture-hf
       - name: end-to-end draft render + probe + sheet
         run: |
           node engine/seek-render.mjs examples/fixture/index.html /tmp/smoke.mp4 --fast --fps 30 --duration 6
@@ -53,9 +53,9 @@ jobs:
           node engine/contact-sheet.mjs /tmp/smoke.mp4 /tmp/smoke.sheet.jpg
       - name: gate dispatcher wiring
         run: |
-          node bin/videocrafter.mjs gates examples/fixture status
+          node bin/astalene.mjs gates examples/fixture status
           # the fixture's brief gate is pending - require look MUST block
-          if node bin/videocrafter.mjs gates examples/fixture require look; then
+          if node bin/astalene.mjs gates examples/fixture require look; then
             echo "require look should be BLOCKED (brief pending in fixture)" >&2
             exit 1
           fi

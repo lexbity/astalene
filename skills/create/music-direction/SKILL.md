@@ -1,5 +1,5 @@
 ---
-name: videocrafter-music-direction
+name: astalene-music-direction
 description: >
   Scoring direction for films: translating board moods into concrete music decisions
   (mode/key, tempo, progression, cadence, form, groove) that feed synth-music.py
@@ -8,7 +8,7 @@ description: >
   Read with skills/core; consult references on demand per the router below.
 ---
 
-# videocrafter music direction
+# astalene music direction
 
 Music is decided at board stage (the beat map names BPM + mood per section), before any
 audio is synthesized or generated. This skill turns mood words into concrete parameters,
@@ -104,4 +104,4 @@ when a brief names a genre.
 
 Reference library copied from the **Music Composition Agent Skill**
 (`repo-review/music-composition-main`), licensed **CC BY 4.0** by SJY051 and contributors;
-files carry source headers. Scoring workflow adaptation for videocrafter by this project.
+files carry source headers. Scoring workflow adaptation for astalene by this project.

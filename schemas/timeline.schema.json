@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "videocrafter timeline IR v0.4",
+  "title": "astalene timeline IR v0.4",
   "description": "Canonical intermediate representation. Authored via pre-production gates (board.xlsx -> board.json -> composition); renders to mp4 and assembles into a filmcraft project. v0.2 added scenes[] (multi-asset films + Edit genre), generation (local ComfyUI stage) and the assembly review matrix. v0.3 moved the approval ledger OUT of the IR: gates are append-only events in gates.log.jsonl + review packets (see engine/gates-lib.mjs) - the IR is authoring intent, the ledger is process record. v0.4 is a strictly additive diff: audio.sync (declared sync substrate), audio.cues_ref (generated cue artifact), scenes[].reason / scenes[].transition. Readers MUST accept 0.3 and 0.4; validators never hard-fail on the older version.",
   "type": "object",
   "required": ["version", "project", "format", "source"],
@@ -124,7 +124,7 @@
       }
     },
     "gates": {
-      "description": "REMOVED in v0.3 - the approval ledger lives in gates.log.jsonl (append-only events) + packets/ review bundles. Run: videocrafter gates <dir> migrate",
+      "description": "REMOVED in v0.3 - the approval ledger lives in gates.log.jsonl (append-only events) + packets/ review bundles. Run: astalene gates <dir> migrate",
       "deprecated": true, "type": "array"
     }
   }

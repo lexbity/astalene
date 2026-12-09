@@ -1,4 +1,4 @@
-// Dispatcher smoke: bin/videocrafter.mjs wiring - usage errors, the gates passthrough,
+// Dispatcher smoke: bin/astalene.mjs wiring - usage errors, the gates passthrough,
 // and `new` producing a real project dir (the init fix, through the front door).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +11,7 @@ import { assertEnvelope, hasCode } from './helpers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
-const BIN = path.join(ROOT, 'bin', 'videocrafter.mjs');
+const BIN = path.join(ROOT, 'bin', 'astalene.mjs');
 const run = (...args) => spawnSync(process.execPath, [BIN, ...args], { encoding: 'utf8' });
 
 test('usage errors exit 2 with guidance', () => {
@@ -70,7 +70,7 @@ test('status --json emits a schema-valid envelope with status.gate info findings
 
 /* ---- S3: migrate + cues status line ---- */
 
-test('videocrafter migrate is idempotent (IR 0.3 -> 0.4 additive, + cues migrate)', () => {
+test('astalene migrate is idempotent (IR 0.3 -> 0.4 additive, + cues migrate)', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vc-migrate-'));
   fs.cpSync(path.join(ROOT, 'examples/fixture'), dir, { recursive: true });
   const ip = path.join(dir, 'timeline.json');

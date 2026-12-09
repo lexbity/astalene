@@ -1,4 +1,4 @@
-// Gate ledger core for videocrafter (v3): append-only events + review packets.
+// Gate ledger core for astalene (v3): append-only events + review packets.
 // The CLI lives in engine/gates.mjs; this module is the pure-ish core so it stays
 // unit-testable: event log IO (fsync-durable), derived state, per-stage pins,
 // checklist builders, verdict detectors, project lock, legacy (v1 gates[]) migration.

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "videocrafter cue contract v1",
-  "description": "GENERATED artifact <project>/cues.json. Intent (cues[] minus engine-written `resolved`) comes from board.xlsx#sound via `videocrafter board`; engine stages write `resolved` and stage-keyed `enrichment` (music / verify). Human edits to resolution blocks are overwritten on the next resolve. `grid` is derived from IR audio.sync; verification binds to master_sha256. Local-only: cue assets are project paths, never URLs.",
+  "title": "astalene cue contract v1",
+  "description": "GENERATED artifact <project>/cues.json. Intent (cues[] minus engine-written `resolved`) comes from board.xlsx#sound via `astalene board`; engine stages write `resolved` and stage-keyed `enrichment` (music / verify). Human edits to resolution blocks are overwritten on the next resolve. `grid` is derived from IR audio.sync; verification binds to master_sha256. Local-only: cue assets are project paths, never URLs.",
   "type": "object",
   "required": ["version", "generated_from", "grid", "cues"],
   "properties": {
