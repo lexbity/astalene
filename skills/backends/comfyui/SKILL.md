@@ -1,12 +1,12 @@
 ---
-name: videocrafter-comfyui
+name: astalene-comfyui
 description: >
   Local generation stage via ComfyUI (127.0.0.1:8188): seed-pinned text-to-image and
   image-to-video assets for compositions. A production stage - gated like every other
   stage. Read together with skills/core/SKILL.md.
 ---
 
-# videocrafter × ComfyUI (local generation: image, video, audio)
+# astalene × ComfyUI (local generation: image, video, audio)
 
 ComfyUI is the platform's local generation stage across **all three media types**:
 - **image** — backdrops, textures, hero stills, storyboard frames (t2i workflows)
@@ -24,7 +24,7 @@ ledger entry `kind: image|video|audio`.
 
 ## Rules (non-negotiable)
 
-1. **Gated**: generation runs only after the look gate (`videocrafter gates require look`).
+1. **Gated**: generation runs only after the look gate (`astalene gates require look`).
    Generated assets are production inputs, and what to generate is a look decision.
 2. **Ledgered in the IR**: every asset is a `generation.items[]` entry (workflow, prompt,
    seed, out, status). Prompts never live inside compositions — compositions reference the

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>astalene manager</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="logo">V</span>
+      <span class="title">Astalene <em>manager</em></span>
+    </div>
+    <div id="platform-chip" class="chip hidden">
+      <span id="platform-version"></span>
+      <code id="platform-path"></code>
+    </div>
+  </header>
+
+  <!-- adopt a platform checkout (shown when none resolves) -->
+  <section id="adopt" class="panel hidden">
+    <h2>Adopt a platform checkout</h2>
+    <p class="muted">The manager is a shell over the astalene CLI. Point it at a checkout
+      (a folder containing <code>bin/astalene.mjs</code>), or set the <code>AST_PLATFORM</code> env var.</p>
+    <div class="row">
+      <input id="adopt-path" type="text" placeholder="/home/you/src/astalene" spellcheck="false" />
+      <button id="adopt-btn">Adopt</button>
+    </div>
+    <p id="adopt-error" class="error"></p>
+  </section>
+
+  <main id="content" class="hidden">
+    <nav>
+      <button class="tab active" data-tab="environment">Environment</button>
+      <button class="tab" data-tab="setup">Setup</button>
+      <button class="tab" data-tab="agents">Agents</button>
+      <button class="tab" data-tab="projects">Projects</button>
+    </nav>
+
+    <!-- environment -->
+    <section id="tab-environment" class="panel tabpane">
+      <div class="row">
+        <button id="doctor-btn" class="primary">Run doctor</button>
+        <span class="muted">the dependency graph — checks, statuses, per-distro fixes</span>
+      </div>
+      <div id="doctor-summary" class="summary hidden"></div>
+      <table id="doctor-table" class="hidden">
+        <thead>
+          <tr><th>check</th><th>status</th><th>detail</th><th>fix (if any)</th></tr>
+        </thead>
+        <tbody id="doctor-body"></tbody>
+      </table>
+      <pre id="doctor-error" class="output error hidden"></pre>
+    </section>
+
+    <!-- setup -->
+    <section id="tab-setup" class="panel tabpane hidden">
+      <p class="muted">Doctor approach: the node/python layer is fixed automatically
+        (npm ci, playwright chromium, pip numpy). System packages stay advisory —
+        the Environment tab prints the exact command for you to run.</p>
+      <div class="row">
+        <button id="setup-dry" >Preview (--dry-run)</button>
+        <button id="setup-run" class="primary">Apply automatic layer</button>
+        <span id="setup-busy" class="muted hidden">running — first runs can take minutes (npm ci)…</span>
+      </div>
+      <pre id="setup-output" class="output hidden"></pre>
+    </section>
+
+    <!-- agents -->
+    <section id="tab-agents" class="panel tabpane hidden">
+      <div class="row">
+        <button id="agents-btn" class="primary">Scan agents</button>
+        <span class="muted">installed coding agents, and what a workspace wires for each</span>
+      </div>
+      <table id="agents-table" class="hidden">
+        <thead>
+          <tr><th>agent</th><th>installed</th><th>launch</th><th>skills</th><th>instructions</th><th>mcp wiring</th></tr>
+        </thead>
+        <tbody id="agents-body"></tbody>
+      </table>
+      <pre id="agents-error" class="output error hidden"></pre>
+    </section>
+
+    <!-- projects -->
+    <section id="tab-projects" class="panel tabpane hidden">
+      <h2>New agent-ready workspace</h2>
+      <p class="muted">Scaffolds AGENTS.md doctrine, wires the selected coding agents (skills links,
+        instruction files, filmcraft MCP config), records the platform path, and can scaffold the first project.</p>
+      <div class="row" id="ws-agent-chips">
+        <span class="muted">agents:</span>
+        <label class="chipcheck"><input type="checkbox" id="agent-zcode" checked /> ZCode</label>
+        <label class="chipcheck"><input type="checkbox" id="agent-claude-code" checked /> Claude Code</label>
+        <label class="chipcheck"><input type="checkbox" id="agent-opencode" checked /> OpenCode</label>
+      </div>
+      <div class="row">
+        <input id="ws-path" type="text" placeholder="workspace folder, e.g. ~/videos/my-films" spellcheck="false" />
+        <input id="ws-slug" type="text" placeholder="first project slug (optional)" spellcheck="false" />
+      </div>
+      <div class="row">
+        <input id="ws-fc-cmd" type="text" placeholder='filmcraft stdio command (optional, e.g. "filmcraft-cli mcp")' spellcheck="false" />
+        <input id="ws-fc-url" type="text" placeholder="filmcraft MCP url (optional)" spellcheck="false" />
+        <button id="ws-btn" class="primary">Create</button>
+      </div>
+      <pre id="ws-output" class="output hidden"></pre>
+    </section>
+  </main>
+
+  <footer>
+    <span id="status" class="muted"></span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

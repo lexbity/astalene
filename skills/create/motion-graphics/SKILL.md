@@ -1,5 +1,5 @@
 ---
-name: videocrafter-motion-graphics
+name: astalene-motion-graphics
 description: >
   Motion-graphics craft doctrine for compositions: brand intake, house rules, motion
   grammar, genre looks (launch, keynote pastiche, explainer, counter, micro-effects,
@@ -7,7 +7,7 @@ description: >
   motion-design-skills (MIT). Read with skills/core and the backend pack in use.
 ---
 
-# videocrafter motion-graphics craft
+# astalene motion-graphics craft
 
 ## Brand intake (the state every skill reads first)
 

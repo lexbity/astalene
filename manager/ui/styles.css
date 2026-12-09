@@ -1,0 +1,89 @@
+/* astalene manager — platform palette (engine/init.mjs: --bg #0d0f14, --accent #35c9d8) */
+:root {
+  --bg: #0d0f14; --ink: #eef2f5; --accent: #35c9d8; --muted: #7d8a94;
+  --panel: #12151c; --line: #232833; --ok: #4ade80; --warn: #facc15;
+  --miss: #f87171; --fail: #f87171; --skip: #64748b;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+  font: 14px/1.45 "DejaVu Sans", system-ui, sans-serif;
+  display: flex; flex-direction: column;
+}
+code { font-family: "DejaVu Sans Mono", monospace; font-size: 12px; color: var(--accent); }
+.muted { color: var(--muted); }
+.hidden { display: none !important; }
+
+header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 18px; border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 10px; }
+.logo {
+  width: 30px; height: 30px; border-radius: 8px; background: var(--panel);
+  border: 1px solid var(--line); color: var(--accent);
+  display: grid; place-items: center; font-weight: 800; font-size: 17px;
+}
+.title { font-size: 16px; font-weight: 600; }
+.title em { color: var(--muted); font-style: normal; font-weight: 400; }
+.chip { display: flex; gap: 10px; align-items: baseline; font-size: 12px; }
+.chip code { max-width: 480px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+nav { display: flex; gap: 6px; padding: 0 0 12px; }
+.tab {
+  background: none; border: 1px solid var(--line); color: var(--muted);
+  padding: 7px 16px; border-radius: 999px; cursor: pointer; font: inherit;
+}
+.tab.active { color: var(--ink); border-color: var(--accent); }
+.tab:hover { color: var(--ink); }
+
+.panel { padding: 16px 18px; }
+main { flex: 1; overflow: auto; padding: 14px 18px; }
+.row { display: flex; gap: 10px; align-items: center; margin: 10px 0; flex-wrap: wrap; }
+.row input {
+  flex: 1 1 220px; background: var(--panel); border: 1px solid var(--line);
+  color: var(--ink); padding: 8px 10px; border-radius: 8px; font: inherit;
+}
+.row input:focus { outline: 1px solid var(--accent); }
+.chipcheck {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--panel); border: 1px solid var(--line);
+  padding: 6px 12px; border-radius: 999px; cursor: pointer;
+}
+.chipcheck:has(input:checked) { border-color: var(--accent); }
+.chipcheck input { accent-color: var(--accent); }
+button {
+  background: var(--panel); border: 1px solid var(--line); color: var(--ink);
+  padding: 8px 16px; border-radius: 8px; cursor: pointer; font: inherit;
+}
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #08222a; font-weight: 600; }
+button:disabled { opacity: .5; cursor: wait; }
+
+.summary { padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; margin: 10px 0; }
+.summary.ok { border-color: var(--ok); }
+.summary.gaps { border-color: var(--miss); }
+
+table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 12px; }
+td.fix { max-width: 420px; }
+td.fix code { display: inline-block; margin: 1px 6px 1px 0; padding: 2px 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.layer { color: var(--muted); font-size: 11px; margin-right: 6px; }
+
+.status { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.status.ok { color: var(--ok); border: 1px solid var(--ok); }
+.status.warn { color: var(--warn); border: 1px solid var(--warn); }
+.status.miss, .status.fail { color: var(--miss); border: 1px solid var(--miss); }
+.status.skip { color: var(--skip); border: 1px solid var(--skip); }
+
+.output {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  padding: 12px 14px; font: 12px/1.5 "DejaVu Sans Mono", monospace;
+  white-space: pre-wrap; word-break: break-word; max-height: 340px; overflow: auto;
+}
+.output.error { border-color: var(--miss); color: #fecaca; }
+
+footer { padding: 8px 18px; border-top: 1px solid var(--line); font-size: 12px; }
+h2 { margin: 6px 0; font-size: 15px; }
+.error { color: var(--miss); }

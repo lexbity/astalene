@@ -6,3 +6,6 @@ frames/
 *.sheet.jpg
 projects/
 devdocs/
+dist/
+artifacts/
+manager/src-tauri/target/

@@ -62,7 +62,7 @@ const prev = fs.existsSync(boardPath) ? JSON.parse(fs.readFileSync(boardPath, 'u
 if (check) {
   for (const w of warns) console.log(`  warn  ${w}`);
   const stale = JSON.stringify(prev.sections) !== JSON.stringify(out);
-  if (stale || !prev.sections) { console.error(`board-import: STALE - board.json does not match ${path.basename(file)}; re-run: videocrafter board ${dir}`); process.exit(1); }
+  if (stale || !prev.sections) { console.error(`board-import: STALE - board.json does not match ${path.basename(file)}; re-run: astalene board ${dir}`); process.exit(1); }
   console.log(`board-import: check OK - board.json matches ${path.basename(file)} (${out.length} sections)`);
   process.exit(0);
 }

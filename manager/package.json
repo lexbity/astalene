@@ -1,0 +1,12 @@
+{
+  "name": "astalene-manager",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Desktop manager for the astalene platform (Tauri v2).",
+  "scripts": {
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

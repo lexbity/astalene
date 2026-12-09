@@ -132,7 +132,7 @@ if (cmd === 'doctor') {
     for (const it of pend) {
       const ep = it.endpoint ?? G.endpoint ?? ENDPOINT;
       const wf = fill(wfTemplate(it.workflow), it);
-      const r = await api(ep, '/prompt', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: wf, client_id: 'videocrafter' }) });
+      const r = await api(ep, '/prompt', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: wf, client_id: 'astalene' }) });
       const j = await r.json();
       it.prompt_id = j.prompt_id; it.status = 'queued';
       console.log(`comfy: queued ${it.id} -> ${j.prompt_id} (seed ${it.seed})`);

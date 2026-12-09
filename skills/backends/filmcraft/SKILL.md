@@ -1,5 +1,5 @@
 ---
-name: videocrafter-filmcraft-editing
+name: astalene-filmcraft-editing
 description: >
   Edit-genre doctrine for cutting existing footage in filmcraft (the local NLE).
   Editorial rules ported from claude-video-editing-skills (MIT); commands mapped to
@@ -7,7 +7,7 @@ description: >
   footage-cutting project. Read with skills/core.
 ---
 
-# videocrafter × filmcraft editing (filmcraft as the NLE)
+# astalene × filmcraft editing (filmcraft as the NLE)
 
 filmcraft is a Premiere-class NLE driven entirely over MCP. Everything Premiere's editing
 model offers maps 1:1: source monitor ≈ `sourceItem` (doc_inspect), program monitor ≈

@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Render an AUR-ready repository (PKGBUILD + .SRCINFO) from the qualified
+# astalene archive. Fills packaging/aur/PKGBUILD with the version and the
+# archive's own digest (from release-manifest.json + SHA256SUMS) and emits a
+# hand-written .SRCINFO (no pacman tooling required). Publishing is a manual git
+# push from a machine whose AUR SSH key is registered for the astalene-bin
+# package base; CI keeps that credential out of the release workflow.
+#
+# Usage:
+#   scripts/package-aur --archive QUALIFIED.tar.gz [--output DIR]
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+archive=""
+output=""
+
+usage() {
+  printf '%s\n' "Usage: scripts/package-aur --archive ARCHIVE [--output DIR]" >&2
+  exit 2
+}
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --archive) archive=$2; shift 2 ;;
+    --output) output=$2; shift 2 ;;
+    *) usage ;;
+  esac
+done
+[[ -n "$archive" ]] || usage
+[[ -f "$archive" ]] || { printf 'package-aur: archive not found: %s\n' "$archive" >&2; exit 1; }
+
+fail() { printf 'package-aur: %s\n' "$*" >&2; exit 1; }
+adir="$(cd "$(dirname "$archive")" && pwd)"
+output=${output:-"$adir/astalene-bin-aur"}
+
+version=$(sed -n 's/.*astalene-\([0-9][0-9.]*\)-linux-x86_64.*/\1/p' <<<"$(basename "$archive")")
+[[ -n "$version" ]] || fail "archive name must be astalene-<version>-linux-x86_64[...].tar.gz"
+manifest_version=$(node -e "process.stdout.write(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).version)" \
+  "$adir/release-manifest.json") || fail "release-manifest.json missing next to the archive"
+[[ "$version" == "$manifest_version" ]] || fail "archive name version ($version) disagrees with the manifest ($manifest_version)"
+[[ "$(basename "$archive")" == "astalene-$version-linux-x86_64.tar.gz" ]] \
+  || printf 'package-aur: WARNING: archive is a local build (-local-); the rendered PKGBUILD points at the tagged release URL and only makes sense for tagged archives\n' >&2
+
+digest=$(awk -v f="$(basename "$archive")" '$2 == f {print $1}' "$adir/SHA256SUMS")
+[[ "$digest" =~ ^[0-9a-f]{64}$ ]] || fail "SHA256SUMS lacks a digest for the archive"
+actual=$(sha256sum "$archive" | awk '{print $1}')
+[[ "$digest" == "$actual" ]] || fail "SHA256SUMS digest does not match the archive on disk"
+
+mkdir -p "$output"
+sed -e "s/@AST_PKGVER@/$version/g" -e "s/@AST_SHA256@/$digest/g" \
+  "$root/packaging/aur/PKGBUILD" > "$output/PKGBUILD"
+
+cat > "$output/.SRCINFO" <<SRCINFO
+pkgbase = astalene-bin
+pkgname = astalene-bin
+pkgver = ${version//-/.}
+pkgrel = 1
+epoch =
+pkgdesc = Local-first video creation platform: agent-operated, human-gated production tooling
+url = https://github.com/lexbity/astalene
+arch = x86_64
+license = MIT
+depends = ffmpeg
+depends = nodejs
+depends = python
+depends = python-numpy
+optdepends = chromium: system browser for the render engine
+optdepends = noto-fonts-cjk: CJK glyph coverage for the fontcheck row
+source = astalene-$version-linux-x86_64.tar.gz::https://github.com/lexbity/astalene/releases/download/v$version/astalene-$version-linux-x86_64.tar.gz
+sha256sums = $digest
+SRCINFO
+
+printf 'package-aur: AUR-ready repository in %s (push manually from a key-bearing machine)\n' "$output"

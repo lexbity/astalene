@@ -1,20 +1,26 @@
 #!/usr/bin/env node
-// videocrafter dispatcher. Commands take a project dir (or page) as first arg.
+// astalene dispatcher. Commands take a project dir (or page) as first arg.
 // Backend is read from timeline.json `backend` ("hyperframes" default | "seek") —
 // one IR, two backends; the QC layer (probe/sheet/gates) is backend-agnostic.
-//   videocrafter new <slug> [--backend hyperframes|seek] [--aspect 16:9] [--fps 30] [--duration 16]
-//   videocrafter lint <project-dir>          hyperframes structural gate (backend: hyperframes)
-//   videocrafter check <project-dir>         determinism gate (backend: seek)
-//   videocrafter stills <dir> [times...]     keyframe stills + sheet (backend: seek)
-//   videocrafter draft <dir>                 backend draft render + motion sheet (review loop)
-//   videocrafter master <dir>                GATED master render + probe + final sheet
+//   astalene new <slug> [--backend hyperframes|seek] [--aspect 16:9] [--fps 30] [--duration 16]
+//   astalene lint <project-dir>          hyperframes structural gate (backend: hyperframes)
+//   astalene check <project-dir>         determinism gate (backend: seek)
+//   astalene stills <dir> [times...]     keyframe stills + sheet (backend: seek)
+//   astalene draft <dir>                 backend draft render + motion sheet (review loop)
+//   astalene master <dir>                GATED master render + probe + final sheet
 //   (human gate review = play out/draft.mp4 in any player; sheets are the agent's eyes)
-//   videocrafter probe <dir|file> [--expect ...]
-//   videocrafter sheet <file-or-dir>
-//   videocrafter gates <dir> <status|request|approve|reject|require|pick|migrate> [stage]
+//   astalene probe <dir|file> [--expect ...]
+//   astalene sheet <file-or-dir>
+//   astalene gates <dir> <status|request|approve|reject|require|pick|migrate> [stage]
 //                                            human gate ledger (append-only events + packets)
-//   videocrafter plan <dir>                  filmcraft assembly plan
-//   videocrafter doctor                      environment check
+//   astalene plan <dir>                  filmcraft assembly plan
+//   astalene qc <dir> [video.mp4]        post-assembly QC (probe + motion + sheet)
+//   astalene setup [--dry-run] [--only]  automatic layer: npm ci, chromium, numpy
+//                                            (system packages stay advisory - see doctor)
+//   astalene workspace <dir> [--agent id ...] [--filmcraft-url URL] [--project slug] [--force]
+//                                            agent-ready workspace (zcode, claude-code, opencode)
+//   astalene agents [--json]             coding-agent support status (registry: config/agents.mjs)
+//   astalene doctor [--json]             environment check (the dependency graph)
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,7 +29,7 @@ import { fileURLToPath } from 'node:url';
 const ENGINE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'engine');
 const ROOT = path.dirname(ENGINE);
 const HF = path.join(ROOT, 'node_modules', '.bin', 'hyperframes');
-const die = m => { console.error('videocrafter: ' + m); process.exit(2); };
+const die = m => { console.error('astalene: ' + m); process.exit(2); };
 const run = (script, args) => { const r = spawnSync('node', [path.join(ENGINE, script), ...args], { stdio: 'inherit' }); process.exit(r.status ?? 1); };
 const hf = (args, opts = {}) => {
   const r = spawnSync(HF, args, { stdio: 'inherit', cwd: opts.cwd });
@@ -70,6 +76,9 @@ function assembleScenes(dir, t, mode, outPath) {
 
 switch (cmd) {
   case 'new': case 'init': run('init.mjs', process.argv.slice(3)); break;
+  case 'setup': run('setup.mjs', process.argv.slice(3)); break;
+  case 'workspace': run('workspace.mjs', process.argv.slice(3)); break;
+  case 'agents': run('agents.mjs', process.argv.slice(3)); break;
   case 'doctor': {
     const r = spawnSync('node', [path.join(ROOT, 'config', 'env-doctor.mjs'), ...process.argv.slice(3)], { stdio: 'inherit' });
     process.exit(r.status ?? 1);
@@ -82,7 +91,7 @@ switch (cmd) {
   }
   case 'plan': run('assemble-plan.mjs', target ? [target, ...rest] : process.argv.slice(3)); break;
   case 'board': {
-    // spreadsheet -> board.json. Usage: videocrafter board <project-dir> [file.xlsx|csv]
+    // spreadsheet -> board.json. Usage: astalene board <project-dir> [file.xlsx|csv]
     if (!target) die('board <project-dir> [board.xlsx|board.csv]');
     const file = rest[0] ?? path.join(target, 'board.xlsx');
     if (!fs.existsSync(file)) die(`board: no spreadsheet at ${file} (edit board.xlsx in Excel/LibreOffice, or pass a path)`);
@@ -91,7 +100,7 @@ switch (cmd) {
   }
   case 'check': {
     if (!target) die('check <project-dir>');
-    if (backendOf(target) !== 'seek') die(`check is the seek-backend gate; for hyperframes projects use: videocrafter lint ${target}`);
+    if (backendOf(target) !== 'seek') die(`check is the seek-backend gate; for hyperframes projects use: astalene lint ${target}`);
     run('check.mjs', [pageOf(target)]);
     break;
   }
@@ -140,18 +149,18 @@ switch (cmd) {
       // multi-scene mode: per-scene folders (any backend per scene, external ComfyUI clips),
       // per-scene sheets, one combined review sheet. MASTER assembly = filmcraft-first:
       // the agent executes assemble-plan over filmcraft MCP, exports via exportMedia
-      // (H.264 BT.709 loudnessLufs -14), then runs `videocrafter qc`.
+      // (H.264 BT.709 loudnessLufs -14), then runs `astalene qc`.
       const sb = spawnSync('node', [path.join(ENGINE, 'scene-build.mjs'), target, cmd], { stdio: 'inherit' });
       if (sb.status) process.exit(sb.status);
       if (cmd === 'master') {
         const look = spawnSync('node', [path.join(ENGINE, 'gates.mjs'), target, 'require', 'look'], { stdio: 'inherit' });
         if (look.status) process.exit(look.status);
-        console.log('videocrafter: scene masters rendered. MASTER ASSEMBLY = filmcraft-first:');
+        console.log('astalene: scene masters rendered. MASTER ASSEMBLY = filmcraft-first:');
         console.log('  1. node engine/assemble-plan.mjs ' + target);
         console.log('  2. execute the plan over filmcraft MCP (media_import -> newSequence -> saveAs)');
         console.log('  3. verify review matrix: render_preview at every boundary +/-1 frame');
         console.log('  4. filmcraft file.exportMedia {format: "h264", loudnessLufs: -14} -> ' + outName + ' (BT.709)');
-        console.log('  5. node bin/videocrafter.mjs qc ' + target + '   # probe + motion density + sheet');
+        console.log('  5. node bin/astalene.mjs qc ' + target + '   # probe + motion density + sheet');
         process.exit(0);
       }
       assembleScenes(dir, t, 'draft', path.join(dir, 'out', 'draft.mp4'));
@@ -161,8 +170,8 @@ switch (cmd) {
       if (cmd === 'master') {
         const look = spawnSync('node', [path.join(ENGINE, 'gates.mjs'), target, 'require', 'look'], { stdio: 'inherit' });
         if (look.status) process.exit(look.status);
-        console.log('videocrafter: edit-genre MASTER assembly = filmcraft (skills/backends/filmcraft):');
-        console.log('  assemble-plan -> MCP -> exportMedia h264 BT.709 loudnessLufs -14 -> videocrafter qc');
+        console.log('astalene: edit-genre MASTER assembly = filmcraft (skills/backends/filmcraft):');
+        console.log('  assemble-plan -> MCP -> exportMedia h264 BT.709 loudnessLufs -14 -> astalene qc');
         process.exit(0);
       }
       assembleScenes(dir, t, 'draft', path.join(dir, 'out', 'draft.mp4'));
@@ -227,5 +236,5 @@ switch (cmd) {
     break;
   }
   default:
-    die(`unknown command "${cmd ?? ''}" - new | lint | check | stills | draft | master | probe | sheet | qc | gates | plan | doctor`); // gates subcommands: status|request|approve|reject|require|pick|migrate
+    die(`unknown command "${cmd ?? ''}" - new | lint | check | stills | draft | master | probe | sheet | qc | gates | plan | board | setup | workspace | agents | doctor`); // gates subcommands: status|request|approve|reject|require|pick|migrate
 }

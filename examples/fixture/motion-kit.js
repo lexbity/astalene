@@ -1,5 +1,5 @@
 /* motion-kit: browser-side motion vocabulary for seek(t) pages.
-   @vc-allow-wallclock (preview loop only; seek(t) paths never read the clock)
+   @astalene-allow-wallclock (preview loop only; seek(t) paths never read the clock)
    Adapted from motion-graphics-main `motion-broll/engine/motion.js` (MIT) with additions.
    Every value is a pure function of t: closed-form springs, keyframe tracks, content swaps.
    No CSS transitions, no timers, no rAF-driven state (the preview loop at the bottom is the

@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "astalene manager main window",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

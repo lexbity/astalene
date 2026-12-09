@@ -1,12 +1,12 @@
 ---
-name: videocrafter-vertical
+name: astalene-vertical
 description: >
   9:16 vertical shorts (reels/TikTok/Shorts): safe zones, face-safe framing, editorial
   layout patterns, reframe recipes. Ported from vertical-video-editing-skills (MIT) and
   ffmpeg-mcp (MIT) reframe patterns. Read with skills/core.
 ---
 
-# videocrafter vertical shorts (9:16)
+# astalene vertical shorts (9:16)
 
 ## Safe zones (per platform, design within them)
 
@@ -39,7 +39,7 @@ composition rule.
 
 ## Pipeline fit
 
-`videocrafter new <slug> --aspect 9:16` → the standard gated loop; captions get the
+`astalene new <slug> --aspect 9:16` → the standard gated loop; captions get the
 top-35% hook block + mid-frame body; QC adds a safe-zone overlay check on stills
 (draw the platform UI bands on the sheet before review). Audio: same −14 LUFS floor.
 Punch-ins are `scale`+`crop` transforms in the composition (hyperframes: transform on

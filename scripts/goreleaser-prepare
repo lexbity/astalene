@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# GoReleaser prebuilt hook: extract the qualified archive into a fixed package
+# root (artifacts/pkgroot) so the nfpm file mappings stay stable across
+# versions. NB: NOT dist/ - goreleaser v2 runs before-hooks before it ensures
+# dist/, and a hook creating dist/ trips the emptiness check. Inputs are
+# documented in .goreleaser.yaml.
+set -euo pipefail
+: "${AST_QUALIFIED_ARCHIVE:?Set AST_QUALIFIED_ARCHIVE to the scripts/release archive}"
+: "${AST_QUALIFIED_DIR:?Set AST_QUALIFIED_DIR to the directory holding the archive and its manifest}"
+rm -rf artifacts/pkgroot
+mkdir -p artifacts/pkgroot
+tar -xzf "$AST_QUALIFIED_ARCHIVE" -C artifacts/pkgroot --strip-components=1

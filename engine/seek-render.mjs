@@ -43,7 +43,7 @@ const crf = flag('crf', '18');
 
 // ---------- browser ----------
 function chromePath() {
-  if (process.env.VC_CHROME) return process.env.VC_CHROME;
+  if (process.env.AST_CHROME) return process.env.AST_CHROME;
   for (const p of ['/usr/sbin/chromium', '/usr/bin/chromium', '/usr/bin/chromium-browser',
     '/usr/bin/google-chrome-stable', '/usr/bin/google-chrome']) if (fs.existsSync(p)) return p;
   const cache = path.join(process.env.HOME ?? '', '.cache/ms-playwright');
@@ -52,7 +52,7 @@ function chromePath() {
   return null;
 }
 const exe = chromePath();
-if (!exe) { console.error('seek-render: no Chromium found (set VC_CHROME)'); process.exit(1); }
+if (!exe) { console.error('seek-render: no Chromium found (set AST_CHROME)'); process.exit(1); }
 
 // ---------- serve the project dir over HTTP (fonts, modules, fetch all work) ----------
 const root = path.dirname(pageHtml);

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# astalene launcher: resolves the platform tree RELATIVE to this file, so the
+# same script works from /usr/bin (FHS packages: /usr/bin -> ../lib/astalene)
+# and from an AppDir (usr/bin -> ../lib/astalene). node stays a system
+# dependency (doctor approach): the doctor inside will say exactly what is missing.
+set -euo pipefail
+here="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+exec node "$here/lib/astalene/bin/astalene.mjs" "$@"

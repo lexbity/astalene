@@ -1,5 +1,5 @@
 ---
-name: videocrafter-animation-fundamentals
+name: astalene-animation-fundamentals
 description: >
   Animation fundamentals as engineering rules: the twelve principles mapped to code,
   easing vocabulary, timing laws, shot composition and art direction. Distilled from
@@ -7,7 +7,7 @@ description: >
   motion-skills-master (both MIT) and motion-video-kit (MIT). Read with skills/core.
 ---
 
-# videocrafter animation fundamentals
+# astalene animation fundamentals
 
 The twelve principles, as enforceable rules for seek(t)/GSAP compositions. Each maps to
 a mechanism we already have.

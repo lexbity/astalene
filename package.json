@@ -1,6 +1,6 @@
 {
-  "name": "videocrafter",
-  "version": "0.1.0",
+  "name": "astalene",
+  "version": "0.2.0",
   "description": "Local-first video creation foundation: seek(t) HTML harness -> ffmpeg, timeline IR, filmcraft handoff",
   "type": "module",
   "license": "MIT",
@@ -8,7 +8,7 @@
     "node": ">=22"
   },
   "bin": {
-    "videocrafter": "bin/videocrafter.mjs"
+    "astalene": "bin/astalene.mjs"
   },
   "scripts": {
     "render": "node engine/seek-render.mjs",
@@ -17,21 +17,35 @@
     "probe": "node engine/probe.mjs",
     "sheet": "node engine/contact-sheet.mjs",
     "doctor": "node config/env-doctor.mjs",
+    "setup": "node engine/setup.mjs",
     "lint": "eslint .",
     "test": "node --test engine/test/"
   },
+  "files": [
+    "bin",
+    "engine",
+    "config",
+    "schemas",
+    "skills",
+    "assets",
+    "examples",
+    "probes",
+    "AGENTS.md",
+    "PROCESS.md",
+    "README.md"
+  ],
   "dependencies": {
-    "playwright-core": "^1.55.0"
+    "ajv": "^8.20.0",
+    "@hyperframes/shader-transitions": "0.10.25",
+    "gsap": "3.14.2",
+    "hyperframes": "0.10.25",
+    "playwright-core": "^1.55.0",
+    "xlsx": "0.18.5"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
-    "@hyperframes/shader-transitions": "0.10.25",
-    "ajv": "^8.20.0",
     "eslint": "^9.39.5",
-    "globals": "^17.15.0",
-    "gsap": "3.14.2",
-    "hyperframes": "0.10.25",
-    "xlsx": "0.18.5"
+    "globals": "^17.15.0"
   },
   "allowScripts": {
     "esbuild@0.28.2": true

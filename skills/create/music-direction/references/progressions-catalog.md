@@ -1,4 +1,4 @@
-> **Source**: Music Composition Agent Skill — `repo-review/music-composition-main` (CC BY 4.0, SJY051 and contributors). Copied for videocrafter scoring direction; unchanged unless noted.
+> **Source**: Music Composition Agent Skill — `repo-review/music-composition-main` (CC BY 4.0, SJY051 and contributors). Copied for astalene scoring direction; unchanged unless noted.
 
 # Progressions Catalog
 

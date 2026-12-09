@@ -7,8 +7,9 @@ import globals from 'globals';
 export default [
   {
     // projects = local working state; vendor = third-party minified; compositions
-    // (*.html) are prose+markup with their own gates (hyperframes lint, prover)
-    ignores: ['node_modules/**', 'projects/**', 'docs/**', '**/vendor/**', '**/*.html'],
+    // (*.html) are prose+markup with their own gates (hyperframes lint, prover);
+    // target = cargo/tauri build output (generated assets must not be linted)
+    ignores: ['node_modules/**', 'projects/**', 'docs/**', '**/vendor/**', '**/*.html', '**/target/**'],
   },
   js.configs.recommended,
   {
@@ -30,5 +31,10 @@ export default [
       'engine/check.mjs', 'engine/seek-render.mjs', 'engine/stills.mjs', 'engine/scene-build.mjs',
     ],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
+  {
+    // the manager's webview frontend runs in the Tauri webview - browser globals
+    files: ['manager/ui/**/*.js'],
+    languageOptions: { globals: { ...globals.browser } },
   },
 ];

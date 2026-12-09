@@ -2,14 +2,14 @@
 // Human-gate runner v2: append-only ledger (gates.log.jsonl) + review packets.
 // A gate is an EVENT, not a state - the request/reject/re-approve trail IS the
 // authorship record. Nothing is ever overwritten; state is derived (gates-lib.mjs).
-//   videocrafter gates <project-dir> status
-//   videocrafter gates <project-dir> request <stage>      # agent: build review packet + stage it
-//   videocrafter gates <project-dir> approve <stage> [--packet <name>] [--pick <slug>] [--note "..."]
+//   astalene gates <project-dir> status
+//   astalene gates <project-dir> request <stage>      # agent: build review packet + stage it
+//   astalene gates <project-dir> approve <stage> [--packet <name>] [--pick <slug>] [--note "..."]
 //       # THE human act - run it in YOUR terminal (tty -> confirm prompt + checklist).
-//   videocrafter gates <project-dir> reject <stage> --note "why" [--packet <name>]
-//   videocrafter gates <project-dir> require <stage>      # chain + pins + board freshness (pipeline guard)
-//   videocrafter gates <project-dir> pick --batch <id> --picked <id1,id2> [--note]   # ComfyUI candidate picks
-//   videocrafter gates <project-dir> migrate              # v1 timeline gates[] -> event log (one-shot)
+//   astalene gates <project-dir> reject <stage> --note "why" [--packet <name>]
+//   astalene gates <project-dir> require <stage>      # chain + pins + board freshness (pipeline guard)
+//   astalene gates <project-dir> pick --batch <id> --picked <id1,id2> [--note]   # ComfyUI candidate picks
+//   astalene gates <project-dir> migrate              # v1 timeline gates[] -> event log (one-shot)
 //
 // Provenance: interactive approve records origin "tty". Agents run non-interactive,
 // so an agent may only ATTEST: --attest "what the human said" -> origin
@@ -43,7 +43,7 @@ const migrated = () => fs.existsSync(G.logPath(dir));
 // commands below need the event log; refuse to half-run against the v1 slot ledger
 const needLedger = forWhat => {
   if (migrated()) return G.readLog(dir);
-  if (legacy()) die(`${forWhat}: legacy ledger (timeline gates[]) - run first: videocrafter gates ${dirArg} migrate`);
+  if (legacy()) die(`${forWhat}: legacy ledger (timeline gates[]) - run first: astalene gates ${dirArg} migrate`);
   return []; // fresh project: empty ledger is legitimate
 };
 
@@ -117,7 +117,7 @@ function buildRequest(events, st) {
     }
   } else if (stage === 'look') {
     const draft = path.join(dir, 'out', 'draft.mp4');
-    if (!fs.existsSync(draft)) errors.push('out/draft.mp4 missing - render one first (videocrafter draft <dir>)');
+    if (!fs.existsSync(draft)) errors.push('out/draft.mp4 missing - render one first (astalene draft <dir>)');
   } else if (stage === 'final') {
     const master = path.join(dir, 'out', 'video.mp4');
     if (!fs.existsSync(master)) errors.push('out/video.mp4 missing - master first');
@@ -185,7 +185,7 @@ function buildRequest(events, st) {
   }
 
   const packetJson = {
-    tool: 'videocrafter-gates', stage, n, name, built_at: at(),
+    tool: 'astalene-gates', stage, n, name, built_at: at(),
     contents: artifacts, checklist: G.buildChecklist(stage, findings), pins,
   };
   fs.writeFileSync(path.join(pktDir, 'packet.json'), JSON.stringify(packetJson, null, 2) + '\n');
@@ -199,7 +199,7 @@ function buildRequest(events, st) {
   console.log(`GATE ${stage} — packet ${name}`);
   packetJson.checklist.forEach((c, i) =>
     console.log(`  ${i + 1}. ${c.item.replace(/\n/g, '\n      ')}${c.kind === 'doctrine' ? '   [check]' : ''}`));
-  console.log(`Approve in YOUR terminal:  videocrafter gates ${dirArg} approve ${stage} --packet ${name}${stage === 'concept' ? ' --pick <slug>' : ''}`);
+  console.log(`Approve in YOUR terminal:  astalene gates ${dirArg} approve ${stage} --packet ${name}${stage === 'concept' ? ' --pick <slug>' : ''}`);
   console.log('─'.repeat(64));
 }
 
@@ -207,7 +207,7 @@ switch (cmd) {
   case 'status': {
     if (!migrated() && legacy()) {
       console.log(`gates: ${tl.project ?? dirArg} — LEGACY slot ledger (timeline gates[]) — migrate to the event log:`);
-      console.log(`  videocrafter gates ${dirArg} migrate`);
+      console.log(`  astalene gates ${dirArg} migrate`);
       for (const s of G.STAGES) {
         const g = tl.gates.filter(x => x.stage === s).at(-1);
         console.log(`  ${g?.status === 'approved' ? '✓' : g?.status === 'rejected' ? '✗' : '·'} ${s.padEnd(8)} ${g?.status ?? 'pending'}${g?.at ? '  ' + g.at : ''}`);
@@ -246,7 +246,7 @@ switch (cmd) {
     const gaps = G.chainGaps(st, stage).filter(s => s !== stage);
     if (gaps.length) die(`approve ${stage}: upstream gates pending: ${gaps.join(', ')} - the spine is ordered`);
     const name = opt('packet') || st[stage].packet;
-    if (!name) die(`approve ${stage}: nothing staged - run: videocrafter gates ${dirArg} request ${stage}`);
+    if (!name) die(`approve ${stage}: nothing staged - run: astalene gates ${dirArg} request ${stage}`);
     const pjPath = path.join(dir, 'packets', name, 'packet.json');
     if (!fs.existsSync(pjPath)) die(`approve ${stage}: packet ${name} not found (${pjPath})`);
     const pj = JSON.parse(fs.readFileSync(pjPath, 'utf8'));
@@ -307,7 +307,7 @@ switch (cmd) {
       const g = st[s];
       if (g.state !== 'approve') {
         const w = g.state === 'reject' ? 'rejected' : g.state === 'request' ? `staged (${g.packet}) - awaiting human` : 'pending';
-        console.error(`gates: BLOCKED - ${s} is ${w} (use: videocrafter gates ${dirArg} request ${s})`);
+        console.error(`gates: BLOCKED - ${s} is ${w} (use: astalene gates ${dirArg} request ${s})`);
         blocked = true; continue;
       }
       const ev = g.lastApprove;

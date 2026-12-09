@@ -1,0 +1,42 @@
+# Maintainer: astalene maintainers
+#
+# AUR package TEMPLATE for the qualified astalene archive (-bin: installs the
+# prebuilt, digest-pinned release archive rather than rebuilding). The release
+# pipeline (scripts/package-aur) renders this into a ready-to-push AUR
+# repository with @MARKER@ fields filled from the archive's release-manifest.json
+# and SHA256SUMS.
+#
+# Publishing requires an AUR account with an SSH key registered for the
+# astalene-bin package base; CI deliberately keeps that credential out of
+# the release workflow. From a machine with the key:
+#
+#   scripts/package-aur --archive QUALIFIED.tar.gz [--output DIR]
+#   git -C <output>/astalene-bin init/commit/push ssh://aur@aur.archlinux.org/astalene-bin.git
+#
+# Upstream release asset:
+#   https://github.com/lexbity/astalene/releases/tag/v@AST_PKGVER@
+
+pkgname=astalene-bin
+_pkgver=@AST_PKGVER@
+pkgver=${_pkgver//-/.}
+pkgrel=1
+pkgdesc="Local-first video creation platform: agent-operated, human-gated production tooling"
+arch=(x86_64)
+url="https://github.com/lexbity/astalene"
+license=(MIT)
+depends=(ffmpeg nodejs python python-numpy)
+optdepends=("chromium: system browser for the render engine"
+            "noto-fonts-cjk: CJK glyph coverage for the fontcheck row")
+source=("astalene-${_pkgver}-linux-x86_64.tar.gz::${url}/releases/download/v${_pkgver}/astalene-${_pkgver}-linux-x86_64.tar.gz")
+sha256sums=('@AST_SHA256@')
+options=(!strip)
+
+# cp -a over install -D: the vendored node_modules must keep its exec bits and
+# the node_modules/.bin symlinks (the hyperframes CLI resolves through them).
+package() {
+  install -Dm755 "$srcdir/astalene-$_pkgver-linux-x86_64/bin/astalene" "$pkgdir/usr/bin/astalene"
+  install -Dm644 "$srcdir/astalene-$_pkgver-linux-x86_64/LICENSE" "$pkgdir/usr/share/licenses/astalene/LICENSE"
+  install -Dm644 "$srcdir/astalene-$_pkgver-linux-x86_64/README.md" "$pkgdir/usr/share/doc/astalene/README.md"
+  cp -a "$srcdir/astalene-$_pkgver-linux-x86_64/lib/astalene" "$pkgdir/usr/lib/astalene"
+  chmod 755 "$pkgdir/usr/lib/astalene"
+}

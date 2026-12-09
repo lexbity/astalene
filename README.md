@@ -1,7 +1,7 @@
-# Videocrafter
+# astalene
 
 Video creation a finger tap away.
-Videocrafter is a video creation platform that leverages 
+astalene is a video creation platform that leverages 
 opensource and local-first tooling on your workstation using 
 coding agents.
 
@@ -48,7 +48,10 @@ re-verifies every pin plus the whole upstream chain.
 ## Usage
 
 ```bash
-npm i && node config/env-doctor.mjs
+npm i && node config/env-doctor.mjs        # the dependency graph (--json for machines)
+node bin/astalene.mjs setup            # auto-fix the node/python layer (system tools stay advisory)
+node bin/astalene.mjs agents           # coding-agent support matrix (zcode, claude-code, opencode)
+node bin/astalene.mjs workspace ~/videos/my-ws --project promo   # agent-ready workspace
 node engine/check.mjs examples/fixture/index.html          # determinism gate
 node engine/seek-render.mjs examples/fixture/index.html examples/fixture/out/video.mp4 --subframes 4
 node engine/probe.mjs examples/fixture/out/video.mp4 --expect width:1920,height:1080,fps:30,dur:6,faststart:yes
@@ -57,5 +60,25 @@ node engine/contact-sheet.mjs examples/fixture/out/video.mp4 --frames 12   # loo
 
 `--alpha` renders a ProRes 4444 .mov with transparency; `--fast` drafts with JPEG capture;
 `--range 2-5` renders a subset; `--audio track.wav` muxes with loudnorm.
+
+## Releases
+
+`docs/RELEASING.md` — tag → qualified archive (`scripts/release`: lint+tests+doctor, vendored
+runtime `node_modules`, packaged-tree smoke) → deb / rpm / archlinux (goreleaser repackage)
+→ AppImage (pinned appimagetool) → AUR render → draft GitHub release. npm is the source for
+`npx astalene`; system packages declare their deps so installing satisfies most doctor rows.
+
+## Desktop manager
+
+`manager/` — Tauri v2 shell over the CLI (one codebase: every command runs
+`node <platform>/bin/astalene.mjs`). Environment (doctor table + fixes),
+Setup (automatic layer only), Projects (agent-ready workspace emission).
+Dev: `cd manager && cargo build --manifest-path src-tauri/Cargo.toml`, then run
+`src-tauri/target/debug/astalene-manager`. It resolves the platform from
+`AST_PLATFORM`, the adopted config (`~/.config/astalene-manager/platform.json`),
+or the repo itself. On Wayland sessions launch with
+`WEBKIT_DISABLE_DMABUF_RENDERER=1` when WebKit logs GBM buffer allocation
+failures (GPU-state dependent; the flag forces safe software webview rendering).
+
 
 

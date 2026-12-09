@@ -27,7 +27,7 @@ const banned = [[/\bMath\.random\s*\(/, 'Math.random'], [/\bDate\.now\s*\(|\bnew
 const files = [pageHtml, ...walk(root)].filter(f => !f.includes(`${path.sep}engine${path.sep}`) && /\.(html?|js|mjs|css)$/i.test(f));
 for (const f of files) {
   const raw = fs.readFileSync(f, 'utf8');
-  if (raw.includes('@vc-allow-wallclock')) continue; // explicit exemption (e.g. harness preview loops)
+  if (raw.includes('@astalene-allow-wallclock')) continue; // explicit exemption (e.g. harness preview loops)
   const code = strip(raw);
   code.split('\n').forEach((l, i) => { for (const [re, name] of banned) if (re.test(l)) fail('source', `${path.relative(root, f)}:${i + 1} calls ${name}`); });
 }
@@ -53,7 +53,7 @@ await new Promise(r => server.listen(0, '127.0.0.1', r));
 const origin = () => `http://127.0.0.1:${server.address().port}/`;
 const url = origin() + pageFile;
 
-const browser = await chromium.launch({ executablePath: process.env.VC_CHROME ?? '/usr/sbin/chromium', headless: true });
+const browser = await chromium.launch({ executablePath: process.env.AST_CHROME ?? '/usr/sbin/chromium', headless: true });
 let probeViewport = null; // set once the film size is known; ALL probe pages share it
 async function open() {
   const p = await browser.newPage({ viewport: probeViewport ?? { width: 960, height: 540 }, deviceScaleFactor: 1 });

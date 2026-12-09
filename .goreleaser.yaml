@@ -1,0 +1,116 @@
+# Packaging pipeline for the qualified astalene archive (Parley pattern).
+#
+# GoReleaser does NOT build astalene. `scripts/release` is the single
+# qualified producer: it runs lint+tests+doctor, stages an explicit allowlist of
+# the platform (with a vendored runtime node_modules), packs a pinned tarball and
+# end-to-end smoke-tests the extracted tree through the launcher. This config
+# repackages that qualified archive into native Linux packages:
+#
+#   .deb / .rpm / archlinux  via nfpms  (FHS layout, system deps declared)
+#
+# The AppImage is produced by scripts/package-appimage (pinned appimagetool), and
+# the AUR -bin package is rendered by scripts/package-aur - both consume the same
+# archive. Publishing belongs to the draft-release job in release.yml, so this
+# pipeline never publishes (release.disable below).
+#
+# System deps are DECLARED per format so installing the package satisfies most
+# doctor rows (nodejs, ffmpeg, python+numpy); chromium stays a recommendation
+# (doctor approach: several providers are valid). Debian/Ubuntu stable ship a
+# nodejs older than the engines floor (>=22) - the doctor prints the nodesource
+# fix when the distro's is too old, so the dependency stays unversioned.
+#
+# Inputs (environment):
+#   AST_QUALIFIED_ARCHIVE  the qualified *.tar.gz from scripts/release
+#   AST_QUALIFIED_DIR      its directory (holds release-manifest.json, SHA256SUMS)
+
+version: 2
+
+project_name: astalene
+
+builds:
+  # goreleaser never builds: the qualified archive (scripts/release) already
+  # contains the whole tree. The nfpms entry below is a META package - builds
+  # are ignored, `contents` carries everything from the extracted archive.
+  - skip: true
+
+archives:
+  # no binaries to archive - the qualified tarball IS the release archive
+  - formats: []
+
+before:
+  hooks:
+    # Extract the qualified archive into a fixed package root (artifacts/pkgroot,
+    # NOT dist/ - goreleaser v2 ensures dist/ after the hooks and errors on a
+    # non-empty dist) so the nfpm file mappings below stay stable across versions.
+    - ./scripts/goreleaser-prepare
+
+checksum:
+  # SHA256SUMS is written by scripts/release and re-issued over the full
+  # artifact set by release.yml - a goreleaser checksums.txt would be a second
+  # source of truth.
+  disable: true
+
+nfpms:
+  - id: astalene-linux
+    package_name: astalene
+    # meta package: no binaries - everything ships via `contents` from the
+    # qualified archive (the launcher script + the platform tree)
+    meta: true
+    file_name_template: "{{ .ConventionalFileName }}"
+    vendor: astalene maintainers
+    homepage: https://github.com/lexbity/astalene
+    maintainer: astalene maintainers
+    description: >
+      Local-first video creation platform. Agent-operated, human-gated:
+      gated pre-production, deterministic HTML rendering, local generation,
+      filmcraft finishing - everything runs and stays on the workstation.
+    license: MIT
+    formats:
+      - deb
+      - rpm
+      - archlinux
+    bindir: /usr/bin
+    contents:
+      - src: artifacts/pkgroot/bin/astalene
+        dst: /usr/bin/astalene
+      # type: tree = recursive copy preserving the tree (nfpm "dir" type only
+      # creates an EMPTY directory; a plain glob would flatten subdirectories)
+      - src: artifacts/pkgroot/lib/astalene/
+        dst: /usr/lib/astalene/
+        type: tree
+      - src: artifacts/pkgroot/LICENSE
+        dst: /usr/share/licenses/astalene/LICENSE
+      - src: artifacts/pkgroot/README.md
+        dst: /usr/share/doc/astalene/README.md
+    overrides:
+      deb:
+        dependencies:
+          - ffmpeg
+          - nodejs
+          - python3
+          - python3-numpy
+        recommends:
+          - chromium
+          - fonts-noto-cjk
+      rpm:
+        dependencies:
+          - ffmpeg
+          - nodejs
+          - python3
+          - python3-numpy
+        recommends:
+          - chromium
+      archlinux:
+        dependencies:
+          - ffmpeg
+          - nodejs
+          - python
+          - python-numpy
+        recommends:
+          - chromium
+
+release:
+  # Publishing belongs to the draft-release job in release.yml, which assembles
+  # the full artifact set (archive, packages, AppImage, AUR render) behind one
+  # SHA256SUMS and keeps drafts idempotent.
+  disable: true

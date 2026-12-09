@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# Qualified release producer for astalene (Parley pattern): the ONLY thing
+# that builds a release archive. goreleaser repackages it (deb/rpm/archlinux via
+# .goreleaser.yaml), scripts/package-appimage and scripts/package-aur consume it -
+# nothing else ships. The archive is the qualified unit: it carries the runtime
+# node_modules (npm ci --omit=dev), a launcher that resolves the tree relative to
+# itself, a release manifest, and it PASSED lint+tests+doctor, then an end-to-end
+# smoke of the extracted tree through the launcher.
+#
+#   scripts/release [--tag vX.Y.Z] [--output DIR]
+#
+# Local builds (no --tag) qualify the working tree as-is (may be dirty, named
+# -local-<commit>). Tagged builds require the tag == package.json version and a
+# clean checkout at HEAD. FHS layout inside: bin/astalene + lib/astalene/.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root"
+
+fail() { printf 'release: %s\n' "$*" >&2; exit 1; }
+log() { printf 'release: %s\n' "$*"; }
+
+tag=""
+output=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --tag) tag=$2; shift 2 ;;
+    --output) output=$2; shift 2 ;;
+    *) fail "unknown argument: $1 (usage: scripts/release [--tag vX.Y.Z] [--output DIR])" ;;
+  esac
+done
+
+[[ "$(uname -s)-$(uname -m)" == "Linux-x86_64" ]] || fail "the pipeline qualifies linux-x86_64; build on a matching host"
+
+version=$(node -p "require('./package.json').version")
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "package.json must declare a plain semver version, got: $version"
+
+if [[ -n "$tag" ]]; then
+  [[ "$tag" == "v$version" ]] || fail "tag $tag does not match package.json version $version"
+  [[ -z "$(git status --porcelain)" ]] || fail "tagged builds require a clean checkout"
+  head_commit=$(git rev-parse HEAD)
+  tag_commit=$(git rev-parse --verify "refs/tags/$tag^{commit}") || fail "tag $tag does not exist in this checkout"
+  [[ "$tag_commit" == "$head_commit" ]] || fail "$tag must point at the checked-out commit"
+  commit=$tag_commit
+  dirty=false
+  prefix="astalene-$version-linux-x86_64"
+else
+  commit=$(git rev-parse HEAD)
+  dirty=$([[ -z "$(git status --porcelain)" ]] && echo false || echo true)
+  prefix="astalene-$version-linux-x86_64-local-${commit:0:12}"
+fi
+
+# ---------- qualify the working tree (what is on disk is what ships) ----------
+log "verifying the working tree (lint, tests, doctor)"
+npm run lint >/dev/null
+npm test >/dev/null
+node config/env-doctor.mjs >/dev/null || fail "environment doctor reports required gaps - run 'node bin/astalene.mjs doctor'"
+
+# NB: the default output lives under artifacts/, NOT dist/ - goreleaser --clean
+# wipes dist/ before its before-hooks run, and the archive must survive that.
+output=${output:-"$root/artifacts/releases/$prefix"}
+[[ ! -e "$output" ]] || fail "output already exists: $output (choose a new --output)"
+mkdir -p "$output"
+scratch="$(mktemp -d "$output/.release-XXXXXX")"
+trap 'rm -rf "$scratch"' EXIT
+
+# ---------- stage the archive contents (explicit allowlist, never a tree copy) ----------
+log "staging $prefix"
+stage="$scratch/$prefix"
+platform="$stage/lib/astalene"
+mkdir -p "$stage/bin" "$platform"
+for item in bin engine config schemas skills assets examples probes AGENTS.md PROCESS.md README.md LICENSE package.json package-lock.json; do
+  [[ -e "$root/$item" ]] || fail "allowlist item missing: $item"
+  cp -r "$root/$item" "$platform/$item"
+done
+# packages reference LICENSE/README at the archive ROOT (AUR PKGBUILD, nfpm contents)
+cp "$root/LICENSE" "$root/README.md" "$stage/"
+# generated render/review state ships never (gitignored, but present on local disks)
+find "$platform/examples" -type d \( -name out -o -name stills -o -name frames \) -prune -exec rm -rf {} +
+# runtime dependencies only: the package ships a vendored node_modules, not dev tooling
+log "vendoring runtime node_modules (npm ci --omit=dev)"
+(cd "$platform" && npm ci --omit=dev >/dev/null)
+[[ -x "$platform/node_modules/.bin/hyperframes" ]] || fail "vendored node_modules lacks the hyperframes CLI"
+# nfpm's glob walker follows symlinks and flattens destinations (npm ships .bin
+# and nested links) - dereference the whole vendored tree so packages install
+# plain files (bin links keep their shebangs; the tar pins mtimes anyway)
+cp -rL "$platform/node_modules" "$platform/.node_modules.flat"
+rm -rf "$platform/node_modules"
+mv "$platform/.node_modules.flat" "$platform/node_modules"
+[[ -x "$platform/node_modules/.bin/hyperframes" ]] || fail "dereferenced node_modules lacks the hyperframes CLI"
+install -m 755 "$root/packaging/launcher/astalene" "$stage/bin/astalene"
+
+# ---------- manifest + pinned reproducible tar ----------
+epoch=$(git show -s --format=%ct HEAD)
+tree_sha=$(cd "$platform" && find . -type f -not -path './node_modules/*' -print0 | sort -z | xargs -0 sha256sum | sha256sum | awk '{print $1}')
+AST_FORMAT='{"format":1,"target":"linux-x86_64","version":"%s","tag":"%s","commit":"%s","dirty":%s,"platform_tree_sha256":"%s","epoch":%s}\n'
+printf "$AST_FORMAT" "$version" "${tag:-null}" "$commit" "$dirty" "$tree_sha" "$epoch" > "$scratch/release-manifest.json"
+cp "$scratch/release-manifest.json" "$stage/release-manifest.json"
+{
+  git describe --tags --match 'v[0-9]*' --abbrev=0 "HEAD^" >/dev/null 2>&1 \
+    && log_range="$(git describe --tags --match 'v[0-9]*' --abbrev=0 "HEAD^")..HEAD" \
+    || log_range=HEAD
+  printf '# Astalene %s\n\nSource commit `%s` (%s).\n\n## Changes\n\n' \
+    "$version" "$commit" "$([[ $dirty == true ]] && echo dirty working tree || echo clean)"
+  git log --format='- %s' "$log_range"
+} > "$stage/RELEASE_NOTES.md"
+
+log "packing (pinned metadata: mtime=$epoch, root=0:0, sorted)"
+mkdir -p "$output"
+tar -C "$scratch" --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner -cf - "$prefix" \
+  | gzip -n > "$scratch/$prefix.tar.gz"
+
+size_mb=$(( $(stat -c%s "$scratch/$prefix.tar.gz") / 1024 / 1024 ))
+(( size_mb <= 200 )) || fail "archive exceeds the 200 MiB release budget ($size_mb MiB)"
+
+# ---------- qualify the PACKAGED tree: smoke the archive through the launcher ----------
+log "smoke-testing the packaged tree (doctor + new + gates through the launcher)"
+smoke="$(mktemp -d "$scratch/smoke-XXXXXX")"
+tar -xzf "$scratch/$prefix.tar.gz" -C "$smoke"
+exe="$smoke/$prefix/bin/astalene"
+"$exe" doctor --json | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const j=JSON.parse(d);process.exit(j.ok?0:1)})" \
+  || fail "packaged doctor reports required gaps (vendored node_modules incomplete?)"
+"$exe" new smoke-release --dir "$smoke/ws" >/dev/null
+"$exe" gates "$smoke/ws/smoke-release" status >/dev/null
+rm -rf "$smoke"
+
+# ---------- output ----------
+mv "$scratch/$prefix.tar.gz" "$scratch/release-manifest.json" "$stage/RELEASE_NOTES.md" "$output/"
+(cd "$output" && sha256sum "$prefix.tar.gz" > SHA256SUMS)
+log "qualified archive ready: $output/$prefix.tar.gz (${size_mb} MiB)"
+log "next: goreleaser (AST_QUALIFIED_ARCHIVE) -> packages; scripts/package-appimage; scripts/package-aur"

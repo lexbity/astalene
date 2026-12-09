@@ -1,5 +1,5 @@
 ---
-name: videocrafter-explainer
+name: astalene-explainer
 description: >
   Narrated explainer pipeline: script → local TTS → word timings → composition cues →
   subtitles → QA (speech-vs-script). Patterns adapted from explainroo (MIT); machinery
@@ -7,7 +7,7 @@ description: >
   Read with skills/core.
 ---
 
-# videocrafter explainer genre
+# astalene explainer genre
 
 ## Pipeline
 

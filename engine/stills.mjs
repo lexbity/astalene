@@ -16,7 +16,7 @@ if (!fs.existsSync(pageHtml)) { console.error(`stills: no such page: ${pageHtml}
 fs.mkdirSync(outDir, { recursive: true });
 
 function chromePath() {
-  if (process.env.VC_CHROME) return process.env.VC_CHROME;
+  if (process.env.AST_CHROME) return process.env.AST_CHROME;
   for (const p of ['/usr/sbin/chromium', '/usr/bin/chromium', '/usr/bin/chromium-browser',
     '/usr/bin/google-chrome-stable', '/usr/bin/google-chrome']) if (fs.existsSync(p)) return p;
   return '/usr/sbin/chromium';

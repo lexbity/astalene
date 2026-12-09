@@ -1,13 +1,13 @@
 ---
-name: videocrafter-core
+name: astalene-core
 description: >
-  Doctrine for producing videos with the videocrafter harness: gated pre-production,
+  Doctrine for producing videos with the astalene harness: gated pre-production,
   deterministic seek(t) HTML authoring, the QA order (check → stills → sheet → draft →
   master → probe → sheet), audio floor, and filmcraft handoff. Load this before any
   video production task in this workspace; genre packs build on it.
 ---
 
-# videocrafter core doctrine
+# astalene core doctrine
 
 ## Backends (one IR, two engines + assembly)
 
@@ -16,8 +16,8 @@ backend-agnostic:
 
 | backend | authoring | structural gate | draft | master |
 |---|---|---|---|---|
-| `hyperframes` (default) | HTML+GSAP composition, blocks | `videocrafter lint` | draft (-q draft) | `-q looks` |
-| `seek` | seek(t) page + motion-kit | `videocrafter check` (determinism prover) | jpeg, no blur | subframes 4 |
+| `hyperframes` (default) | HTML+GSAP composition, blocks | `astalene lint` | draft (-q draft) | `-q looks` |
+| `seek` | seek(t) page + motion-kit | `astalene check` (determinism prover) | jpeg, no blur | subframes 4 |
 | `assembly` (Edit genre) | existing assets cut to scenes[] | concat gate (±1.5 frames) | concat crf23 | concat crf18 BT.709 |
 
 Choose hyperframes for block-driven films; seek for procedural/code-drawn visuals
@@ -60,8 +60,8 @@ node engine/gates.mjs <project-dir> reject <stage> --note "why"   # feedback dri
   board.json ≡ board.xlsx; concept requires the structured pick.
 - Never run production past a missing gate. Presenting options with rendered stills
   beats prose — humans approve what they can see. Board changes re-run
-  `videocrafter board` and **re-gate** (board pins cover xlsx AND the generated json).
-- Legacy v1 projects (gates[] in timeline.json): `videocrafter gates <dir> migrate`.
+  `astalene board` and **re-gate** (board pins cover xlsx AND the generated json).
+- Legacy v1 projects (gates[] in timeline.json): `astalene gates <dir> migrate`.
 
 ## Project layout (every project, always)
 
@@ -70,7 +70,7 @@ projects/<slug>/
 ├── brief.md          stage 0-1: goal, audience, CTA, constraints, references
 ├── concepts.md       stage 2: 2-3 concepts, one paragraph of mechanism each
 ├── board.xlsx        stage 3: THE human planning sheet (Excel/LibreOffice) - edit THIS
-├── board.json        GENERATED from board.xlsx (`videocrafter board`) - never hand-edit
+├── board.json        GENERATED from board.xlsx (`astalene board`) - never hand-edit
 ├── timeline.json     the IR (schemas/timeline.schema.json) - authoring intent
 ├── gates.log.jsonl   the approval ledger (append-only events) - the process record
 ├── packets/          review bundles staged for human gates (sheet, diff, checklist)
@@ -82,7 +82,7 @@ projects/<slug>/
 
 **The human never plans in JSON.** The board is a spreadsheet: sheet "board", columns
 `id, in, out, text, intent` (+ optional `cut, motion, refs, vo`), optional "notes"/"audio"
-sheets. After editing: `videocrafter board <project-dir>` — the import validates doctrine
+sheets. After editing: `astalene board <project-dir>` — the import validates doctrine
 (overlaps = error; gaps, reading-time budgets, the 5s ceiling = warnings) and regenerates
 board.json. If board.json is hand-edited it will be overwritten on the next import.
 
@@ -140,7 +140,7 @@ someone else made it (list 3 concrete problems; fix them; only then deliver).
 3. Fonts: load every face before READY (`document.fonts.load` for declared families). A face
    loaded lazily renders that frame in a fallback font - and the sheet will show it.
 4. `performance.now` is allowed ONLY in preview loops (`location.search.includes('render')`
-   guard), and the file must carry the `@vc-allow-wallclock` marker or `check.mjs` fails it.
+   guard), and the file must carry the `@astalene-allow-wallclock` marker or `check.mjs` fails it.
 5. Motion blur costs K× captures. Draft with `--fast`; master with `--subframes 4`. Don't
    judge blur quality on a draft.
 6. JPEG drafts are untagged color - never master from JPEG; PNG capture feeds the BT.709 chain.

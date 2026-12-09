@@ -1,0 +1,74 @@
+# Release pipeline (Parley pattern), triggered by v* tags:
+#   1. scripts/release qualifies the archive (lint + tests + doctor, vendored
+#      runtime node_modules, pinned tarball, packaged-tree smoke through the launcher)
+#   2. goreleaser repackages it into deb / rpm / archlinux (builds: skip - it never builds)
+#   3. scripts/package-appimage builds the AppImage (pinned, digest-verified appimagetool)
+#   4. scripts/package-aur renders the AUR-ready PKGBUILD + .SRCINFO
+#   5. everything lands on a DRAFT GitHub release behind one SHA256SUMS
+# npm publish is gated behind the NPM_PUBLISH repository variable (the package
+# name must be confirmed free first). AUR push stays manual: the SSH key lives
+# with the maintainer, never in CI.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # doctor rows the runner lacks (numpy, >100 fonts) - release qualifies the tree
+      - run: sudo apt-get update && sudo apt-get install -y fontconfig fonts-dejavu-core fonts-noto-cjk python3-numpy
+      - run: npm ci
+      - name: qualify + build the release archive
+        # artifacts/, not dist/ - goreleaser --clean wipes dist/ before its hooks
+        run: scripts/release --tag "$GITHUB_REF_NAME" --output artifacts/release
+      - name: resolve the qualified archive
+        run: |
+          tarball="$(find artifacts/release -name 'astalene-*-linux-x86_64.tar.gz' | head -1)"
+          test -n "$tarball"
+          {
+            echo "AST_QUALIFIED_ARCHIVE=$tarball"
+            echo "AST_QUALIFIED_DIR=$(dirname "$tarball")"
+          } >> "$GITHUB_ENV"
+      - name: native packages (deb / rpm / archlinux)
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AST_QUALIFIED_ARCHIVE: ${{ env.AST_QUALIFIED_ARCHIVE }}
+          AST_QUALIFIED_DIR: ${{ env.AST_QUALIFIED_DIR }}
+      - name: AppImage
+        run: scripts/package-appimage --archive "$AST_QUALIFIED_ARCHIVE" --output dist/appimage
+      - name: AUR render (push is manual, key stays with the maintainer)
+        run: scripts/package-aur --archive "$AST_QUALIFIED_ARCHIVE" --output dist/aur
+      - name: draft release with all artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p dist/ship
+          cp "$AST_QUALIFIED_ARCHIVE" "$AST_QUALIFIED_DIR/SHA256SUMS" "$AST_QUALIFIED_DIR/RELEASE_NOTES.md" "$AST_QUALIFIED_DIR/release-manifest.json" dist/ship/          cp dist/*.deb dist/*.rpm dist/*.pkg.tar.zst dist/ship/
+          cp dist/appimage/*.AppImage dist/appimage/*.AppImage.sha256 dist/ship/
+          cp dist/aur/PKGBUILD dist/aur/.SRCINFO dist/ship/
+          (cd dist/ship && sha256sum $(ls | grep -v '^SHA256SUMS$') > SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" --draft --generate-notes \
+            --title "Astalene $GITHUB_REF_NAME" dist/ship/*
+      # off until the npm package name is confirmed; flip the NPM_PUBLISH repo
+      # variable to 'true' (and set the NPM_TOKEN secret) to enable
+      - name: npm publish (gated)
+        if: vars.NPM_PUBLISH == 'true'
+        run: npm publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
