@@ -74,7 +74,7 @@ test('decodeSeries: tblend+signalstats YDIF pass returns [{t, value}]', t => {
 
 /* ---- defect #10b: one argv parser for the instruments ---- */
 test('argpos: boolean flags do not eat the next positional; value flags do', async () => {
-  const { argpos, isInfraFailure } = await import('../ff.mjs');
+  const { argpos } = await import('../ff.mjs');
   assert.deepEqual(argpos(['--json', 'f.mp4'], { boolFlags: ['--json'] }), ['f.mp4']);
   assert.deepEqual(argpos(['--windows', '8', 'f.mp4'], { valueFlags: ['--windows'] }), ['f.mp4']);
   assert.deepEqual(argpos(['f.mp4', '--min-run', '2', 'out.d'], { valueFlags: ['--min-run'] }), ['f.mp4', 'out.d']);

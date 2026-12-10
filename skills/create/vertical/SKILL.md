@@ -8,6 +8,9 @@ description: >
 
 # astalene vertical shorts (9:16)
 
+Pack status: draft (`STATUS.json`). The gate-checklist rubric (hook in the top
+35%, face-safe cuts, ≤17 cps captions, motion windows) lives in `EVALS.md`.
+
 ## Safe zones (per platform, design within them)
 
 From the top: platform UI (~140px at 1080w) covers captions/username; bottom ~220px

@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { draftPackBanner } from './gates-lib.mjs';
 import * as XLSXns from 'xlsx';
 const XLSX = XLSXns.default ?? XLSXns;
 
@@ -31,6 +32,9 @@ const TONE_CELLS = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'tone-ce
 const sync = { ...GENRE_DEFAULTS.backends[backend], ...(GENRE_DEFAULTS.genres[genre] ?? {}) };
 if (sync.grid !== 'beat') delete sync.bpm; // bpm required iff grid=beat (IR v0.4 schema)
 if (genre && !GENRE_DEFAULTS.genres[genre]) console.log(`init: genre "${genre}" has no sync default - using ${backend} backend default (${sync.grid})`);
+// S10: draft packs warn but never block a pilot (EVALS philosophy).
+const packBanner = draftPackBanner(genre);
+if (packBanner) console.log(packBanner);
 const dir = path.resolve(ROOT, dirArg, slug);
 if (fs.existsSync(dir)) { console.error(`init: ${dir} already exists`); process.exit(1); }
 fs.mkdirSync(path.join(dir, 'out'), { recursive: true });

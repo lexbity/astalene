@@ -15,6 +15,9 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 export const STAGES = ['brief', 'concept', 'board', 'look', 'final'];
 // Legacy placeholder hashes that mean "not really pinned" (fixtures, pre-v2 ledger).
@@ -243,6 +246,40 @@ const DOCTRINE = {
     'you are approving the DELIVERED file, not the intent',
   ],
 };
+/* ---- S10/FR-12: genre pack status + rubric (skills/ is READ-ONLY input) ---- */
+export const packDir = pack => path.join(ROOT, 'skills', 'create', pack);
+export function packStatus(pack) {
+  if (!pack || !/^[a-z0-9][a-z0-9-]*$/.test(pack)) return null;
+  const f = path.join(packDir(pack), 'STATUS.json');
+  try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; }
+}
+export const packOf = tl => tl?.genre ?? (tl?.backend === 'hyperframes' ? 'motion-graphics' : null);
+// `### rubric` checkboxes: unchecked items become checklist lines (kind: rubric).
+// Checked [x] items are already graduated and are skipped. No writes to skills/.
+export function rubricFor(pack) {
+  if (!pack) return [];
+  const f = path.join(packDir(pack), 'EVALS.md');
+  if (!fs.existsSync(f)) return [];
+  const out = [];
+  let inRubric = false;
+  for (const raw of fs.readFileSync(f, 'utf8').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (/^###\s+rubric\b/i.test(line)) { inRubric = true; continue; }
+    if (inRubric && /^#{1,6}\s/.test(line)) { inRubric = false; continue; }
+    if (!inRubric) continue;
+    const m = /^-\s\[([ xX])\]\s+(.+)$/.exec(line);
+    if (m && m[1] === ' ') out.push({ item: m[2].trim(), kind: 'rubric', ref: pack });
+  }
+  return out;
+}
+// Non-blocking banner for `new --genre <pack>` when the pack is still draft.
+export function draftPackBanner(pack) {
+  const s = packStatus(pack);
+  return s?.status === 'draft'
+    ? `astalene: genre pack "${pack}" is draft — rubric is advisory; proven packs: motion-graphics (pilot promo-videocraft)`
+    : null;
+}
+
 export const doctrineFor = stage => [...(DOCTRINE[stage] ?? [])];
 export const buildChecklist = (stage, findings = []) => [
   ...findings.map(f => (typeof f === 'string' ? { item: f, kind: 'derived' } : { kind: 'derived', ...f })),

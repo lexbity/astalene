@@ -198,6 +198,15 @@ engine/: seek-render.mjs  stills.mjs  contact-sheet.mjs  probe.mjs  check.mjs  q
          compile.mjs + templates/scene-{seek,hyperframes}.html (board -> scaffolds)
          filmcraft-assemble.mjs (Plan v3 + assemble check)  edit-resolve.mjs (word anchors)
          assemble-plan.mjs (deprecated read-only v2 shim)
+status codes: `status.gate|status.cues|status.critic|status.style|status.assembly|status.net|status.pack|status.adoption-*`
+in the fixed order gates → cues → critic → style → assembly → net → packs → adoption.
+Genre packs declare `skills/create/<pack>/STATUS.json` (proven/pilot/draft); `EVALS.md`
+`### rubric` checkboxes flow into packets as `rubric.*` checklist items (kind `rubric`).
+`scripts/docs-parity.sh` checks the verb/code surface (NFR-12). Explicit absences:
+no dashboards, no engine-side ASR/TTS, no critic session-separation enforcement,
+no multi-host locking, no automated dip-based music selection, no transition
+generation, no expanded color management.
+
 tests:  npm test   (engine/test/ — gates lifecycle, provenance, pins, board doctrine,
          findings envelopes, probe/qc-motion/check/review-video --json, status, ff API)
 gates:  bash scripts/gates.sh   (structural grep gates, run in CI)

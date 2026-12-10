@@ -18,7 +18,7 @@ and is gitignored, so nothing a clean clone needs may live there.
 | 5 | Prover | `node engine/check.mjs <fixture>/index.html --json` → `check.order` info `5 probes identical across 5 render orders`, zero errors. |
 | 6 | Probe + sheet | `probe.mjs --expect width:1920,height:1080,fps:30,dur:6,faststart:yes --json` → zero findings, `codec h264`, `pix_fmt yuv420p`, `color_space bt709`, `color_primaries bt709`, `faststart true` on both fixtures; `contact-sheet.mjs --frames 12` produced sheets on both. |
 | 7 | Frame diff | See §3: one metadata byte, decoded frames identical. |
-| 8 | Full suite | `npm test` (185 tests green, 63–66 s), `eslint .`, `bash scripts/gates.sh` (25 ok with S7 gates), `node bin/astalene.mjs doctor --json` (see `devdocs/plans/notes/acceptance-run.md`). |
+| 8 | Full suite | `npm test` (185 tests green, 63–66 s), `eslint .`, `bash scripts/gates.sh` (25 ok with S7 gates), `node bin/astalene.mjs doctor --json` (see `docs/plans/notes/acceptance-run.md`). |
 
 ## 2. Release-notes diff (upstream GitHub releases v0.10.26/27/28)
 

@@ -189,7 +189,7 @@ test('plan --net: seek scene steps carry --net, the batch passes it through, not
   assert.deepEqual(p.net_skipped ?? [], [], 'seek scenes are nettable - nothing skipped');
 });
 
-test('plan --net: hyperframes scenes are honestly named in net_skipped, never silently unrecorded', async t => {
+test('plan --net: hyperframes scenes are honestly named in net_skipped, never silently unrecorded', async () => {
   const d = tmp();
   const { sceneSteps } = await import('../plan-build.mjs');
   const tl = { project: 'x', backend: 'hyperframes', format: { width: 320, height: 180, fps: 30, duration: 4 },

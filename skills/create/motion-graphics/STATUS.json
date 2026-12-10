@@ -1,0 +1,11 @@
+{
+  "name": "motion-graphics",
+  "status": "proven",
+  "pilots": [
+    "promo-videocraft"
+  ],
+  "description": "Brand intake + motion grammar + house rules; JSON canonical (style/MOTION.json, brand.json) with one-way MOTION.md render.",
+  "rubric_source": "skills/create/motion-graphics/SKILL.md",
+  "notes": "Pilot 2026-12-08; S7 style pack gives the house rules mechanical teeth.",
+  "updated": "2026-12-09"
+}

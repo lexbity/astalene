@@ -1,0 +1,9 @@
+{
+  "name": "music-direction",
+  "status": "draft",
+  "pilots": [],
+  "description": "Diegetic/non-diegetic scoring, cadence and mix decisions; human picks from --dips reports.",
+  "rubric_source": "",
+  "notes": "No automated music selection by design.",
+  "updated": "2026-12-09"
+}

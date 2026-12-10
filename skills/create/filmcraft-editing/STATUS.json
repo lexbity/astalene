@@ -1,0 +1,9 @@
+{
+  "name": "filmcraft-editing",
+  "status": "draft",
+  "pilots": [],
+  "description": "Human-scale edit over filmcraft MCP: trim/ripple/roll, transitions, audio rides, interchange.",
+  "rubric_source": "skills/backends/filmcraft/SKILL.md",
+  "notes": "Filmcraft capability probe in probes/filmcraft/NOTES.md.",
+  "updated": "2026-12-09"
+}

@@ -264,6 +264,9 @@ function buildRequest(events, st) {
   const checklist = G.buildChecklist(stage, findings);
   if (evidence) for (const f of evidence.env.findings.filter(x => x.severity === 'warn' || x.severity === 'error'))
     checklist.push({ kind: 'derived', ref: f.code, item: `${f.code}: ${f.message} → ${f.fix}` });
+  // S10/FR-12: genre-pack EVALS rubric lines join the packet as kind=rubric.
+  // Skills are read-only inputs — the engine never writes into skills/.
+  for (const r of G.rubricFor(G.packOf(tl))) checklist.push(r);
   const packetJson = {
     tool: 'astalene-gates', stage, n, name, built_at: at(),
     // Q4: the requirement binds at REQUEST time; pre-upgrade packets lack the field

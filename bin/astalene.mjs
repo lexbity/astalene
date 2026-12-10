@@ -58,7 +58,7 @@ const pageOf = dir => path.join(path.resolve(dir), tl(dir)?.source?.page ?? 'ind
    tools: [{name, args}]. Each tool runs with --json; its envelope is schema-
    validated before any finding reaches the status view. A PATH override
    `vc-<name>` lets tests (and operators) substitute a tool honestly. */
-const STATUS_SCRIPTS = { probe: 'probe.mjs', 'qc-motion': 'qc-motion.mjs', 'board-import': 'board-import.mjs' };
+const STATUS_SCRIPTS = { probe: 'probe.mjs', 'qc-motion': 'qc-motion.mjs', 'board-import': 'board-import.mjs', 'style-lint': 'style-lint.mjs' };
 function toolCommand(name) {
   const alias = `vc-${name}`;
   const hit = (process.env.PATH ?? '').split(path.delimiter)
@@ -127,7 +127,40 @@ function statusTools(dir) {
     tools.push({ name: 'probe', args: [video] });
     tools.push({ name: 'qc-motion', args: [video] });
   }
+  // style-lint is summarized separately (below): its ASK-ME errors are an
+  // adoption gap on fresh projects, not a failure of the status command.
   return tools;
+}
+/* ---- S10: consolidated view sections (read-only, no MCP, no writes) ---- */
+function criticStatus(dir, stage) {
+  const p = path.join(dir, 'out', `critic-evidence.${stage}.json`);
+  if (!fs.existsSync(p)) return { stage, state: 'missing' };
+  let env;
+  try { env = JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return { stage, state: 'invalid' }; }
+  if (!F.validateEnvelope(env).ok) return { stage, state: 'invalid' };
+  const cur = G.evidenceInputs(dir, stage);
+  const same = env.inputs?.master_sha256 === cur.master_sha256
+    && env.inputs?.board_sha256 === cur.board_sha256
+    && F.canonicalJson(env.inputs?.pages ?? []) === F.canonicalJson(cur.pages);
+  return { stage, state: same ? 'fresh' : 'stale' };
+}
+function assemblyStatus(dir) {
+  const rp = path.join(dir, 'out', 'assemble-report.json');
+  if (!fs.existsSync(rp)) return { state: 'missing' };
+  const r = JSON.parse(fs.readFileSync(rp, 'utf8'));
+  return { state: 'present', verdict: r.verdict ?? 'red', steps: (r.steps ?? []).length };
+}
+function netStatus(dir) {
+  const root = path.join(dir, 'net');
+  if (!fs.existsSync(root)) return { records: 0, incomplete: 0 };
+  let records = 0, incomplete = 0;
+  for (const d of fs.readdirSync(root)) {
+    const p = path.join(root, d);
+    if (!fs.statSync(p).isDirectory()) continue;
+    if (fs.existsSync(path.join(p, 'manifest.json'))) records++;
+    if (fs.existsSync(path.join(p, '.incomplete'))) incomplete++;
+  }
+  return { records, incomplete };
 }
 // S5: print the plan (execute nothing). --json gives the machine-readable Plan v3.
 function printPlan(plan, json) {
@@ -274,13 +307,6 @@ switch (cmd) {
     const st = G.derive(events);
     const findings = collectFindings(dir, statusTools(dir));
     const cues = cuesSummary(dir, t);
-    const extraFindings = [
-      ...adoptionFindings(dir, t),
-      ...(cues ? [F.finding('status.cues', 'info',
-        `cues: ${cues.n} cues · ${cues.verified} verified · ${cues.miss} miss · ${cues.manual} manual`,
-        'run: astalene cues <dir> verify for acoustic cue offsets',
-        { evidence: { ...cues } })] : []),
-    ];
     const gateFindings = G.STAGES.map(s => F.finding('status.gate', 'info',
       `${s}: ${st[s].state === 'request' ? `staged ${st[s].packet} - awaiting human` : st[s].state}${st[s].approvedAt ? ' ' + st[s].approvedAt : ''}`,
       'see: astalene gates <dir> status', { at: s, evidence: {
@@ -288,8 +314,45 @@ switch (cmd) {
         verdict: st[s].lastVerdict?.decision ?? null,
         verdict_override: st[s].verdictOverride?.note ?? null,
       } }));
+    // S10/FR-13 fixed section order: gates -> cues -> critic -> style -> assembly
+    // -> net -> packs -> adoption. All sections are data in --json envelopes.
+    const critic = ['look', 'final'].map(s => criticStatus(dir, s));
+    const styleF = collectFindings(dir, [{ name: 'style-lint', args: [dir] }]);
+    const style = { errors: styleF.filter(f => f.severity === 'error').length,
+      warns: styleF.filter(f => f.severity === 'warn').length,
+      waived: styleF.filter(f => f.evidence?.waived_by).length };
+    const assembly = assemblyStatus(dir);
+    const net = netStatus(dir);
+    const pack = G.packOf(t), packDoc = G.packStatus(pack), packRubric = G.rubricFor(pack);
+    const packMissing = !!pack && !packDoc;
+    const sectionFindings = [
+      ...gateFindings,
+      ...(cues ? [F.finding('status.cues', 'info',
+        `cues: ${cues.n} cues · ${cues.verified} verified · ${cues.miss} miss · ${cues.manual} manual`,
+        'run: astalene cues <dir> verify for acoustic cue offsets', { evidence: { ...cues } })] : []),
+      ...critic.map(c => F.finding('status.critic', c.state === 'stale' ? 'warn' : 'info',
+        `critic ${c.stage}: ${c.state}`, c.state === 'fresh' ? 'none needed' : `run: astalene critic ${dir} ${c.stage}`,
+        { at: c.stage, evidence: c })),
+      F.finding('status.style', 'info', `style: ${style.errors} error(s), ${style.warns} warn(s), ${style.waived} waived`,
+        'run: astalene style <dir> lint --json', { evidence: style }),
+      F.finding('status.assembly', 'info',
+        `assembly: ${assembly.state === 'missing' ? 'no report' : `${assembly.verdict} (${assembly.steps} steps)`}`,
+        assembly.state === 'missing' ? 'execute the filmcraft plan, write out/assemble-report.json' : 'none needed',
+        { evidence: assembly }),
+      F.finding('status.net', 'info', `net: ${net.records} record(s), ${net.incomplete} incomplete`,
+        net.incomplete ? 'a crashed record blocks replay; re-record cleanly' : 'none needed', { evidence: net }),
+      F.finding('status.pack', 'info',
+        `pack: ${pack ?? 'none'} (${packDoc?.status ?? 'missing'}), ${packRubric.length} rubric item(s)`,
+        'none needed', { at: pack ?? 'none', evidence: { pack, status: packDoc?.status ?? null, rubric: packRubric.length } }),
+      ...(packMissing ? [F.finding('pack.status-missing', 'warn',
+        `genre pack ${pack} has no STATUS.json`, `add skills/create/${pack}/STATUS.json`,
+        { at: pack, evidence: { pack } })] : []),
+      ...adoptionFindings(dir, t),
+    ];
     if (rest.includes('--json')) {
-      F.emit('status', project, [...gateFindings, ...findings, ...extraFindings], { json: true });
+      F.emit('status', project, [...sectionFindings, ...findings], { json: true,
+        extra: { sections: { gates: gateFindings.length, cues: cues ? 1 : 0, critic,
+          style, assembly, net, pack: { name: pack, status: packDoc?.status ?? null, rubric: packRubric.length } } } });
       process.exitCode = F.exitCode(findings);
       break;
     }
@@ -308,8 +371,15 @@ switch (cmd) {
     for (const p of events.filter(e => e.event === 'gen-pick'))
       console.log(`  ⭑ gen-pick ${p.batch}: picked ${[].concat(p.picked ?? []).join(', ')} [${p.origin}]`);
     if (cues) console.log(`  cues: ${cues.n} cues · ${cues.verified} verified · ${cues.miss} miss · ${cues.manual} manual (${cues.grid})`);
-    const all = [...findings, ...extraFindings.filter(f => f.code !== 'status.cues')];
-    if (all.length) F.emit('status', project, all, { json: false });
+    else console.log('  cues: none');
+    for (const c of critic) console.log(`  critic: ${c.stage} ${c.state}`);
+    console.log(`  style: ${style.errors} error(s), ${style.warns} warn(s), ${style.waived} waived`);
+    console.log(`  assembly: ${assembly.state === 'missing' ? 'no report' : `${assembly.verdict} (${assembly.steps} steps)`}`);
+    console.log(`  net: ${net.records} record(s), ${net.incomplete} incomplete`);
+    console.log(`  pack: ${pack ?? 'none'} (${packDoc?.status ?? 'missing'}), ${packRubric.length} rubric item(s)`);
+    for (const f of sectionFindings.filter(x => x.code.startsWith('status.adoption-')))
+      console.log(`  adoption: ${f.code}: ${f.message}`);
+    if (findings.length) F.emit('status', project, findings, { json: false });
     else console.log('  findings: none (clean)');
     process.exitCode = F.exitCode(findings);
     break;

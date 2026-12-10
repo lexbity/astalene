@@ -9,6 +9,12 @@ description: >
 
 # astalene explainer genre
 
+**IR default:** `audio.sync.grid: word` (from `astalene new --genre explainer`,
+`config/genre-defaults.json`). Word timings are the declared substrate — never
+measure this genre against a beat grid. `review-video`/`cues verify` use the
+declared grid; a missing transcript is `sync.words-missing`, not a global fallback.
+The pack rubric lives in `EVALS.md` and flows into gate checklists (`kind: rubric`).
+
 ## Pipeline
 
 ```

@@ -155,4 +155,25 @@ else
   bad "S9 assembly surface is incomplete"
 fi
 
+# --- S10: pack status data + rubric plumbing + docs parity ---
+n=$(ls skills/create/*/STATUS.json 2>/dev/null | wc -l)
+[ "$n" -ge 7 ] && ok "seven genre-pack STATUS.json files present ($n)" || bad "genre-pack status files missing ($n)"
+if test -f schemas/pack-status.schema.json && test -f skills/create/explainer/EVALS.md && test -f skills/create/vertical/EVALS.md; then
+  ok "pack status schema + explainer/vertical rubrics present"
+else
+  bad "S10 pack/rubric files missing"
+fi
+n=$(grep -c "rubric" engine/gates-lib.mjs 2>/dev/null || true)
+[ "${n:-0}" -ge 3 ] && ok "rubricFor parser wired into gates-lib ($n)" || bad "rubric parser missing"
+if grep -q "rubricFor" engine/gates.mjs && grep -q "draftPackBanner" engine/init.mjs && grep -q "status.critic" bin/astalene.mjs && grep -q "status.pack" bin/astalene.mjs; then
+  ok "rubric checklists, draft banner and consolidated status wired"
+else
+  bad "S10 integration incomplete"
+fi
+if bash scripts/docs-parity.sh >/dev/null 2>&1; then
+  ok "docs/behavior parity (verbs, code namespaces, explicit absences)"
+else
+  bad "docs-parity.sh failed"
+fi
+
 exit "$bad"

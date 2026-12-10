@@ -24,6 +24,7 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: bash scripts/gates.sh
+      - run: bash scripts/docs-parity.sh
 
   smoke:
     runs-on: ubuntu-latest

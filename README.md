@@ -202,6 +202,32 @@ warnings, and `../` escapes / absolute references are `compile.ownership` errors
 tree + IR diff as JSON; `scene-build` refuses a stale manifest
 (`compile.stale-manifest`). Authoring rules: `skills/core/SCENE-CONTRACT.md`.
 
+## Finding-code namespaces (v0.4)
+
+Every instrument emits `{tool, findings:[{code,severity,message,fix,at?,evidence?}]}`
+on `--json`; exit 1 iff any `error`. Codes are `namespace.metric`:
+
+- `probe.*` codec/pix_fmt/BT.709/fps/duration/faststart/loudness expectations
+- `board.*` sheet doctrine (overlap, gap, budget, ceiling, staleness)
+- `motion.*` density windows; `check.*` determinism prover + net records
+- `sync.*` declared substrate measurement; `cues.*` intent/resolution/verification
+- `critic.*` numeric evidence (frozen-run, pops, boundary, seam); `style.*` house rules
+- `status.*` consolidated daily view; `plan.*` execution/parity; `scene.*` batch renders
+- `compile.*` scaffolds/drift/boundaries/ownership; `assemble.*` report ⊨ plan
+- `edit.*` word-anchored trims; `pack.*` genre-pack status
+- `pick.*` structured concept picks; `lock.*` project lock; `ledger.*` append health
+- `verdict.*` fresh-critic judgment events chained to packets
+
+## Explicit absences (stated, not padded)
+
+- **No dashboards/metrics pipeline** — findings envelopes + status + step logs only.
+- **No engine-side ASR/TTS** — word timings are external artifacts with hashes.
+- **No critic session-separation enforcement** — doctrine + provenance only.
+- **No multi-host locking** — local FS, one operator.
+- **No automated music selection by dips** beyond the `--dips` report.
+- **No crossfade/transition generation** — IR `transition` is data only.
+- **No color-management expansion** (LUT pipelines, ACES) — filmcraft-side doctrine.
+
 ## Usage
 
 ```bash

@@ -1,0 +1,9 @@
+{
+  "name": "explainer",
+  "status": "draft",
+  "pilots": [],
+  "description": "Narrated explainer: script -> local TTS -> word timings -> cues; speech-vs-script QA.",
+  "rubric_source": "skills/create/explainer/EVALS.md",
+  "notes": "S10 rubric: speech drift, silence, small text, loudness.",
+  "updated": "2026-12-09"
+}
