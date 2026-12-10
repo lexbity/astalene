@@ -80,7 +80,7 @@ test('replay offline: AST_NO_NET=1 passes and the replay render is byte-identica
   assert.equal(sha(path.join(d, 'out', 'replay.mp4')), sha(path.join(d, 'out', 'off.mp4')));
 });
 
-test('net miss: two missing records => two check.net-miss entries with URL + first_seen_t', t => {
+test('net miss: two missing records => two check.net-miss entries with URL + run-relative first_seen_s', t => {
   if (!can) return t.skip('ffmpeg and chromium needed');
   const d = fresh();
   // two distinct fetched URLs (a page-content change is recorded afresh first)
@@ -98,8 +98,31 @@ test('net miss: two missing records => two check.net-miss entries with URL + fir
   const env = assertEnvelope(r.stdout, 'misses');
   const misses = env.findings.filter(f => f.code === 'check.net-miss');
   assert.equal(misses.length, 2, JSON.stringify(misses.map(m => m.message)));
-  assert.ok(misses.every(m => m.evidence.url && m.evidence.first_seen_t));
+  // defect #9: run-relative seconds, not wallclock — deterministic evidence
+  assert.ok(misses.every(m => m.evidence.url && typeof m.evidence.first_seen_s === 'number'
+    && m.evidence.first_seen_s >= 0 && m.evidence.first_seen_s < 600),
+    JSON.stringify(misses.map(m => m.evidence)));
   assert.doesNotMatch(misses.map(m => m.evidence.url).join(' '), /XYZ/); // redacted in findings too
+});
+
+test('net --no-strict: oversized body downgrades to warn and the record still finalizes (defect #9)', t => {
+  if (!can) return t.skip('ffmpeg and chromium needed');
+  const big = 'x'.repeat(5 * 1024 * 1024 + 1024); // just over the 5 MiB body cap
+  const d = fresh();
+  fs.writeFileSync(path.join(d, 'data', 'tones.json'), big);
+  const strict = check(d, ['--record']);
+  assert.equal(strict.status, 1);
+  const envStrict = assertEnvelope(strict.stdout, 'too large strict');
+  assert.equal(hasCode(envStrict, 'check.net-too-large', 'error'), true);
+  assert.equal(fs.existsSync(path.join(netDir(d), 'manifest.json')), false, 'strict record is NOT finalized');
+  const d2 = fresh();
+  fs.writeFileSync(path.join(d2, 'data', 'tones.json'), big);
+  const lenient = check(d2, ['--record', '--no-strict']);
+  const envLenient = assertEnvelope(lenient.stdout, 'too large lenient');
+  assert.equal(hasCode(envLenient, 'check.net-too-large', 'warn'), true);
+  assert.equal(hasCode(envLenient, 'check.net-too-large', 'error'), false);
+  assert.ok(fs.existsSync(path.join(netDir(d2), 'manifest.json')), 'lenient record still finalizes');
+  assert.equal(fs.existsSync(path.join(netDir(d2), '.incomplete')), false);
 });
 
 test('page bump: check.net-stale refuses replay of a record for older page content', t => {
@@ -151,4 +174,18 @@ test('NFR-5: --net replay overhead <= 25% vs --net off (3 runs each; local targe
   const mean = xs => xs.reduce((a, b) => a + b, 0) / xs.length;
   const overhead = mean(replay) / Math.max(1, mean(off)) - 1;
   assert.ok(overhead <= 0.25, `replay overhead ${(overhead * 100).toFixed(1)}% (off ${mean(off).toFixed(0)}ms, replay ${mean(replay).toFixed(0)}ms)`);
+});
+
+/* ---- defect #7: a fatal pageerror must still finalize the net context ---- */
+test('pageerror during record: exits 1 but finalizes the record (no .incomplete wedge)', t => {
+  if (!can) return t.skip('ffmpeg and chromium needed');
+  const d = fresh();
+  fs.appendFileSync(page(d), '<script>throw new Error("boom")</script>\n');
+  const r = render(d, 'out.mp4', 'record');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /pageerror|boom/);
+  const dir = netDir(d);
+  assert.ok(fs.existsSync(path.join(dir, 'manifest.json')), 'record must finalize despite the page error');
+  assert.equal(fs.existsSync(path.join(dir, '.incomplete')), false,
+    'a bare exit() used to leave the sentinel - every future replay would refuse');
 });

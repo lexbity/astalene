@@ -243,6 +243,15 @@ function buildRequest(events, st) {
       artifacts.push({ role: 'probe', path: `packets/${name}/probe.json`, hash: G.sha256File(path.join(pktDir, 'probe.json')) });
       findings.push(`probe: ${report.width}x${report.height}@${report.fps} ${report.duration}s, ${report.lufs != null ? report.lufs + ' LUFS' : 'no audio'}, tp ${report.true_peak ?? 'n/a'}, faststart ${report.faststart ? 'yes' : 'NO'}`);
     });
+    // S9: assembly evidence is a DERIVED packet finding (data, never stdout scraping).
+    // A red/missing report is visible as an error checklist item the human must
+    // disposition - it does not silently stage a "clean" final.
+    const ae = collectJson('filmcraft-assemble.mjs', [dir, 'check']);
+    if (ae?.env) {
+      for (const f of ae.env.findings) findings.push(
+        `${f.severity === 'error' ? 'ERROR' : f.severity === 'warn' ? 'WARN' : 'assemble'}: ${f.code} — ${f.message} → ${f.fix}`);
+      findings.push(`assemble verdict: ${ae.env.verdict ?? (ae.status ? 'red' : 'green')} (report ⊨ plan)`);
+    } else findings.push(`ERROR: assemble check could not run - verify: astalene assemble ${dirArg} check`);
   }
 
   // S4: copy the critic's evidence into the packet and hash-bind it there
@@ -528,5 +537,7 @@ async function main() {
 try { checkEnv(); await main(); }
 catch (e) {
   console.error('gates: ' + (e?.message ?? String(e)));
-  process.exitCode = e instanceof CliError ? e.code : 1;
+  // CliError carries a numeric exit code; gates-lib's cliError carries a string
+  // FINDING code (lock.busy…) — a string must never become process.exitCode.
+  process.exitCode = typeof e?.code === 'number' ? e.code : 1;
 }

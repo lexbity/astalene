@@ -90,6 +90,21 @@ code. Waivers are named + reasoned in MOTION.json: the finding becomes `info` wi
 `waived_by`, so no exception is silent. Taste is never linted — that stays with the
 human and the fresh critic.
 
+## Assembly v3 (S9)
+
+`astalene assemble <dir> plan` generates `assemble-plan.json` v3: relative paths,
+intermediate/audio hashes, verify blocks on every whitelisted step
+(`media_import`, `command_run` of whitelisted ids, `render_preview`) and a review
+matrix at every cut ±1 frame. The **agent** executes those steps over filmcraft MCP
+and writes `out/assemble-report.json` with *observed* values; the engine never
+calls MCP. `astalene assemble <dir> check` validates report ⊨ plan (every step ok,
+verify observed within board-derived tolerances, artifact hashes, current IR hash)
+and `gates request final` promotes those findings into the packet checklist.
+Word-anchored trims come from `board.xlsx#edit` via `astalene edit <dir> resolve`
+into generated `edit-resolved.json` (transcript sha256 pinned); a changed
+transcript is an error, never silent drift. Legacy v2 plans are read-only through
+`engine/assemble-plan.mjs` (`assemble.legacy-plan` info).
+
 ## Compile (stage 3.5, S8)
 
 After the board gate, `astalene compile <dir>` mechanically turns `board.json`
@@ -153,12 +168,14 @@ See `skills/backends/comfyui`.
 ## Command surface
 
 ```
-astalene new|lint|check|stills|draft|master|probe|sheet|qc|gates|plan|board|status|cues|critic|style|compile|migrate|setup|workspace|agents|doctor
+astalene new|lint|check|stills|draft|master|probe|sheet|qc|gates|plan|board|status|cues|critic|style|compile|assemble|edit|migrate|setup|workspace|agents|doctor
 gates subcommands: status|request|approve|reject|require|pick|verdict|migrate   (see README "Gates")
 cues:    cues <dir> resolve|verify|check|migrate            (S3 cue contract)
 critic:  critic <dir> <stage>                               (S4: evidence -> request -> verdict -> approve)
 style:   style <dir> lint|render [--json]                   (S7: house-rules findings / MOTION.md render)
 compile: compile <dir> [--verify] [--force] [--dry-run] [--json]  (S8: board -> scene scaffolds + IR merge)
+assemble: assemble <dir> plan|check [--dry-run] [--json]        (S9: plan/report, engine never drives MCP)
+edit:    edit <dir> resolve|check [--json] [--force]            (S9: word-anchored trims)
          scene authoring: skills/core/SCENE-CONTRACT.md (one scene folder per agent)
 plan:    plan <dir> --mode draft|master|assemble [--json]   # print Plan JSON, execute nothing
          draft|master <dir> --dry-run [--json]              # same plan; --net record|replay|off on renders
@@ -179,6 +196,8 @@ engine/: seek-render.mjs  stills.mjs  contact-sheet.mjs  probe.mjs  check.mjs  q
          scene-build.mjs (batch, consumes plan scene_steps, IR-clean)
          style-lint.mjs (house rules)  style-render.mjs (MOTION.md)  config/{tone-cells,house-rules}.json
          compile.mjs + templates/scene-{seek,hyperframes}.html (board -> scaffolds)
+         filmcraft-assemble.mjs (Plan v3 + assemble check)  edit-resolve.mjs (word anchors)
+         assemble-plan.mjs (deprecated read-only v2 shim)
 tests:  npm test   (engine/test/ — gates lifecycle, provenance, pins, board doctrine,
          findings envelopes, probe/qc-motion/check/review-video --json, status, ff API)
 gates:  bash scripts/gates.sh   (structural grep gates, run in CI)

@@ -9,7 +9,7 @@
 // Findings: motion.low-window (warn), motion.slideshow (warn), motion.no-samples (error).
 // motionSeries + windowStats are exported for the S4 critic frozen-run collector.
 import { pathToFileURL } from 'node:url';
-import { decodeSeries } from './ff.mjs';
+import { argpos, decodeSeries } from './ff.mjs';
 import { emit, exitCode, finding, projectFromPath } from './findings.mjs';
 
 export function motionSeries(file, { fps = 4 } = {}) {
@@ -66,7 +66,8 @@ function collect(file, opts) {
 export function main(argv = process.argv.slice(2), stream = process.stdout) {
   const json = argv.includes('--json');
   const opt = (n, d) => { const i = argv.indexOf('--' + n); return i >= 0 ? +argv[i + 1] : d; };
-  const pos = argv.filter((a, i) => !a.startsWith('--') && !(argv[i - 1]?.startsWith('--')));
+  // value flags eat their value; boolean flags eat nothing (so `--json f.mp4` finds f.mp4)
+  const pos = argpos(argv, { valueFlags: ['--windows', '--fps', '--threshold-factor', '--min-run'], boolFlags: ['--json'] });
   const file = pos[0];
   if (!file) { console.error('qc-motion: usage: qc-motion.mjs <video> [--windows 8] [--fps 4] [--threshold-factor 0.25] [--min-run 0] [--json]'); return 2; }
   const opts = {

@@ -71,6 +71,14 @@ function isStale(holder) {
   const age = Date.now() - Date.parse(holder.at);
   return dead && Number.isFinite(age) && age > 60000;
 }
+// A lock dir with NO readable holder record: the previous winner was killed
+// between mkdir and the holder write. Without this branch every later mutation
+// burns the full timeout then lock.busy forever - recoverable only by hand.
+// The 60s dir-age grace covers the normal mkdir->write window of a live winner.
+function orphaned(lock) {
+  try { return Date.now() - fs.statSync(lock).mtimeMs > 60000; }
+  catch { return false; }
+}
 export async function withLock(dir, cmd, fn, { timeoutMs = 120000 } = {}) {
   const lock = path.join(dir, LOCK_DIR);
   const deadline = Date.now() + timeoutMs;
@@ -81,6 +89,11 @@ export async function withLock(dir, cmd, fn, { timeoutMs = 120000 } = {}) {
       const holder = readHolder(lock);
       if (holder && isStale(holder)) {
         console.warn(`gates: stealing stale lock from pid ${holder.pid} (${holder.cmd})`);
+        fs.rmSync(lock, { recursive: true, force: true });
+        continue;
+      }
+      if (!holder && orphaned(lock)) {
+        console.warn(`gates: stealing orphaned lock (no holder record) in ${lock}`);
         fs.rmSync(lock, { recursive: true, force: true });
         continue;
       }

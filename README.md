@@ -173,6 +173,23 @@ becomes `info` with `waived_by` and is listed in the envelope — never a silent
 pass. Taste is never linted, and project JS is never executed (`--help` states
 the precision policy). Fixture: `examples/fixture-style`.
 
+## Assembly v3 + word-anchored trims (`assemble`, `edit`)
+
+`astalene assemble <dir> plan` emits a v3 plan (relative paths, per-step verify
+blocks, whitelisted tools, board-derived duration/clip-order expectations, cut
+matrix). The agent runs it over filmcraft MCP and writes
+`out/assemble-report.json`; `astalene assemble <dir> check` validates the report
+against the plan (steps, verifies, artifact hashes, current IR hash) and refuses
+red/missing evidence. `assemble plan --dry-run` prints the plan without writing.
+The engine never calls MCP. A v2 plan loads read-only via the deprecated
+`engine/assemble-plan.mjs` shim (`assemble.legacy-plan`).
+
+`astalene edit <dir> resolve` reads `board.xlsx#edit` and resolves intent anchors
+(`word:'regex'±Nf`, `onset:t±Nf`, `beat:±N`, seconds) against
+`audio/<scene>.words.json` into generated `edit-resolved.json`, recording each
+transcript sha256; `edit check` catches stale intent/transcripts. Word not found
+is an error (`edit.word-not-found`), never a guessed frame.
+
 ## Compile (board → scenes)
 
 `astalene compile <dir>` creates one scaffold folder per board section
@@ -202,6 +219,8 @@ node bin/astalene.mjs cues <project-dir> resolve|verify|check|migrate --json
 node bin/astalene.mjs critic <project-dir> look --json
 node bin/astalene.mjs style <project-dir> lint|render --json
 node bin/astalene.mjs compile <project-dir> [--verify] [--force] [--dry-run] --json
+node bin/astalene.mjs assemble <project-dir> plan|check [--dry-run] --json
+node bin/astalene.mjs edit <project-dir> resolve|check --json
 ```
 
 `--alpha` renders a ProRes 4444 .mov with transparency; `--fast` drafts with JPEG capture;

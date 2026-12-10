@@ -169,3 +169,25 @@ test('probe human text keeps the historical moov / probe OK anchors', t => {
   const ok = probe(gen('anchor-good.mp4', {}));
   assert.match(ok.stdout, /probe OK/);
 });
+
+/* ---- defect #8: unmeasurable expectations must fail loud, never silently pass ---- */
+test('lufs expectation on an audio-less master is an error (never a silent pass)', t => {
+  if (!hasFF) return t.skip('ffmpeg/ffprobe not available');
+  const mute = gen('mute.mp4', {}); // no audio stream at all
+  const r = probeJson(mute, 'lufs:-14±1');
+  assert.equal(r.status, 1, r.stdout);
+  const env = assertEnvelope(r.stdout, 'mute lufs');
+  assert.equal(hasCode(env, 'probe.loudness', 'error'), true);
+  assert.match(env.findings.find(f => f.code === 'probe.loudness').message, /no audio stream/);
+});
+
+test('faststart:no is enforced in both directions', t => {
+  if (!hasFF) return t.skip('ffmpeg/ffprobe not available');
+  const nofs = gen('nofs.mp4', { flags: [] }); // moov at end
+  const okR = probe(nofs, 'faststart:no');
+  assert.equal(okR.status, 0, okR.stdout + okR.stderr);
+  const good = gen('fs.mp4', {}); // -movflags +faststart (default)
+  const r = probeJson(good, 'faststart:no');
+  assert.equal(r.status, 1, r.stdout);
+  assert.equal(hasCode(assertEnvelope(r.stdout, 'faststart no'), 'probe.faststart', 'error'), true);
+});

@@ -20,6 +20,28 @@ export function py(script, args = [], opts = {}) {
   return sh('python3', [script, ...args], opts);
 }
 
+/* Positional argv extraction that knows which flags take values. The naive
+ * `filter(a => !a.startsWith('--'))` breaks on boolean flags: `--json file.mp4`
+ * hides file.mp4 because the previous token is a flag. One implementation here,
+ * consumed by qc-motion/review-video/probe, keeps argv handling uniform. */
+export function argpos(argv, { valueFlags = [], boolFlags = [] } = {}) {
+  const pos = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (boolFlags.includes(a)) continue;
+    if (valueFlags.includes(a)) { i++; continue; } // skip this flag AND its value
+    if (a.startsWith('--')) continue; // unknown boolean-ish flag: ignore, don't eat the next token
+    pos.push(a);
+  }
+  return pos;
+}
+
+/* Batch infra classification (S5/Q15): render failures are craft by default;
+ * they are INFRASTRUCTURE when the renderer could not run at all — OS-level
+ * spawn failure, or seek-render's documented infra exit (3 = browser launch). */
+export const isInfraFailure = r => !!r?.error || r?.exit === 3
+  || /ENOENT|EACCES|command not found/i.test(String(r?.error ?? ''));
+
 export function ffprobeJSON(file, args = []) {
   const r = sh('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', ...args, file]);
   return JSON.parse(r.stdout || '{}');

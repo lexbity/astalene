@@ -331,3 +331,23 @@ test('migrateLegacy: gates[] -> events, IR stripped to v0.3, contract normalized
   assert.equal(timeline.source.contract, 'hyperframes'); // contract = backend, bug fixed
   assert.equal(timeline.project, 'pilot');               // everything else untouched
 });
+
+/* ---- defect #1: orphaned lock (crash between mkdir and holder write) ---- */
+test('withLock: an ORPHANED lock dir (no holder record) is stolen after the 60s grace', async () => {
+  const dir = tmp();
+  const lock = path.join(dir, LOCK_DIR);
+  fs.mkdirSync(lock); // killed between mkdir and the holder write: no holder.json
+  const past = new Date(Date.now() - 61000);
+  fs.utimesSync(lock, past, past); // age the dir past the grace window
+  let ran = false;
+  await withLock(dir, 'after-crash', async () => { ran = true; }, { timeoutMs: 2000 });
+  assert.ok(ran, 'an orphaned lock must be stealable - it must never wedge the project');
+});
+
+test('withLock: a FRESH orphaned dir still waits - the grace protects a live mkdir->write window', async () => {
+  const dir = tmp();
+  fs.mkdirSync(path.join(dir, LOCK_DIR)); // brand new, holder not written yet
+  await assert.rejects(
+    () => withLock(dir, 'racer', async () => {}, { timeoutMs: 400 }),
+    e => e.code === 'lock.busy');
+});

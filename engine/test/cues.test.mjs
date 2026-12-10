@@ -323,3 +323,50 @@ test('migrate: legacy board.json.audio_cues -> cues.json, strip once, second run
   assert.equal(hasCode(assertEnvelope(bad.stdout, 'migrate diff'), 'cues.migrate-diff', 'error'), true);
   assert.equal(fs.existsSync(pj(d2)), false);
 });
+
+/* ---- defect #5: per-ref onsets (cues may reference different audio files) ---- */
+test('per-ref onsets: a cue referencing audio.alt resolves against alt onsets, not the bed', t => {
+  if (!can) return t.skip('ffmpeg/ffprobe and python3+numpy needed');
+  const d = fresh();
+  // a second bed with its own transients and its own clock
+  const alt = path.join(d, 'audio', 'alt.wav');
+  assert.equal(sh('python3', [SYNTH, '--out', alt, '--seed', '11', '--bpm', '90', '--bars', '2',
+    '--style', 'pulse', '--sfx', '0.5:pop']).status, 0, 'alt bed synth failed');
+  const on = sh('python3', [ONSETS, alt, '--json', '--top', '200', '--min-gap', '0.05']);
+  assert.equal(on.status, 0, on.stderr);
+  const altOnsets = JSON.parse(on.stdout).onsets;
+  // pick the strongest alt onset that has NO bed onset within ±0.25s: under the
+  // old single-ref bug this cue resolved against (or failed on) the BED's onsets
+  const bedOnsets = onsets(d);
+  const far = altOnsets.filter(o => !bedOnsets.some(b => Math.abs(b.t - o.t) <= 0.25))
+    .sort((a, b) => b.strength - a.strength)[0];
+  assert.ok(far, 'no alt onset far from bed onsets - fixture degenerate');
+  editSound(d, rows => rows.push({
+    t: far.t.toFixed(2), kind: 'sfx', event: 'alt onset hit', spec: 'second ref',
+    sync_to: `alt onset ${far.t.toFixed(2)}`, anchor: 'onset', ref: 'audio.alt',
+    near_t: far.t.toFixed(2), search_ms: 250, delta_frames: 0,
+  }));
+  assert.equal(board(d).status, 0);
+  const r = cue(d, 'resolve');
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  const doc = cuesDoc(d);
+  const altCue = doc.cues.find(c => c.event === 'alt onset hit');
+  assert.ok(altCue?.resolved, 'alt-ref cue must resolve');
+  assert.ok(Math.abs(altCue.resolved.t - far.t) <= 0.26,
+    `alt cue should land on ITS ref's onset ${far.t}, got ${altCue.resolved.t}`);
+  const bedCue = doc.cues.find(c => c.event === 'onset hit');
+  assert.ok(bedCue?.resolved, 'bed cue still resolves');
+});
+
+/* ---- defect #10a: a word anchor with neither index nor regex ---- */
+test('negative: a word anchor with no index and no regex is cues.bad-anchor, never a silent first-word match', t => {
+  if (!can) return t.skip('ffmpeg/ffprobe and python3+numpy needed');
+  const d = fresh();
+  editSound(d, rows => { const r = rows.find(r => r.event === 'word cue'); r.regex = ''; });
+  assert.equal(board(d).status, 0);
+  const r = cue(d, 'resolve');
+  assert.equal(r.status, 1);
+  const env = assertEnvelope(r.stdout, 'bad anchor');
+  assert.equal(hasCode(env, 'cues.bad-anchor', 'error'), true);
+  assert.equal(cuesDoc(d).cues.some(c => c.resolved), false); // no partial write
+});

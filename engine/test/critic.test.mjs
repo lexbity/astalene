@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { assertEnvelope, hasCode, ROOT_DIR } from './helpers.mjs';
+import { sha256File } from '../gates-lib.mjs';
 
 const BIN = path.join(ROOT_DIR, 'bin', 'astalene.mjs');
 const FIXTURE = path.join(ROOT_DIR, 'examples', 'fixture-critic');
@@ -24,7 +25,8 @@ function renderMaster(dir, variant) {
   for (let f = 0; f < N; f++) {
     const t = f / FPS;
     const buf = Buffer.alloc(W * H * 3);
-    const moving = t < 6 && !(variant === 'frozen' && t >= 2 && t < 5.5);
+    const moving = variant === 'static' ? false
+      : t < 6 && !(variant === 'frozen' && t >= 2 && t < 5.5);
     const flash = variant === 'pop' && f === Math.round(2 * FPS);
     const blackBoundary = variant === 'black' && (Math.abs(t - 2) < 1 / FPS || Math.abs(t - (2 - 1 / FPS)) < 1 / FPS);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -48,7 +50,7 @@ function renderMaster(dir, variant) {
 }
 const CACHE = can ? tmp() : null;
 const MASTERS = {};
-if (can) for (const v of ['clean', 'frozen', 'pop', 'black']) MASTERS[v] = await renderMaster(CACHE, v);
+if (can) for (const v of ['clean', 'frozen', 'pop', 'black', 'static']) MASTERS[v] = await renderMaster(CACHE, v);
 const LOOP_PAGE = (broken) => `<!doctype html><html><head><meta charset="utf-8"><style>
   html,body{margin:0}#stage{position:relative;width:160px;height:90px;background:#787878}
   #card{position:absolute;left:20px;top:20px;color:#fff}
@@ -136,7 +138,7 @@ test('black boundary: critic.boundary-black fires for matrix frames', t => {
   assert.ok(env.collectors.boundary.black.every(b => b.yavg <= 20));
 });
 
-test('cue-offsets carries cues.miss from a prior cues verify', t => {
+test('cue-offsets: a verify block bound to a DIFFERENT master is stale - warn, never carry (§6.2)', t => {
   if (!can) return t.skip('ffmpeg not available');
   const d = makeProject('clean');
   fs.writeFileSync(path.join(d, 'cues.json'), JSON.stringify({
@@ -147,11 +149,45 @@ test('cue-offsets carries cues.miss from a prior cues verify', t => {
     ] } },
   }, null, 2) + '\n');
   const r = critic(d);
+  const env = assertEnvelope(r.stdout, 'stale verify');
+  assert.equal(hasCode(env, 'cues.miss', 'error'), false, 'stale verify must NOT feed its misses into evidence');
+  assert.equal(hasCode(env, 'cues.verify-stale', 'warn'), true);
+  assert.equal(env.collectors['cue-offsets'].stale, true);
+  assert.equal(env.collectors['cue-offsets'].carried, 0);
+});
+
+test('cue-offsets: a verify block bound to THIS master carries its misses', t => {
+  if (!can) return t.skip('ffmpeg not available');
+  const d = makeProject('clean');
+  const masterSha = sha256File(path.join(d, 'out', 'draft.mp4'));
+  fs.writeFileSync(path.join(d, 'cues.json'), JSON.stringify({
+    version: '1.0', generated_from: 'board.xlsx#sound', grid: { kind: 'beat', bpm: 120, fps: 30, tolerance_frames: 2 },
+    cues: [{ id: 'c1', t: 1, kind: 'sfx', anchor: { type: 'beat' } }],
+    enrichment: { verify: { master_sha256: masterSha, results: [
+      { id: 'c1', ok: false, found_t: 1.5, off_frames: 15, verify: 'acoustic' },
+    ] } },
+  }, null, 2) + '\n');
+  const r = critic(d);
   assert.equal(r.status, 1);
-  const env = assertEnvelope(r.stdout, 'cue offsets');
+  const env = assertEnvelope(r.stdout, 'matched verify');
   assert.equal(hasCode(env, 'cues.miss', 'error'), true);
   assert.match(env.findings.find(f => f.code === 'cues.miss').fix, /shift c1 delta_frames by \+15f/);
   assert.equal(env.collectors['cue-offsets'].carried, 1);
+  assert.equal(env.collectors['cue-offsets'].stale, undefined);
+});
+
+test('S4 defect fix: an ALL-STATIC film trips frozen-run (degenerate moving-median fallback)', t => {
+  if (!can) return t.skip('ffmpeg not available');
+  const d = makeProject('static');
+  const r = critic(d);
+  assert.equal(r.status, 1);
+  const env = assertEnvelope(r.stdout, 'all-static');
+  const f = env.findings.find(x => x.code === 'critic.frozen-run');
+  assert.ok(f, 'an all-static render must fire critic.frozen-run - zero-moving median must not hide it');
+  const collector = env.collectors['frozen-run'];
+  assert.ok(collector.value >= 5.5 && collector.value <= 6.5,
+    `frozen run should cover the ~6s non-exempt span, got ${collector.value}s`);
+  assert.equal(collector.degenerate_baseline, true);
 });
 
 test('purity: running critic twice (and --force) yields byte-identical evidence', t => {

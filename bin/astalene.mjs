@@ -18,6 +18,8 @@
 //   astalene status <dir> [--json]       consolidated gates + findings ladder (S1 v1)
 //   astalene style <dir> lint|render     style pack: house rules / MOTION.md (S7)
 //   astalene compile <dir> [--verify] [--force] [--dry-run]   board -> scaffolds (S8)
+//   astalene assemble <dir> plan|check [--dry-run] [--json]  filmcraft plan/evidence (S9)
+//   astalene edit <dir> resolve|check [--json]               word-anchored trims (S9)
 //   astalene cues <dir> resolve|verify|check|migrate   cue contract (S3)
 //   astalene critic <dir> <stage>           fresh-critic evidence (S4)
 //   astalene migrate <dir>              IR 0.3->0.4 + cues migrate (idempotent)
@@ -208,6 +210,31 @@ switch (cmd) {
     }, { timeoutMs: lockMs() });
     break;
   }
+  case 'assemble': {
+    // S9: plan/check only - the agent executes over filmcraft MCP, never the engine.
+    if (!target) die('assemble <project-dir> <plan|check> [--dry-run] [--json]');
+    const sub = rest.find(a => !a.startsWith('--'));
+    if (!['plan', 'check'].includes(sub ?? '')) die('assemble <project-dir> <plan|check> [--dry-run] [--json]');
+    const flags = rest.filter(a => a !== sub);
+    if (sub === 'plan' && flags.includes('--dry-run')) run('filmcraft-assemble.mjs', [target, sub, ...flags]);
+    else if (sub === 'plan') await G.withLock(path.resolve(target), 'assemble plan', async () => {
+      process.exitCode = runCode('filmcraft-assemble.mjs', [target, sub, ...flags]);
+    }, { timeoutMs: lockMs() });
+    else run('filmcraft-assemble.mjs', [target, sub, ...flags]);
+    break;
+  }
+  case 'edit': {
+    // S9: word-anchored trims; resolve mutates edit-resolved.json, check is read-only.
+    if (!target) die('edit <project-dir> <resolve|check> [--json] [--force]');
+    const sub = rest.find(a => !a.startsWith('--'));
+    if (!['resolve', 'check'].includes(sub ?? '')) die('edit <project-dir> <resolve|check> [--json] [--force]');
+    const flags = rest.filter(a => a !== sub);
+    if (sub === 'resolve') await G.withLock(path.resolve(target), 'edit resolve', async () => {
+      process.exitCode = runCode('edit-resolve.mjs', [target, sub, ...flags]);
+    }, { timeoutMs: lockMs() });
+    else run('edit-resolve.mjs', [target, sub, ...flags]);
+    break;
+  }
   case 'compile': {
     // S8: board -> scene scaffolds + manifest + IR merge; read-only modes skip the lock.
     if (!target) die('compile <project-dir> [--verify] [--force] [--dry-run] [--json]');
@@ -329,5 +356,5 @@ switch (cmd) {
     break;
   }
   default:
-    die(`unknown command "${cmd ?? ''}" - new | lint | check | stills | draft | master | probe | sheet | qc | gates | plan | board | status | cues | critic | style | compile | migrate | setup | workspace | agents | doctor`); // gates subcommands: status|request|approve|reject|require|pick|verdict|migrate
+    die(`unknown command "${cmd ?? ''}" - new | lint | check | stills | draft | master | probe | sheet | qc | gates | plan | board | status | cues | critic | style | compile | assemble | edit | migrate | setup | workspace | agents | doctor`); // gates subcommands: status|request|approve|reject|require|pick|verdict|migrate
 }

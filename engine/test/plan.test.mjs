@@ -161,3 +161,44 @@ test('parity: plan --mode master --dry-run steps === AST_STEP_LOG of a real mast
   assert.deepEqual(logged.map(l => norm(l.cmd)), expected.steps.map(s => norm(s.argv)));
   assert.ok(fs.existsSync(path.join(d, 'out', 'video.mp4')));
 });
+
+/* ---- defect #4: --net must reach scene renders (per-scene argv, batch pass-through) ---- */
+test('plan --net: seek scene steps carry --net, the batch passes it through, nothing silently unrecorded', t => {
+  if (!can) return t.skip('ffmpeg and chromium needed');
+  const d = fresh(NET_FIXTURE); // multi-scene project is crafted like the batch test
+  const tl = JSON.parse(fs.readFileSync(path.join(d, 'timeline.json'), 'utf8'));
+  const good = fs.readFileSync(path.join(d, 'index.html'), 'utf8');
+  for (const id of ['s1', 's2']) {
+    const dir = path.join(d, 'scenes', id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'index.html'), good);
+  }
+  tl.scenes = ['s1', 's2'].map(id => ({ id, page: `scenes/${id}/index.html`, duration: 2 }));
+  tl.backend = 'seek';
+  fs.writeFileSync(path.join(d, 'timeline.json'), JSON.stringify(tl, null, 2) + '\n');
+  const p = plan(d, 'master', ['--net', 'replay']);
+  assert.equal(p.net, 'replay');
+  const batch = p.steps.find(s => s.id === 'scene:batch:master');
+  assert.ok(batch, 'multi-scene plan must have a batch step');
+  assert.ok(batch.argv.includes('--net') && batch.argv.includes('replay'),
+    `batch argv must carry --net so scene-build re-derives with net: ${batch.argv.join(' ')}`);
+  const seekSteps = (p.scene_steps ?? []).filter(s => s.argv?.some(a => String(a).endsWith('seek-render.mjs')));
+  assert.ok(seekSteps.length >= 1, 'crafted scenes must produce seek scene steps');
+  assert.ok(seekSteps.every(s => s.argv.includes('--net') && s.argv.includes('replay')),
+    'every seek scene step must carry --net');
+  assert.deepEqual(p.net_skipped ?? [], [], 'seek scenes are nettable - nothing skipped');
+});
+
+test('plan --net: hyperframes scenes are honestly named in net_skipped, never silently unrecorded', async t => {
+  const d = tmp();
+  const { sceneSteps } = await import('../plan-build.mjs');
+  const tl = { project: 'x', backend: 'hyperframes', format: { width: 320, height: 180, fps: 30, duration: 4 },
+    scenes: [{ id: 'a', page: 'scenes/a/index.html' }, { id: 'b', page: 'scenes/b/index.html', backend: 'seek' }] };
+  const steps = sceneSteps(d, 'master', tl, 'replay');
+  const hf = steps.filter(s => s.backend === 'hyperframes');
+  const seek = steps.filter(s => s.backend === 'seek');
+  assert.equal(hf.length, 1);
+  assert.equal(seek.length, 1);
+  assert.equal(hf[0].argv.includes('--net'), false, 'hyperframes CLI has no net mode');
+  assert.ok(seek[0].argv.includes('--net') && seek[0].argv.includes('replay'));
+});

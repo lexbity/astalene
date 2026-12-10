@@ -1,0 +1,25 @@
+{
+  "note": "EXTERNAL transcript fixture (per-render artifact, hash-pinned by edit-resolved.json)",
+  "words": [
+    {
+      "text": "the",
+      "start": 0,
+      "end": 0.18
+    },
+    {
+      "text": "light",
+      "start": 1.2,
+      "end": 1.45
+    },
+    {
+      "text": "finds",
+      "start": 1.5,
+      "end": 1.8
+    },
+    {
+      "text": "everything",
+      "start": 2.1,
+      "end": 2.55
+    }
+  ]
+}

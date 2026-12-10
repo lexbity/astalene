@@ -451,6 +451,7 @@ test('lock.busy: a live holder blocks a mutation and names the pid; release unbl
   fs.writeFileSync(path.join(lock, 'holder.json'), JSON.stringify({ pid: sleeper.pid, cmd: 'sleeper', at: new Date().toISOString() }));
   const r = run(d, 'request', 'brief', '--lock-timeout', '300');
   assert.notEqual(r.status, 0);
+  assert.equal(r.status, 1, 'a string CliError code (lock.busy) must map to exit 1, never garbage');
   assert.match(r.stderr, /lock\.busy/);
   assert.match(r.stderr, new RegExp(String(sleeper.pid)));
   assert.equal(fs.existsSync(path.join(d, 'packets', 'brief-001')), false); // nothing staged

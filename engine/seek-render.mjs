@@ -73,20 +73,56 @@ const server = http.createServer((req, res) => {
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const url = `http://127.0.0.1:${server.address().port}/${pageFile}`;
 
-const browser = await chromium.launch({ executablePath: exe, headless: true });
+let browser;
+try {
+  browser = await chromium.launch({ executablePath: exe, headless: true });
+} catch (e) {
+  // exit 3 = documented INFRASTRUCTURE exit (scene-build counts it toward the
+  // batch infra-abort): the renderer could not run, so this is never craft.
+  console.error(`seek-render: infra: browser launch failed: ${e.message.split('\n')[0]}`);
+  process.exit(3);
+}
+// Fatal page errors must still finalize the net context (record manifest /
+// replay miss list) before exiting — a bare process.exit() leaves an
+// .incomplete sentinel that wedges every future replay (defect #7).
+// ORDER MATTERS: netFindings runs BEFORE browser.close(), because closing the
+// browser rejects the in-flight goto; if that rejection escapes as an unhandled
+// top-level throw, node exits before the record is finalized.
+let fatalRunning = false;
+async function fatalShutdown(code, why) {
+  if (fatalRunning) return;
+  fatalRunning = true;
+  console.error(`seek-render: ${why}`);
+  process.exitCode = code;
+  const nf = await netFindings(ctx);
+  for (const f of nf) {
+    if (f.severity === 'error') console.error(`seek-render: FAIL ${f.message} [${f.code}] → ${f.fix}`);
+    else if (f.severity !== 'info') console.error(`seek-render: warn ${f.message} [${f.code}] → ${f.fix}`);
+  }
+  const exit = nf.some(f => f.severity === 'error') ? 1 : code;
+  try { await browser?.close(); } catch { /* already gone */ }
+  try { server.close(); } catch { /* already closed */ }
+  process.exit(exit);
+}
 async function openPage() {
   const p = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
-  p.on('pageerror', e => { console.error('pageerror:', e.message.split('\n')[0]); process.exitCode = 1; process.exit(1); });
+  p.on('pageerror', e => fatalShutdown(1, `pageerror: ${e.message.split('\n')[0]}`));
   p.on('console', m => m.type() === 'error' && !m.text().includes('Failed to load resource') && console.error('console:', m.text()));
   await installNet(p, ctx); // BEFORE page.goto: route interception must precede navigation
-  await p.goto(url, { waitUntil: 'load', timeout: 60000 });
-  await p.evaluate(() => document.fonts.ready);
-  await p.waitForFunction('window.READY === undefined || window.READY === true', null, { timeout: 30000 }).catch(() => {});
+  try {
+    await p.goto(url, { waitUntil: 'load', timeout: 60000 });
+    await p.evaluate(() => document.fonts.ready);
+    await p.waitForFunction('window.READY === undefined || window.READY === true', null, { timeout: 30000 }).catch(() => {});
+  } catch (e) {
+    if (!fatalRunning) throw e; // a real navigation failure, not our own shutdown
+    return null;                // fatalShutdown owns the exit from here
+  }
   return p;
 }
 
 // ---------- geometry + timeline ----------
 const probe = await openPage();
+if (!probe) await new Promise(() => {}); // fatalShutdown in flight; it owns process.exit
 const geo = await probe.evaluate(() => {
   const s = document.getElementById('stage');
   const r = s ? { w: s.offsetWidth, h: s.offsetHeight } : null;

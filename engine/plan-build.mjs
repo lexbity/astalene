@@ -45,7 +45,7 @@ function gatesSummary(dir, mode) {
 }
 
 /* ---- scene descriptors consumed by scene-build.mjs (Q15 batch semantics) ---- */
-export function sceneSteps(dir, mode, tl = readIR(dir)) {
+export function sceneSteps(dir, mode, tl = readIR(dir), netMode = 'off') {
   const fmt = tl.format ?? {}, fps = fmt.fps ?? 30;
   const out = [];
   for (const s of tl.scenes ?? []) {
@@ -55,11 +55,16 @@ export function sceneSteps(dir, mode, tl = readIR(dir)) {
     const page = s.page ? path.join(sceneDir, path.basename(s.page)) : null;
     const quality = mode === 'draft' ? 'draft' : 'looks';
     let argv = null, copy = null;
+    // net record/replay reaches SCENE renders too (defect #4): the flag is baked
+    // into each seek step's argv here so scene-build (which re-derives the plan)
+    // passes it through. hyperframes' CLI has no net mode — those steps are
+    // reported in the plan's net_skipped, never silently unrecorded.
+    const netFlags = netMode !== 'off' && backend === 'seek' ? ['--net', netMode] : [];
     if (s.asset) copy = { from: path.resolve(dir, s.asset), to: dest };
     else if (page && backend === 'hyperframes') argv = [HF, 'render', '-o', dest, '-q', quality, '--fps', String(fps)];
     else if (page) argv = [NODE, path.join(ENGINE, 'seek-render.mjs'), page, dest,
       ...(mode === 'draft' ? ['--fast'] : ['--subframes', '4']),
-      '--fps', String(fps), '--duration', String(s.duration ?? fmt.duration ?? 8)];
+      '--fps', String(fps), '--duration', String(s.duration ?? fmt.duration ?? 8), ...netFlags];
     let pageHash;
     try { pageHash = page ? sha256(fs.readFileSync(page)) : sha256(s.asset ?? s.id); } catch { pageHash = sha256(page ?? s.id ?? s.asset); }
     let assetHash = '';
@@ -97,11 +102,16 @@ export function buildPlan(projectDir, mode, { netMode = 'off' } = {}) {
   const steps = [];
   const scenes = tl.scenes ?? [];
   const multi = scenes.length > 0 && scenes.some(s => s.page || s.asset);
-  const scene_steps = multi ? sceneSteps(dir, mode, tl) : [];
+  const scene_steps = multi ? sceneSteps(dir, mode, tl, netMode) : [];
+  // honest record coverage: net cannot reach hyperframes' CLI, so name the scenes
+  const net_skipped = netMode !== 'off'
+    ? scene_steps.filter(s => s.argv && s.argv[0] === HF).map(s => s.scene) : [];
 
   if (multi) {
-    steps.push({ id: `scene:batch:${mode}`, tool: 'scene', argv: [NODE, path.join(ENGINE, 'scene-build.mjs'), dir, mode, '--json'], cwd: dir,
-      expect: { scenes: scene_steps.length } });
+    // scene-build re-derives the plan; --net must ride along (defect #4)
+    steps.push({ id: `scene:batch:${mode}`, tool: 'scene',
+      argv: [NODE, path.join(ENGINE, 'scene-build.mjs'), dir, mode, '--json', ...(netMode !== 'off' ? ['--net', netMode] : [])],
+      cwd: dir, expect: { scenes: scene_steps.length } });
     if (mode === 'draft') {
       // local concat verification gate (draft only): declarative list + ffmpeg argv
       const listFile = path.join(dir, 'out', '.concat-draft.txt');
@@ -152,12 +162,13 @@ export function buildPlan(projectDir, mode, { netMode = 'off' } = {}) {
   }
   steps.push({ id: `sheet:${mode}`, tool: 'sheet', cwd: dir, argv: [NODE, path.join(ENGINE, 'contact-sheet.mjs'), out, '--frames', '12'] });
   if (mode === 'assemble' || tl.outputs?.some(o => o.kind === 'filmcraft'))
-    steps.push({ id: 'assemble:plan', tool: 'assemble', cwd: dir, argv: [NODE, path.join(ENGINE, 'assemble-plan.mjs'), dir] });
+    steps.push({ id: 'assemble:plan', tool: 'assemble', cwd: dir, argv: [NODE, path.join(ENGINE, 'filmcraft-assemble.mjs'), dir, 'plan'] });
 
   return {
     v: 3, tool: 'astalene-plan', project: tl.project ?? path.basename(dir), mode,
     ir_hash: G.sha256File(irPath(dir)), gates: gatesSummary(dir, mode),
-    net: netMode, steps, ...(scene_steps.length ? { scene_steps } : {}),
+    net: netMode, ...(net_skipped.length ? { net_skipped } : {}),
+    steps, ...(scene_steps.length ? { scene_steps } : {}),
     est: { renders: steps.filter(s => s.tool === 'scene' || s.tool === 'render').length, wall_s_est: estimateWall(steps) },
   };
 }

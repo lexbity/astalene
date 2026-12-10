@@ -18,7 +18,7 @@ import * as F from './findings.mjs';
 import { atomicWrite, decodeWindows, ffprobeJSON, parseMetadata, sceneDetect, sh } from './ff.mjs';
 import { motionSeries } from './qc-motion.mjs';
 import { fpsOf, loadCues, readIR } from './cues.mjs';
-import { defaultMaster, evidenceInputs, evidencePath } from './gates-lib.mjs';
+import { defaultMaster, evidenceInputs, evidencePath, sha256File } from './gates-lib.mjs';
 export { evidenceInputs, evidencePath };
 
 const median = xs => {
@@ -36,7 +36,13 @@ export function frozenRun(file, { fps = 4, board = {}, dur = 0 } = {}) {
   const values = series.map(s => s.value);
   // Baseline is the median of MOVING samples: a plain median collapses to 0 when
   // >half the film is frozen, which would hide the exact defect this detects.
-  const med = median(values.filter(v => v > 0)), low = med * 0.25;
+  // ALL-static films have no moving samples at all — median-of-moving is then 0
+  // and nothing would ever trip. Fall back to an absolute YDIF noise floor
+  // (0.25 on the 0-255 signalstats scale ≈ encoder noise) so a fully static
+  // render is detected as one film-length frozen run (defect #2).
+  const moving = values.filter(v => v > 0);
+  const med = median(moving);
+  const low = med > 0 ? med * 0.25 : 0.25;
   const finalFrom = Math.max(0, dur - 2);
   // final 2 s exempt iff a board section covering t names hold/cta/end (§8.2)
   const sections = board.sections ?? [];
@@ -49,6 +55,7 @@ export function frozenRun(file, { fps = 4, board = {}, dur = 0 } = {}) {
   return {
     value: +(best / fps).toFixed(3), threshold_s: +Math.max(1.0, dur / 30).toFixed(3),
     median: +med.toFixed(4), low_threshold: +low.toFixed(4), samples: values.length,
+    moving_samples: moving.length, degenerate_baseline: moving.length === 0,
     start_t: bestStart, exempted_t: series.filter(s => exempt(s.t)).map(s => +s.t.toFixed(3)),
   };
 }
@@ -79,12 +86,22 @@ export function boundaryCollector(file, tl) {
   }
   return { frames: frames.map(t => +t.toFixed(4)), checked, black };
 }
-export function cueOffsetsCollector(dir) {
+export function cueOffsetsCollector(dir, masterPath = null) {
   const doc = loadCues(dir);
-  const results = doc?.enrichment?.verify?.results ?? null;
+  const verify = doc?.enrichment?.verify ?? null;
+  const results = verify?.results ?? null;
   const findings = [];
   if (!results) findings.push(F.finding('critic.cue-offsets', 'info', 'no cue verification yet - cue-offsets collector has nothing to carry',
     'run: astalene cues <dir> verify'));
+  // §6.2: a verify block bound to a DIFFERENT master is stale — it must count as
+  // absent, never feed its misses into evidence (defect #3). Warn, don't carry.
+  else if (masterPath && verify.master_sha256
+    && sha256File(masterPath) !== verify.master_sha256) {
+    findings.push(F.finding('cues.verify-stale', 'warn',
+      `cue verification is bound to master ${String(verify.master_sha256).slice(0, 12)}…, not this master - offsets not carried`,
+      'run: astalene cues <dir> verify against this master, then re-run the critic'));
+    return { findings, summary: { source: 'cues.json#enrichment.verify', stale: true, results: results.length, carried: 0 } };
+  }
   for (const r of (results ?? []).filter(x => x.ok === false))
     findings.push(F.finding('cues.miss', 'error', `cue ${r.id}: off ${r.off_frames} frames (carried from cues verify)`,
       `shift ${r.id} delta_frames by ${r.off_frames >= 0 ? '+' : ''}${r.off_frames}f, then re-run cues verify`,
@@ -195,7 +212,7 @@ export async function writeEvidence(dir, stage, { master, force = false } = {}) 
     'check the cut boundary: both sides of the matrix must decode to a non-black frame',
     { at: String(b.t), evidence: b }));
 
-  const cues = cueOffsetsCollector(dir);
+  const cues = cueOffsetsCollector(dir, mp);
   collectors['cue-offsets'] = cues.summary;
   findings.push(...cues.findings);
 

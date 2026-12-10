@@ -14,13 +14,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ebur128, ffprobeJSON, sh } from './ff.mjs';
+import { argpos, ebur128, ffprobeJSON, py, sh } from './ff.mjs';
 import { emit, exitCode, finding, projectFromPath } from './findings.mjs';
 
 const ENGINE = path.dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
 const json = argv.includes('--json');
-const pos = argv.filter(a => !a.startsWith('--'));
+const pos = argpos(argv, { boolFlags: ['--json'] });
 const say = s => { if (!json) console.log(s); };
 const file = pos[0];
 if (!file || !fs.existsSync(file)) { console.error('review-video: usage: review-video.mjs <video> [outdir] [--json]'); process.exitCode = 2; }
@@ -70,8 +70,8 @@ else {
   if (a) {
     const wav = path.join(outDir, 'audio.wav');
     sh('ffmpeg', ['-y', '-loglevel', 'error', '-i', file, '-vn', '-ac', '2', '-ar', '48000', wav]);
-    const py = sh('python3', [path.join(ENGINE, 'onsets.py'), wav, '--top', '40', '--min-gap', '0.25']);
-    const m = py.out.match(/onsets: ([0-9. ]+)\(/);
+    const onsetRes = py([path.join(ENGINE, 'onsets.py'), wav, '--top', '40', '--min-gap', '0.25']);
+    const m = onsetRes.out.match(/onsets: ([0-9. ]+)\(/);
     if (m) onsets = m[1].trim().split(/\s+/).map(Number);
     const loud = ebur128(file);
     lufs = loud.i; lra = loud.lra;

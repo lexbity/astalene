@@ -230,8 +230,10 @@ export function resolveCue(cue, ctx) {
       break;
     }
     case 'word': {
+      if (anchor.index == null && !anchor.regex)
+        throw cueError('cues.bad-anchor', `cue ${cue.id}: word anchor needs index or regex (an empty regex would match the first word)`);
       const m = ctx.words.find(w => anchor.index != null ? w.i === anchor.index
-        : new RegExp(anchor.regex ?? '', 'i').test(w.text));
+        : new RegExp(anchor.regex, 'i').test(w.text));
       if (!m) throw cueError('cues.anchor-unresolved', `cue ${cue.id}: word ${anchor.regex ?? anchor.index} not found`);
       t = m.start; break;
     }
@@ -251,7 +253,10 @@ function loadOnsets(dir, ref) {
     return { onsets: JSON.parse(raw).onsets ?? [], sha: sha256(raw),
       bed: { path: wavRel, sha256: fs.existsSync(path.join(dir, wavRel)) ? sha256(fs.readFileSync(path.join(dir, wavRel))) : null, onsets_ref: jsonRel } };
   }
-  const wav = rel.endsWith('.onsets.json') ? rel.replace(/\.onsets\.json$/, '') + '.wav' : rel;
+  // the wav for measurement is jsonRel with the onsets suffix swapped for .wav —
+  // recomputing from `rel` here dropped the extension (audio.alt → audio/alt),
+  // so measuring from a wav that had no cached onsets.json could never work.
+  const wav = wavRel;
   const wp = path.join(dir, wav);
   if (!fs.existsSync(wp)) return { onsets: [], sha: null, bed: null };
   const res = py(ONSETS_PY, [wp, '--json', '--top', '200', '--min-gap', '0.05']);
@@ -284,20 +289,27 @@ export function resolveCues(dir, { dryRun = false } = {}) {
 
   let changed = false;
   if (F.canonicalJson(doc.grid) !== F.canonicalJson(grid)) { doc.grid = grid; changed = true; }
+  // per-ref onset sets: cues may reference different audio files; resolving all
+  // of them against cue #1's ref silently misresolved every other ref (defect #5)
   const onsetCues = (doc.cues ?? []).filter(c => c.anchor?.type === 'onset');
-  const onsetsRes = onsetCues.length ? loadOnsets(dir, onsetCues[0].anchor.ref) : { onsets: [], sha: null, bed: null };
+  const refs = [...new Set(onsetCues.map(c => String(c.anchor?.ref ?? 'audio.bed')))];
+  const onsetsByRef = new Map(refs.map(ref => [ref, loadOnsets(dir, ref)]));
+  const bedRes = onsetsByRef.get('audio.bed') ?? onsetsByRef.get(refs[0]) ?? { onsets: [], sha: null, bed: null };
   const wordsRes = loadWords(dir);
-  if (onsetCues.length && !onsetsRes.onsets.length)
-    findings.push(F.finding('cues.onsets-missing', 'error', 'onset anchor but no onsets could be measured',
-      'add audio/bed.wav (or audio/bed.onsets.json) and re-run resolve'));
-  if (onsetsRes.bed && F.canonicalJson(doc.enrichment?.music?.bed) !== F.canonicalJson(onsetsRes.bed)) {
-    doc.enrichment ??= {}; doc.enrichment.music = { bed: onsetsRes.bed }; changed = true;
+  for (const ref of refs) if (!onsetsByRef.get(ref).onsets.length)
+    findings.push(F.finding('cues.onsets-missing', 'error', `onset anchor ref ${ref}: no onsets could be measured`,
+      `add audio for ${ref} (or a measured ${ref.replace(/\.(wav|mp3|flac|ogg|mp4)$/, '')}.onsets.json) and re-run resolve`));
+  if (bedRes.bed && F.canonicalJson(doc.enrichment?.music?.bed) !== F.canonicalJson(bedRes.bed)) {
+    doc.enrichment ??= {}; doc.enrichment.music = { bed: bedRes.bed }; changed = true;
   }
-  const ctx = { fps, grid, words: wordsRes.words, onsets: onsetsRes.onsets };
   let wouldResolve = 0;
   for (const c of doc.cues ?? []) {
+    const ref = c.anchor?.type === 'onset' ? String(c.anchor.ref ?? 'audio.bed') : null;
+    if (ref && refs.length && !onsetsByRef.get(ref)?.onsets.length) continue; // per-ref error already raised
+    const res = ref ? onsetsByRef.get(ref) : { onsets: [], sha: null };
+    const ctx = { fps, grid, words: wordsRes.words, onsets: res?.onsets ?? [] };
     const intent = { ...c }; delete intent.resolved;
-    const hash = sha256(F.canonicalJson({ intent, grid, fps, onsets_ref_sha: onsetsRes.sha, words_sha: wordsRes.sha }));
+    const hash = sha256(F.canonicalJson({ intent, grid, fps, onsets_ref_sha: res?.sha ?? null, words_sha: wordsRes.sha }));
     if (c.resolved?.by_input_hash === hash) continue;
     try {
       const r = resolveCue(c, ctx);
@@ -306,7 +318,8 @@ export function resolveCues(dir, { dryRun = false } = {}) {
     } catch (e) {
       findings.push(F.finding(e.code ?? 'cues.anchor-unresolved', 'error', e.message,
         e.code === 'cues.bpm-missing' ? 'set audio.sync.bpm (grid=beat) then astalene migrate'
-          : 'fix the anchor regex/ref/search_ms or the referenced audio, then resolve again', { at: c.id }));
+          : e.code === 'cues.bad-anchor' ? 'set anchor.regex or anchor.index in board.xlsx#sound, then resolve again'
+            : 'fix the anchor regex/ref/search_ms or the referenced audio, then resolve again', { at: c.id }));
     }
   }
   if (dryRun) findings.push(F.finding('cues.dry-run', 'info',

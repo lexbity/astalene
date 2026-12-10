@@ -18,3 +18,10 @@ measures `audio/bed.onsets.json` with `onsets.py --json`, writes
 `audio/s2.words.json`, generates `cues.json` intent via `astalene board`, and
 builds a deterministic master (`black video + bed.wav`) for `cues verify`.
 No binary artifacts are committed: the fixture is text + one xlsx.
+
+S9 extends the same workbook with an edit sheet (two word-anchored rows) and
+ships `audio/s2.words.json` (transcript fixture: `light` at 1.2 s,
+`everything` at 2.1 s). `astalene edit <dir> resolve` writes `edit-resolved.json`
+(`light+2f` → frame 38; `everything-4f` → frame 59) and records the transcript
+sha256. The cues tests overwrite this transcript in their own temp copies, so
+both slices stay independent.

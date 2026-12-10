@@ -39,7 +39,8 @@ export function netContext(mode, projectDir, pageSha, { strict = true } = {}) {
   if (mode === 'off' || !mode) return null;
   const dir = path.join(projectDir, 'net', pageSha);
   const ctx = { mode, dir, pageSha, strict, misses: [], redactions: 0, tooLarge: [], nonBody: [],
-    total: 0, count: 0, keys: new Set(), pending: [], error: null, capExceeded: false };
+    total: 0, count: 0, keys: new Set(), pending: [], error: null, capExceeded: false,
+    t0: Date.now() }; // miss timestamps are run-relative seconds, not wallclock
   // test/ops guard: with AST_NO_NET=1 only replay may run (0 outbound sockets)
   if (process.env.AST_NO_NET === '1' && mode !== 'replay') {
     ctx.error = { code: 'check.net-no-network', message: 'AST_NO_NET=1: network record/off is refused - replay only' };
@@ -122,9 +123,9 @@ export async function installNet(page, ctx) {
         body: rec.tooLarge ? '' : Buffer.from(rec.body_b64, 'base64') });
     } else {
       const missUrl = canonicalUrl(url).url;
-      // one entry per distinct URL (the prover opens many pages); first_seen_t is the first
+      // one entry per distinct URL (the prover opens many pages); first_seen_s is the first
       if (!ctx.misses.some(m => m.url === missUrl))
-        ctx.misses.push({ url: missUrl, first_seen_t: new Date().toISOString() });
+        ctx.misses.push({ url: missUrl, first_seen_s: +((Date.now() - ctx.t0) / 1000).toFixed(2) });
       await route.abort();
     }
   });
@@ -144,7 +145,10 @@ export async function netFindings(ctx) {
     return out;
   }
   if (ctx.mode === 'record') {
-    for (const t of ctx.tooLarge) out.push(finding('check.net-too-large', 'error',
+    // strict=false (check --no-strict) downgrades the body cap to a warning and
+    // still finalizes the record; strict (default, and always for masters) fails.
+    const capSev = ctx.strict ? 'error' : 'warn';
+    for (const t of ctx.tooLarge) out.push(finding('check.net-too-large', capSev,
       `response ${t.url} is ${t.bytes} bytes (> 5 MiB cap)`, 'reduce the response or split the asset'));
     if (ctx.capExceeded) out.push(finding('check.net-total-cap', 'error',
       `record dir exceeds the 64 MiB cap`, 'reduce recorded responses'));
@@ -161,8 +165,8 @@ export async function netFindings(ctx) {
     }
   }
   for (const m of ctx.misses) out.push(finding('check.net-miss', 'error',
-    `no record for ${m.url} (first seen ${m.first_seen_t})`,
+    `no record for ${m.url} (first seen +${m.first_seen_s}s into the run)`,
     're-record this page: astalene check --record, then replay',
-    { evidence: { url: m.url, first_seen_t: m.first_seen_t } }));
+    { evidence: { url: m.url, first_seen_s: m.first_seen_s } }));
   return out;
 }

@@ -142,4 +142,17 @@ else
   bad "S8 compiler surface is incomplete"
 fi
 
+# --- S9: filmcraft assembly v3 + word-anchored trims ---
+hits=$(grep -rn "'/home/" engine/filmcraft-assemble.mjs engine/edit-resolve.mjs 2>/dev/null || true)
+[ -z "$hits" ] && ok "no absolute host paths in new plan/editor modules" || bad "absolute host path leaked" "$hits"
+hits=$(grep -rn "child_process" engine/filmcraft-assemble.mjs 2>/dev/null || true)
+[ -z "$hits" ] && ok "assemble engine never drives MCP/child processes" || bad "assemble engine executes external tools" "$hits"
+hits=$(grep -n "assemble-plan.mjs" bin/astalene.mjs 2>/dev/null || true)
+[ -z "$hits" ] && ok "dispatcher routes assemble to the v3 module, not the shim" || bad "legacy shim still wired into dispatcher" "$hits"
+if test -f schemas/assemble-plan.schema.json && test -f schemas/assemble-report.schema.json && grep -q "case 'assemble'" bin/astalene.mjs && grep -q "case 'edit'" bin/astalene.mjs && grep -q "assemble:" PROCESS.md && grep -q "edit:" PROCESS.md && grep -q "edit sheet" examples/fixture-cues/README.md; then
+  ok "assembly v3 schemas, CLI verbs, docs and edit fixture present"
+else
+  bad "S9 assembly surface is incomplete"
+fi
+
 exit "$bad"

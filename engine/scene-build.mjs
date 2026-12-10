@@ -3,20 +3,22 @@
 // plan-build.mjs instead of self-deriving; batch semantics (continue-on-fail,
 // per-scene findings, 3 consecutive infra.* abort), idempotent skip by content
 // hash unless --force. The renderer never writes the IR (plan-build owns that).
-//   node engine/scene-build.mjs <project-dir> <draft|master> [--json] [--force]
+//   node engine/scene-build.mjs <project-dir> <draft|master> [--json] [--force] [--net record|replay]
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildPlan } from './plan-build.mjs';
-import { atomicWrite } from './ff.mjs';
+import { atomicWrite, isInfraFailure } from './ff.mjs';
 import { emit, exitCode, finding } from './findings.mjs';
 import { sha256File } from './gates-lib.mjs';
 
 const [dir, mode, ...rest] = process.argv.slice(2);
 const json = rest.includes('--json'), force = rest.includes('--force');
-if (!dir || !mode) { console.error('scene-build: usage: scene-build.mjs <project-dir> <draft|master> [--json] [--force]'); process.exit(2); }
+const netIdx = rest.indexOf('--net');
+const netMode = netIdx >= 0 ? rest[netIdx + 1] : 'off';
+if (!dir || !mode) { console.error('scene-build: usage: scene-build.mjs <project-dir> <draft|master> [--json] [--force] [--net record|replay]'); process.exit(2); }
 const projectDir = path.resolve(dir);
-const plan = buildPlan(projectDir, mode);
+const plan = buildPlan(projectDir, mode, { netMode });
 // S8: board -> manifest -> render is hash-pinned. A re-imported (changed) board
 // without a recompile must refuse BEFORE any render, never render stale intent.
 const manifestPath = path.join(projectDir, 'sections-manifest.json');
@@ -69,11 +71,14 @@ for (const s of steps) {
   if (s.argv && !per.some(f => f.severity === 'error')) {
     const r = run(s.argv, s.cwd);
     logStep(s.id, s.argv, s.cwd, r);
-    // a missing executable / OS-level spawn failure is infrastructure, not craft
-    const infraFault = !!r.error || /ENOENT|EACCES|command not found/i.test(String(r.error ?? ''));
+    // a renderer that could not run at all is infrastructure, never craft:
+    // OS-level spawn failure, or seek-render's documented infra exit 3 (browser)
+    const infraFault = isInfraFailure(r);
     if (r.exit) per.push(finding(infraFault ? 'infra.render' : 'scene.render-failed',
       'error', `scene ${s.scene}: render exited ${r.exit}${r.error ? ` (${r.error})` : ''}`,
-      `inspect: ${s.argv.join(' ')}`, { at: s.scene, evidence: { cmd: s.argv } }));
+      infraFault ? 'fix the infrastructure (chromium/ffmpeg/hyperframes) before retrying'
+        : `inspect: ${s.argv.join(' ')}`,
+      { at: s.scene, evidence: { cmd: s.argv } }));
   }
   if (s.sheet_argv && !per.some(f => f.severity === 'error')) {
     const r = run(s.sheet_argv, projectDir);

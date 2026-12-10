@@ -71,3 +71,20 @@ test('decodeSeries: tblend+signalstats YDIF pass returns [{t, value}]', t => {
   const faster = decodeSeries(fixture, { fps: 8 });
   assert.ok(faster.length > series.length, 'fps option must change the sampling rate');
 });
+
+/* ---- defect #10b: one argv parser for the instruments ---- */
+test('argpos: boolean flags do not eat the next positional; value flags do', async () => {
+  const { argpos, isInfraFailure } = await import('../ff.mjs');
+  assert.deepEqual(argpos(['--json', 'f.mp4'], { boolFlags: ['--json'] }), ['f.mp4']);
+  assert.deepEqual(argpos(['--windows', '8', 'f.mp4'], { valueFlags: ['--windows'] }), ['f.mp4']);
+  assert.deepEqual(argpos(['f.mp4', '--min-run', '2', 'out.d'], { valueFlags: ['--min-run'] }), ['f.mp4', 'out.d']);
+  assert.deepEqual(argpos(['--unknown', 'f.mp4'], {}), ['f.mp4'], 'unknown flags are ignored, not positional');
+});
+test('isInfraFailure: spawn errors and seek-render infra exit 3 are infra; exit 1 is craft', async () => {
+  const { isInfraFailure } = await import('../ff.mjs');
+  assert.equal(isInfraFailure({ exit: 1 }), false);
+  assert.equal(isInfraFailure({ exit: 3 }), true);
+  assert.equal(isInfraFailure({ exit: null, error: 'spawn ENOENT' }), true);
+  assert.equal(isInfraFailure({ exit: 1, error: null }), false);
+  assert.equal(isInfraFailure(null), false);
+});

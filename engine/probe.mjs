@@ -124,8 +124,14 @@ export function main(argv = process.argv.slice(2), stream = process.stdout) {
   eq('dur', report.duration, exp.get('dur')?.value, exp.get('dur')?.tol ?? 1.5 / (report.fps || 30) + 0.05);
   eq('audio', report.audio, exp.get('audio')?.value, 0);
   eq('lufs', report.lufs, exp.get('lufs')?.value, exp.get('lufs')?.tol ?? 2);
+  // a loudness expectation on an audio-less master is unmeasurable, never a pass
+  if (exp.has('lufs') && !report.audio)
+    err('probe.loudness', 'lufs expectation but the master has no audio stream - loudness is unmeasurable',
+      FIX.audio, { evidence: { audio: false } });
   if (exp.get('faststart')?.value === true && !faststart)
     err('probe.faststart', 'faststart: moov not before mdat', FIX.faststart, { evidence: { moov_offset: moov } });
+  if (exp.get('faststart')?.value === false && faststart)
+    err('probe.faststart', 'faststart: moov IS before mdat, want faststart:no', FIX.faststart, { evidence: { moov_offset: moov } });
 
   if (json) emit('probe', projectFromPath(file), findings, { json: true, stream, extra: { report } });
   else {
