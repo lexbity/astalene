@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { discoverFilmcraft } from './agents.mjs';
+import { discoverServer, MCP_SERVERS } from './agents.mjs';
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const DISTRO = distro();
@@ -184,26 +184,29 @@ export async function runChecks(opts = {}) {
   const fvUp = await probeHttp(fv);
   add('freevideo', false, fvUp ? 'ok' : 'warn', fvUp ? `reachable at ${fv}` : `not reachable at ${fv} (optional video-gen fork)`, null);
 
-  // filmcraft MCP: probe an explicit URL, else verify the DISCOVERED stdio command
-  // (imported in any agent config - "import once in any agent, wire everywhere"),
-  // else honest advisory (it is agent-side MCP).
-  const fcUrl = opts.filmcraft ?? process.env.AST_FILMCRAFT_URL;
-  if (fcUrl) {
-    const fcUp = await probeHttp(fcUrl);
-    add('filmcraft', false, fcUp ? 'ok' : 'warn', fcUp ? `reachable at ${fcUrl}` : `not reachable at ${fcUrl}`, null);
-  } else {
-    const fc = discoverFilmcraft({ env: process.env });
-    if (fc?.transport === 'stdio') {
-      const exe = fc.command[0];
+  // craft MCP servers: probe an explicit URL, else verify the DISCOVERED stdio
+  // command (imported in any agent config - "import once in any agent, wire
+  // everywhere"), else honest advisory (they are agent-side MCP). Check ids:
+  // filmcraft is historical contract; soundcraft/gridcraft are additive.
+  for (const s of MCP_SERVERS) {
+    const url = s.id === 'filmcraft' ? (opts.filmcraft ?? process.env.AST_FILMCRAFT_URL) : process.env[`AST_${s.id.toUpperCase()}_URL`];
+    if (url) {
+      const up = await probeHttp(url);
+      add(s.id, false, up ? 'ok' : 'warn', up ? `reachable at ${url}` : `not reachable at ${url}`, null);
+      continue;
+    }
+    const d = discoverServer(s.id, { env: process.env });
+    if (d?.transport === 'stdio') {
+      const exe = d.command[0];
       const exeOk = exe.includes('/') ? exists(exe) : sh('which', [exe]) !== null;
-      add('filmcraft', false, exeOk ? 'ok' : 'warn',
-        exeOk ? `stdio: ${fc.command.join(' ')} (via ${fc.source})` : `stdio command not found: ${exe} (via ${fc.source})`,
-        exeOk ? null : { layer: 'manual', commands: [], note: 'the agent config references filmcraft but the binary is not on PATH' });
-    } else if (fc?.transport === 'http') {
-      const fcUp = await probeHttp(fc.url);
-      add('filmcraft', false, fcUp ? 'ok' : 'warn', fcUp ? `reachable at ${fc.url} (via ${fc.source})` : `not reachable at ${fc.url} (via ${fc.source})`, null);
+      add(s.id, false, exeOk ? 'ok' : 'warn',
+        exeOk ? `stdio: ${d.command.join(' ')} (via ${d.source})` : `stdio command not found: ${exe} (via ${d.source})`,
+        exeOk ? null : { layer: 'manual', commands: [], note: `the agent config references ${s.id} but the binary is not on PATH` });
+    } else if (d?.transport === 'http') {
+      const up = await probeHttp(d.url);
+      add(s.id, false, up ? 'ok' : 'warn', up ? `reachable at ${d.url} (via ${d.source})` : `not reachable at ${d.url} (via ${d.source})`, null);
     } else {
-      add('filmcraft', false, 'warn', 'agent-side (MCP) - verify in your agent session (mcp__filmcraft tools); required for multi-scene master + edit genre', null);
+      add(s.id, false, 'warn', `agent-side (MCP) - verify in your agent session (mcp__${s.id} tools); ${s.why}`, null);
     }
   }
 

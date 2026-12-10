@@ -19,10 +19,13 @@ if (argv.includes('--json')) {
   console.log('astalene agent support (skills + instructions + MCP wiring):');
   for (const a of status.agents) {
     console.log(`  ${a.installed ? 'ok  ' : 'not-installed'} ${a.name.padEnd(12)} launch: ${a.launch}`);
-    console.log(`       skills: ${a.skillDir}/  ·  instructions: ${a.instructions}`);
+    console.log(`       skills: ${a.skillDir ? `${a.skillDir}/` : '(doctrine via AGENTS.md)'}  ·  instructions: ${a.instructions}`);
     console.log(`       mcp: ${a.mcpFile ?? a.mcpNote}`);
   }
-  const fc = status.filmcraft;
-  console.log(`  filmcraft mcp: ${fc ? (fc.transport === 'stdio' ? `stdio ${fc.command.join(' ')} (via ${fc.source})` : `http ${fc.url} (via ${fc.source})`) : 'not discovered'}`);
-  console.log('wire a workspace: astalene workspace <dir> [--agent id ...] [--filmcraft-cmd "filmcraft-cli mcp"]');
+  console.log('  craft MCP servers (discovered once, wired everywhere):');
+  for (const s of status.servers) {
+    const d = s.mcp;
+    console.log(`    ${d ? 'ok  ' : 'not-discovered'} ${s.id.padEnd(11)} ${d ? (d.transport === 'stdio' ? `stdio ${d.command.join(' ')} (via ${d.source})` : `http ${d.url} (via ${d.source})`) : s.hint}`);
+  }
+  console.log('wire a workspace: astalene workspace <dir> [--agent id ...] [--filmcraft-cmd "filmcraft-cli mcp"] [--soundcraft-cmd ...] [--gridcraft-cmd ...]');
 }

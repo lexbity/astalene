@@ -1,0 +1,40 @@
+{
+  "version": "1.0",
+  "note": "starter house brand - adopt with: astalene style adopt <project> --brand starter. Edit or fork it per workspace via: astalene brand init <ws> starter-fork.",
+  "palette": {
+    "bg": {
+      "hex": "#0d0f14",
+      "usage": "stage background; never pure #000 (banned default)"
+    },
+    "ink": {
+      "hex": "#eef2f5",
+      "usage": "primary text; never pure #fff"
+    },
+    "accent": {
+      "hex": "#8a7cf6",
+      "usage": "one accent: highlights, progress, CTA - not body text"
+    },
+    "muted": {
+      "hex": "#5a6472",
+      "usage": "secondary text, captions, axis lines"
+    }
+  },
+  "type": {
+    "display": "Space Grotesk",
+    "data": "IBM Plex Mono",
+    "display_weight": 900,
+    "data_weight": 300
+  },
+  "logos": [],
+  "voice": [
+    "precise",
+    "restrained",
+    "engineered"
+  ],
+  "banned_visuals": [
+    "gradient text",
+    "cyan-on-dark",
+    "particles-for-nothing",
+    "glow-on-everything"
+  ]
+}

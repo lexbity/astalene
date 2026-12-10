@@ -13,6 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import Ajv2020 from 'ajv/dist/2020.js';
 import * as F from './findings.mjs';
+import { sha256File } from './gates-lib.mjs';
 
 const ENGINE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.dirname(ENGINE);
@@ -280,6 +281,25 @@ export function lintStyle(dir) {
   const waived = applyWaivers([...findings], applied);
   for (const w of applied) waived.findings.push(make('style.waiver', `waiver ${w.rule}: ${w.reason}`,
     { at: 'style/MOTION.json.waivers', evidence: { rule: w.rule, waived_by: w.waived_by } }));
+
+  // brand library provenance: adopted.json pins the hashes the human adopted;
+  // drift between those hashes and the live files is a warn, never silent.
+  const adoptedPath = path.join(p, 'style', 'adopted.json');
+  if (fs.existsSync(adoptedPath)) {
+    try {
+      const adopted = JSON.parse(fs.readFileSync(adoptedPath, 'utf8'));
+      for (const [f, hash] of Object.entries(adopted.files ?? {})) {
+        const fp = path.join(p, 'style', f);
+        const cur = fs.existsSync(fp) ? sha256File(fp) : null;
+        if (cur !== hash) waived.findings.push(make('style.brand-drift',
+          `style/${f} drifted from adopted brand "${adopted.brand}" (${String(hash).slice(0, 12)}…)`,
+          { at: `style/${f}`, evidence: { brand: adopted.brand ?? null, expected: hash, actual: cur } }));
+      }
+    } catch {
+      waived.findings.push(make('style.brand-drift', 'style/adopted.json is unreadable - re-run: astalene style adopt',
+        { at: 'style/adopted.json' }));
+    }
+  }
   return { findings: waived.findings, waivers_applied: [...applied], tone: merged.tone,
     effective: merged.effective, files: sources.map(([f]) => f), project: tl.project ?? path.basename(p) };
 }

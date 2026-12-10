@@ -132,11 +132,13 @@ fn create_workspace(
     agents: Option<Vec<String>>,
     filmcraft_url: Option<String>,
     filmcraft_cmd: Option<String>,
+    soundcraft_cmd: Option<String>,
+    gridcraft_cmd: Option<String>,
 ) -> Result<String, String> {
     let mut args: Vec<String> = vec!["workspace".into(), dir];
     // explicit selection only when it differs from "all" (the CLI default)
     if let Some(list) = agents {
-        if !list.is_empty() && list.len() < 3 {
+        if !list.is_empty() && list.len() < 5 {
             for a in list {
                 args.push("--agent".into());
                 args.push(a);
@@ -155,6 +157,14 @@ fn create_workspace(
             args.push(u);
         }
     }
+    for (flag, value) in [("--soundcraft-cmd", soundcraft_cmd), ("--gridcraft-cmd", gridcraft_cmd)] {
+        if let Some(cmd) = value {
+            if !cmd.is_empty() {
+                args.push(flag.into());
+                args.push(cmd);
+            }
+        }
+    }
     if let Some(p) = project {
         if !p.is_empty() {
             args.push("--project".into());
@@ -164,10 +174,46 @@ fn create_workspace(
     cli(&platform, &args.iter().map(|s| s.as_str()).collect::<Vec<_>>())
 }
 
+/* ---- brand library (thin passthroughs, same rule as everything else) ---- */
+
+#[tauri::command]
+fn brand_list(platform: String, workspace: Option<String>) -> Result<Value, String> {
+    let ws = workspace.filter(|w| !w.is_empty()); // outlive `args` (it borrows ws)
+    let mut args = vec!["brand", "list", "--json"];
+    if let Some(ws) = &ws {
+        args.push("--ws");
+        args.push(ws.as_str());
+    }
+    let text = cli(&platform, &args)?;
+    serde_json::from_str(&text).map_err(|e| format!("brand list JSON parse failed: {e}\n{text}"))
+}
+
+#[tauri::command]
+fn brand_init(platform: String, ws: String, name: String) -> Result<String, String> {
+    cli(&platform, &["brand", "init", ws.as_str(), name.as_str()])
+}
+
+#[tauri::command]
+fn style_adopt(
+    platform: String,
+    project: String,
+    brand: String,
+    workspace: Option<String>,
+) -> Result<String, String> {
+    let ws = workspace.filter(|w| !w.is_empty()); // outlive `args` (it borrows ws)
+    let mut args: Vec<String> = vec!["style".into(), project, "adopt".into(), "--brand".into(), brand];
+    if let Some(ws) = &ws {
+        args.push("--ws".into());
+        args.push(ws.clone());
+    }
+    cli(&platform, &args.iter().map(|s| s.as_str()).collect::<Vec<_>>())
+}
+
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
-            resolve_platform, adopt_platform, run_doctor, run_setup, create_workspace, run_agents
+            resolve_platform, adopt_platform, run_doctor, run_setup, create_workspace, run_agents,
+            brand_list, brand_init, style_adopt
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

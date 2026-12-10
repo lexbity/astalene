@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Cue contract v1 (Q1/Q2/Q16): board.xlsx#sound -> cues.json intent -> engine
 // resolution (4 anchors) -> post-render verification bound to the master hash.
-//   astalene cues <dir> resolve|verify|check|migrate [--json] [--force] [--dry-run]
-//   node engine/cues.mjs <dir> migrate --ir   # internal: IR 0.3->0.4 + cues migrate
+//   astalene cues <dir> resolve|verify|check [--json] [--force] [--dry-run] [--master f]
+//   node engine/cues.mjs <dir> migrate --ir   # internal: IR 0.3 -> 0.4 (legacy audio_cues migration is gone)
 // Everything is additive over v0.3 projects: board.json.audio_cues is deprecated
 // and one-shot migrated; IR carries only audio.sync + audio.cues_ref.
 // Local-first: no network, no new deps (xlsx, ajv, python3/numpy already here).
@@ -177,7 +177,7 @@ export function checkCues(dir, { boardFile } = {}) {
   const hasSound = fs.existsSync(bx) && !!XLSX.readFile(bx).Sheets.sound;
   if (!doc) {
     if (hasSound) findings.push(F.finding('cues.missing', 'info', 'no cues.json for a project with a sound sheet',
-      'run: astalene board <dir> (or astalene cues <dir> migrate for legacy board.json.audio_cues)'));
+      'run: astalene board <dir>'));
     return findings;
   }
   findings.push(...assetLicenseFindings(doc));
@@ -410,46 +410,6 @@ export function verifyCues(dir, master, { force = false } = {}) {
   }
 }
 
-/* ---- migration: board.json.audio_cues -> cues.json, IR 0.3 -> 0.4 ---- */
-export function migrateCues(dir) {
-  const findings = [];
-  if (loadCues(dir)) {
-    findings.push(F.finding('cues.migrate-noop', 'info', 'cues.json already exists - nothing to migrate',
-      'run: astalene cues <dir> check'));
-    return { findings, written: false };
-  }
-  const bp = path.join(dir, 'board.json');
-  const board = fs.existsSync(bp) ? JSON.parse(fs.readFileSync(bp, 'utf8')) : {};
-  const legacy = board.audio_cues;
-  if (!Array.isArray(legacy) || !legacy.length) {
-    findings.push(F.finding('cues.migrate-nothing', 'info', 'no legacy board.json.audio_cues to migrate',
-      'run: astalene board <dir> to generate cues.json from the sound sheet'));
-    return { findings, written: false };
-  }
-  const cues = legacy.map((c, i) => ({
-    id: `c${i + 1}`, t: +c.t, kind: String(c.kind),
-    event: c.event ?? '', spec: c.spec ?? '', sync_to: c.sync_to ?? '',
-  }));
-  const roundTrip = cues.map(({ t, kind, event, spec, sync_to }) => ({ t, kind, event, spec, sync_to }));
-  if (F.canonicalJson(roundTrip) !== F.canonicalJson(legacy)) {
-    findings.push(F.finding('cues.migrate-diff', 'error',
-      `legacy audio_cues do not round-trip (extra/odd fields): ${F.canonicalJson(legacy).slice(0, 240)}`,
-      'normalize board.json.audio_cues by hand (or run: astalene board <dir>) before migrating'));
-    return { findings, written: false };
-  }
-  const doc = {
-    version: '1.0', generated_from: 'board.json#audio_cues (migrated)',
-    note: 'GENERATED — edit the spreadsheet, run: astalene board <dir>. Resolution and enrichment are engine-written.',
-    grid: gridOf(readIROrEmpty(dir)), cues,
-  };
-  writeCues(dir, doc);
-  const clean = { ...board };                 // deprecated field: strip only after a clean round-trip
-  delete clean.audio_cues;
-  atomicWrite(bp, () => JSON.stringify(clean, null, 2) + '\n');
-  findings.push(F.finding('cues.migrated', 'info', `migrated ${cues.length} cues to ${path.basename(cuesPath(dir))}; board.json.audio_cues removed`,
-    'run: astalene cues <dir> resolve'));
-  return { findings, written: true };
-}
 export function migrateIR(dir) {
   const findings = [];
   const p = irPath(dir), tl = readIR(dir);
@@ -467,7 +427,6 @@ export function migrateIR(dir) {
     findings.push(F.finding('migrate.ir', 'info', `IR ${p} -> v0.4 (sync ${tl.audio.sync.grid}, cues_ref ${tl.audio.cues_ref}, ${scenes.length} scene transitions)`,
       'run: astalene cues <dir> check'));
   }
-  findings.push(...migrateCues(dir).findings); // idempotent, offered never forced
   return { findings };
 }
 
@@ -477,7 +436,7 @@ function main(argv = process.argv.slice(2)) {
   const json = rest.includes('--json'), force = rest.includes('--force'), dryRun = rest.includes('--dry-run');
   const master = (() => { const i = rest.indexOf('--master'); return i >= 0 ? rest[i + 1] : undefined; })();
   if (!dir || !sub || !['resolve', 'verify', 'check', 'migrate'].includes(sub)) {
-    console.error('cues: usage: cues.mjs <project-dir> resolve|verify|check|migrate [--json] [--force] [--dry-run] [--master f] [--ir]');
+    console.error('cues: usage: cues.mjs <project-dir> resolve|verify|check|migrate --ir [--json] [--master f]');
     return 2;
   }
   const project = path.basename(path.resolve(dir));
@@ -492,7 +451,11 @@ function main(argv = process.argv.slice(2)) {
   } else if (sub === 'check') {
     findings = checkCues(dir);
   } else {
-    findings = (rest.includes('--ir') ? migrateIR(dir) : migrateCues(dir)).findings;
+    if (!rest.includes('--ir')) {
+      console.error('cues migrate: legacy audio_cues migration is removed - use: astalene migrate <dir> (IR only) or astalene board <dir> (cues intent)');
+      return 2;
+    }
+    findings = migrateIR(dir).findings;
   }
   if (json) F.emit('cues', project, findings, { json: true, extra });
   else {

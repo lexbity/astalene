@@ -35,6 +35,7 @@
       <button class="tab active" data-tab="environment">Environment</button>
       <button class="tab" data-tab="setup">Setup</button>
       <button class="tab" data-tab="agents">Agents</button>
+      <button class="tab" data-tab="brand">Brand</button>
       <button class="tab" data-tab="projects">Projects</button>
     </nav>
 
@@ -82,16 +83,50 @@
       <pre id="agents-error" class="output error hidden"></pre>
     </section>
 
+    <!-- brand library -->
+    <section id="tab-brand" class="panel tabpane hidden">
+      <div class="row">
+        <button id="brand-btn" class="primary">Scan brands</button>
+        <span class="muted">the house look, as data — adopt into a project so style lint can detect drift</span>
+      </div>
+      <table id="brand-table" class="hidden">
+        <thead>
+          <tr><th>brand</th><th>source</th><th>state</th><th>path</th></tr>
+        </thead>
+        <tbody id="brand-body"></tbody>
+      </table>
+      <pre id="brand-error" class="output error hidden"></pre>
+      <h2>New brand stub</h2>
+      <div class="row">
+        <input id="brand-ws" type="text" placeholder="workspace folder (brands/ lives here)" spellcheck="false" />
+        <input id="brand-name" type="text" placeholder="brand name (a-z0-9-)" spellcheck="false" />
+        <button id="brand-init-btn">Init</button>
+      </div>
+      <h2>Adopt into a project</h2>
+      <p class="muted">Adoption copies the brand into <code>&lt;project&gt;/style/</code> and records
+        provenance — style lint then fires <code>style.brand-drift</code> when the files drift. The look gate still reviews pixels.</p>
+      <div class="row">
+        <input id="adopt-project" type="text" placeholder="project folder (with timeline.json)" spellcheck="false" />
+        <input id="adopt-brand" type="text" placeholder="brand name" spellcheck="false" />
+        <input id="adopt-ws" type="text" placeholder="workspace folder (optional)" spellcheck="false" />
+        <button id="adopt-btn2" class="primary">Adopt</button>
+      </div>
+      <pre id="brand-output" class="output hidden"></pre>
+    </section>
+
     <!-- projects -->
     <section id="tab-projects" class="panel tabpane hidden">
       <h2>New agent-ready workspace</h2>
       <p class="muted">Scaffolds AGENTS.md doctrine, wires the selected coding agents (skills links,
-        instruction files, filmcraft MCP config), records the platform path, and can scaffold the first project.</p>
+        instruction files, craft MCP configs — filmcraft/soundcraft/gridcraft), records the platform path,
+        and can scaffold the first project.</p>
       <div class="row" id="ws-agent-chips">
         <span class="muted">agents:</span>
         <label class="chipcheck"><input type="checkbox" id="agent-zcode" checked /> ZCode</label>
         <label class="chipcheck"><input type="checkbox" id="agent-claude-code" checked /> Claude Code</label>
         <label class="chipcheck"><input type="checkbox" id="agent-opencode" checked /> OpenCode</label>
+        <label class="chipcheck"><input type="checkbox" id="agent-codex" checked /> Codex</label>
+        <label class="chipcheck"><input type="checkbox" id="agent-mistral-vibe" checked /> Mistral Vibe</label>
       </div>
       <div class="row">
         <input id="ws-path" type="text" placeholder="workspace folder, e.g. ~/videos/my-films" spellcheck="false" />
@@ -100,6 +135,8 @@
       <div class="row">
         <input id="ws-fc-cmd" type="text" placeholder='filmcraft stdio command (optional, e.g. "filmcraft-cli mcp")' spellcheck="false" />
         <input id="ws-fc-url" type="text" placeholder="filmcraft MCP url (optional)" spellcheck="false" />
+        <input id="ws-sc-cmd" type="text" placeholder='soundcraft stdio command (optional)' spellcheck="false" />
+        <input id="ws-gc-cmd" type="text" placeholder='gridcraft stdio command (optional)' spellcheck="false" />
         <button id="ws-btn" class="primary">Create</button>
       </div>
       <pre id="ws-output" class="output hidden"></pre>

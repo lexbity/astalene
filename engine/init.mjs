@@ -8,6 +8,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { draftPackBanner } from './gates-lib.mjs';
+import { motionStub, brandStub } from './style-stubs.mjs';
 import * as XLSXns from 'xlsx';
 const XLSX = XLSXns.default ?? XLSXns;
 
@@ -93,29 +94,12 @@ XLSX.writeFile(wbT, path.join(dir, 'board.xlsx'));
 
 // Q7/S7: canonical style is JSON; MOTION.md is a one-way render for humans.
 // ASK ME placeholders are schema-valid so style lint can report them as errors
-// (style.ask-me-open) until the brand intake is filled.
+// (style.ask-me-open) until the brand intake is filled. Stubs are shared with
+// the brand library (engine/style-stubs.mjs) so project and library agree.
 fs.mkdirSync(path.join(dir, 'style'), { recursive: true });
 const cell = TONE_CELLS.cells[TONE_CELLS.default];
-fs.writeFileSync(path.join(dir, 'style', 'MOTION.json'), JSON.stringify({
-  version: '1.0',
-  note: 'EDIT THIS: canonical motion language (Q7). Run: astalene style <dir> render for the human MOTION.md.',
-  tone: 'ASK ME', tone_overrides: {},
-  base_unit_ms: cell.base_unit_ms, easing_family: ['ASK ME'],
-  enter_policy: 'ASK ME', transition_family: 'ASK ME',
-  stagger_rhythm_ms: cell.stagger_rhythm_ms, hold_discipline: 'ASK ME',
-  overshoot_budget: cell.overshoot_budget, damping_min: cell.damping_min,
-  banned_defaults: [], waivers: [],
-}, null, 2) + '\n');
-fs.writeFileSync(path.join(dir, 'style', 'brand.json'), JSON.stringify({
-  version: '1.0', note: 'EDIT THIS: brand intake (palette, type pair, voice, banned visuals).',
-  palette: {
-    bg: { hex: '#0d0f14', usage: 'ASK ME' },
-    ink: { hex: '#eef2f5', usage: 'ASK ME' },
-    accent: { hex: '#8a7cf6', usage: 'ASK ME' },
-  },
-  type: { display: 'ASK ME', data: 'ASK ME', display_weight: 400, data_weight: 700 },
-  logos: [], voice: ['ASK ME', 'ASK ME', 'ASK ME'], banned_visuals: [],
-}, null, 2) + '\n');
+fs.writeFileSync(path.join(dir, 'style', 'MOTION.json'), JSON.stringify(motionStub(cell), null, 2) + '\n');
+fs.writeFileSync(path.join(dir, 'style', 'brand.json'), JSON.stringify(brandStub(), null, 2) + '\n');
 
 const tl = {
   version: '0.4', project: slug,

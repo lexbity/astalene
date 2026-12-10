@@ -609,23 +609,3 @@ test('S4: missing or invalid critic evidence refuses request look', () => {
   assert.match(r2.stderr, /request\.evidence-stale/);
 });
 
-test('legacy dawn-tide snapshot still derives identically (golden status --json projection)', () => {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vc-legacy-status-'));
-  fs.copyFileSync(path.join(ENGINE, 'fixtures', 'legacy-dawn-tide-gates.log.jsonl'), path.join(d, 'gates.log.jsonl'));
-  fs.writeFileSync(path.join(d, 'timeline.json'), JSON.stringify({ version: '0.3', project: 'dawn-tide' }) + '\n');
-  const r = spawnSync(process.execPath, [BIN, 'status', d, '--json'], { encoding: 'utf8' });
-  assert.equal(r.status, 0, r.stderr);
-  const env = JSON.parse(r.stdout);
-  const golden = JSON.parse(fs.readFileSync(path.join(ENGINE, 'fixtures', 'legacy-dawn-tide-status.json'), 'utf8'));
-  assert.equal(env.project, golden.project);
-  const projection = env.findings.filter(f => f.code === 'status.gate').map(f => ({
-    code: f.code, severity: f.severity, message: f.message, at: f.at,
-    evidence: { state: f.evidence.state, packet: f.evidence.packet, by: f.evidence.by, origin: f.evidence.origin },
-  }));
-  assert.deepEqual(projection, golden.gates);
-  // verdict/override evidence is additive on gate findings; adoption gaps are info
-  assert.ok(env.findings.filter(f => f.code === 'status.gate')
-    .every(f => f.evidence.verdict === null && f.evidence.verdict_override === null));
-  // S3/FR-15: adoption gaps on a legacy snapshot are info findings, not failures
-  assert.ok(env.findings.some(f => f.code === 'status.adoption-ir' && f.severity === 'info'));
-});

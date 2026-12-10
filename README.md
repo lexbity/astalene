@@ -103,7 +103,6 @@ the engine can mechanically prove.
 The sound sheet (`board.xlsx#sound`) is now a real artifact: `astalene board <dir>`
 writes **generated intent** to `<dir>/cues.json` (schema `schemas/cues.schema.json`),
 and engine stages add `resolved` / `enrichment` blocks. `board.json.audio_cues` is
-deprecated; `astalene cues <dir> migrate` moves legacy cues one-shot.
 
 - `astalene cues <dir> resolve [--dry-run] [--json]` — anchors (`beat`, `onset`,
   `word`, `absolute`) resolve to integer frames; idempotent by `by_input_hash`.
@@ -115,7 +114,8 @@ deprecated; `astalene cues <dir> migrate` moves legacy cues one-shot.
   (paths under `assets/sfx/` are covered by the manifest; otherwise `license`+`source`).
 - `astalene migrate <dir>` — idempotent IR 0.3→0.4: `audio.sync`
   (`beat|word|speech|none`, `bpm` iff beat), `audio.cues_ref`, `scenes[].transition`,
-  plus `cues migrate`. IR v0.3 remains valid; `status` shows adoption gaps as `info`.
+  IR v0.3 remains valid; `status` shows adoption gaps as `info` (regenerate pilots
+  rather than migrating them — legacy audio_cues migration is removed).
 - `new --genre promo|explainer|…` picks the declared substrate from
   `config/genre-defaults.json`; the sound-sheet stub's `DELETE ME` rows are ignored.
 
@@ -233,15 +233,16 @@ on `--json`; exit 1 iff any `error`. Codes are `namespace.metric`:
 ```bash
 npm i && node config/env-doctor.mjs        # the dependency graph (--json for machines)
 node bin/astalene.mjs setup            # auto-fix the node/python layer (system tools stay advisory)
-node bin/astalene.mjs agents           # coding-agent support matrix (zcode, claude-code, opencode)
+node bin/astalene.mjs agents           # coding-agent support matrix (zcode, claude-code, opencode, codex, mistral-vibe)
 node bin/astalene.mjs workspace ~/videos/my-ws --project promo   # agent-ready workspace
+node bin/astalene.mjs brand list --ws ~/videos/my-ws         # brand library (starter ships; style <project> adopt --brand <n>)
 node engine/check.mjs examples/fixture/index.html          # determinism gate
 node engine/seek-render.mjs examples/fixture/index.html examples/fixture/out/video.mp4 --subframes 4
 node engine/probe.mjs examples/fixture/out/video.mp4 --expect width:1920,height:1080,fps:30,dur:6,faststart:yes
 node engine/contact-sheet.mjs examples/fixture/out/video.mp4 --frames 12   # look at it
 node bin/astalene.mjs status examples/fixture --json                    # gates + findings
 node bin/astalene.mjs migrate <project-dir>                             # IR 0.3 -> 0.4
-node bin/astalene.mjs cues <project-dir> resolve|verify|check|migrate --json
+node bin/astalene.mjs cues <project-dir> resolve|verify|check --json
 node bin/astalene.mjs critic <project-dir> look --json
 node bin/astalene.mjs style <project-dir> lint|render --json
 node bin/astalene.mjs compile <project-dir> [--verify] [--force] [--dry-run] --json
@@ -263,7 +264,9 @@ runtime `node_modules`, packaged-tree smoke) → deb / rpm / archlinux (goreleas
 
 `manager/` — Tauri v2 shell over the CLI (one codebase: every command runs
 `node <platform>/bin/astalene.mjs`). Environment (doctor table + fixes),
-Setup (automatic layer only), Projects (agent-ready workspace emission).
+Setup (automatic layer only), Projects (agent-ready workspace emission for all
+five agents, incl. craft MCP wiring for filmcraft/soundcraft/gridcraft), and a
+Brand tab (library scan, stub init, adopt-into-project with provenance).
 Dev: `cd manager && cargo build --manifest-path src-tauri/Cargo.toml`, then run
 `src-tauri/target/debug/astalene-manager`. It resolves the platform from
 `AST_PLATFORM`, the adopted config (`~/.config/astalene-manager/platform.json`),

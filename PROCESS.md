@@ -168,28 +168,41 @@ See `skills/backends/comfyui`.
 ## Command surface
 
 ```
-astalene new|lint|check|stills|draft|master|probe|sheet|qc|gates|plan|board|status|cues|critic|style|compile|assemble|edit|migrate|setup|workspace|agents|doctor
+astalene new|lint|check|stills|draft|master|probe|sheet|qc|gates|plan|board|status|cues|critic|style|compile|assemble|edit|migrate|setup|workspace|agents|doctor|brand|library
 gates subcommands: status|request|approve|reject|require|pick|verdict|migrate   (see README "Gates")
-cues:    cues <dir> resolve|verify|check|migrate            (S3 cue contract)
+cues:    cues <dir> resolve|verify|check [--json]           (S3 cue contract)
 critic:  critic <dir> <stage>                               (S4: evidence -> request -> verdict -> approve)
-style:   style <dir> lint|render [--json]                   (S7: house-rules findings / MOTION.md render)
+style:   style <dir> lint|render|adopt [--json]             (S7: house-rules findings / MOTION.md render /
+         adopt <project> --brand <name> [--ws <dir>]        brand library: copy brand into style/ + provenance)
+brand:   brand init <ws-dir> <name> | list [--ws <dir>]     (brand library: <ws>/brands/<name>/{brand,MOTION}.json;
+         platform ships assets/brands/starter; style lint fires style.brand-drift vs adopted hashes)
 compile: compile <dir> [--verify] [--force] [--dry-run] [--json]  (S8: board -> scene scaffolds + IR merge)
 assemble: assemble <dir> plan|check [--dry-run] [--json]        (S9: plan/report, engine never drives MCP)
-edit:    edit <dir> resolve|check [--json] [--force]            (S9: word-anchored trims)
+edit:    edit <dir> resolve|check [--json] [--force]            (S9: word-anchored trims; asset may be lib:<item>#cutNN)
+library: library add <ws> <src> --kind footage|audio|motion [--use cut|raw] [--role-hint a|b]
+         library list|show|reingest|tag|resolve            (ingest = measurement; cuts.json is a RECEIPT for what
+         the material contains; humans annotate overlay.json. roles: a=spine, b=context/transitions.
+         footage scenes are first-class for EVERY film - cutting tracks is infrastructure, not a genre)
          scene authoring: skills/core/SCENE-CONTRACT.md (one scene folder per agent)
 plan:    plan <dir> --mode draft|master|assemble [--json]   # print Plan JSON, execute nothing
          draft|master <dir> --dry-run [--json]              # same plan; --net record|replay|off on renders
          check <page> --record|--replay                     # net records (net/<page_sha256>/)
 agents: coding-agent support matrix (config/agents.mjs registry: zcode, claude-code,
-        opencode - skills dirs, instruction files, filmcraft MCP wiring, detection).
-        filmcraft stdio (`filmcraft-cli mcp`) is DISCOVERED from existing agent configs
-        (AST_FILMCRAFT_CMD > AST_FILMCRAFT_URL > zcode config > .agents/mcp.json) and
-        mirrored into each agent's native shape; configs are merged, never clobbered
+        opencode, codex, mistral-vibe - skills dirs (codex: doctrine via AGENTS.md),
+        instruction files, craft MCP wiring, detection).
+        craft servers (MCP_SERVERS): filmcraft + soundcraft + gridcraft. stdio is
+        DISCOVERED from existing agent configs (AST_<ID>_CMD > AST_<ID>_URL >
+        zcode config > .agents/mcp.json) and mirrored into each agent's NATIVE
+        shape (JSON for zcode/claude/opencode; TOML [mcp_servers.<id>] for codex;
+        TOML [[mcp_servers]] + skill_paths for mistral-vibe). configs are merged,
+        never clobbered; unparseable files are left untouched
 doctor: check ids + statuses + per-distro fixes (--json = the machine contract; setup
         auto-fixes the node/python layer only - system packages stay advisory)
 engine/: seek-render.mjs  stills.mjs  contact-sheet.mjs  probe.mjs  check.mjs  qc-motion.mjs
          onsets.py  comfy.mjs  gates.mjs  gates-lib.mjs  board-import.mjs  assemble-plan.mjs
-         init.mjs  setup.mjs  workspace.mjs  agents.mjs  synth-music.py  mix-audio.py  motion-kit.js
+         init.mjs  setup.mjs  workspace.mjs  agents.mjs  brand.mjs  style-adopt.mjs
+         style-stubs.mjs  edit-resolve.mjs  filmcraft-assemble.mjs  compile.mjs  net.mjs
+         synth-music.py  mix-audio.py  motion-kit.js
          findings.mjs (envelope/validate/canonicalJson)  ff.mjs (shared ffmpeg/ffprobe)
          review-video.mjs (sync.* findings)  critic.mjs (numeric evidence)
          cues.mjs (cue contract)  net.mjs (record/replay)  plan-build.mjs (Plan v3 + executor)

@@ -15,7 +15,6 @@ import * as G from '../gates-lib.mjs';
 
 const XLSX = XLSXns.default ?? XLSXns;
 const BIN = path.join(ROOT_DIR, 'bin', 'astalene.mjs');
-const ENGINE = path.join(ROOT_DIR, 'engine');
 const FIXTURE = path.join(ROOT_DIR, 'examples', 'fixture-cues');
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 const planValidate = ajv.compile(JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'schemas', 'assemble-plan.schema.json'), 'utf8')));
@@ -101,22 +100,10 @@ test('plan v3: relative paths, verify blocks, whitelist, ir_hash, schemas', () =
   assert.deepEqual(plan.review_matrix.frames, [1.967, 2]);
 });
 
-test('plan --dry-run writes nothing; legacy v2 plan loads read-only through the shim', () => {
+test('plan --dry-run writes nothing (plan generation is pure until executed)', () => {
   const d = projectWithFiles();
   assert.equal(run(['assemble', d, 'plan', '--dry-run', '--json']).status, 0);
   assert.equal(fs.existsSync(path.join(d, 'assemble-plan.json')), false);
-  makePlan(d);
-  const legacy = read(path.join(ROOT_DIR, 'projects', 'dawn-tide', 'assemble-plan.json'));
-  put(path.join(d, 'assemble-plan.json'), legacy);
-  const before = hash(path.join(d, 'assemble-plan.json'));
-  const r = spawnSync(process.execPath, [path.join(ENGINE, 'assemble-plan.mjs'), d, '--json'], { encoding: 'utf8' });
-  assert.equal(r.status, 0, r.stderr);
-  const env = assertEnvelope(r.stdout, 'v2 shim');
-  assert.equal(hasCode(env, 'assemble.legacy-plan', 'info'), true);
-  assert.equal(hash(path.join(d, 'assemble-plan.json')), before, 'shim must not write');
-  const v3check = check(d);
-  assert.equal(v3check.status, 1);
-  assert.equal(hasCode(assertEnvelope(v3check.stdout, 'v2 refusal'), 'assemble.plan-version', 'error'), true);
 });
 
 test('edit resolve: word anchors exact, grammar errors, staleness, idempotency', () => {

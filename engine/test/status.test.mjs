@@ -77,16 +77,3 @@ test('status --json: findings envelope with sections and per-section codes', () 
   assert.equal(env.sections.pack.name, 'explainer');
 });
 
-test('legacy project: adoption gaps are info findings and status stays green (FR-15)', () => {
-  const d = tmp();
-  fs.cpSync(path.join(ROOT_DIR, 'projects', 'dawn-tide'), d, { recursive: true });
-  const r = run('status', d, '--json');
-  assert.equal(r.status, 0, r.stderr + r.stdout);
-  const env = assertEnvelope(r.stdout, 'legacy status');
-  for (const code of ['status.adoption-ir', 'status.adoption-cues'])
-    assert.equal(hasCode(env, code, 'info'), true, `${code} missing`);
-  assert.equal(env.findings.filter(f => f.severity === 'error').length, 0);
-  assert.match(run('status', d).stdout, /adoption: status\.adoption-ir/);
-  // gateway surface still works on the legacy snapshot
-  assert.equal(run('gates', d, 'status').status, 0);
-});

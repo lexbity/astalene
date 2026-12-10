@@ -20,9 +20,9 @@
 //   astalene compile <dir> [--verify] [--force] [--dry-run]   board -> scaffolds (S8)
 //   astalene assemble <dir> plan|check [--dry-run] [--json]  filmcraft plan/evidence (S9)
 //   astalene edit <dir> resolve|check [--json]               word-anchored trims (S9)
-//   astalene cues <dir> resolve|verify|check|migrate   cue contract (S3)
+//   astalene cues <dir> resolve|verify|check           cue contract (S3)
 //   astalene critic <dir> <stage>           fresh-critic evidence (S4)
-//   astalene migrate <dir>              IR 0.3->0.4 + cues migrate (idempotent)
+//   astalene migrate <dir>              IR 0.3->0.4 (idempotent)
 //   astalene setup [--dry-run] [--only]  automatic layer: npm ci, chromium, numpy
 //                                            (system packages stay advisory - see doctor)
 //   astalene workspace <dir> [--agent id ...] [--filmcraft-cmd CMD] [--filmcraft-url URL] [--project slug] [--force]
@@ -103,12 +103,10 @@ function adoptionFindings(dir, t) {
   if (+t.version < 0.4) out.push(F.finding('status.adoption-ir', 'info',
     `IR is ${t.version} - v0.4 cues/style features need migrate`, 'run: astalene migrate <dir>'));
   const cp = path.join(dir, t.audio?.cues_ref ?? 'cues.json');
-  let legacyCues = 0;
-  try { legacyCues = JSON.parse(fs.readFileSync(path.join(dir, 'board.json'), 'utf8')).audio_cues?.length ?? 0; } catch { /* none */ }
-  if (!fs.existsSync(cp) && ((t.audio?.sfx?.length ?? 0) > 0 || legacyCues > 0))
+  if (!fs.existsSync(cp) && (t.audio?.sfx?.length ?? 0) > 0)
     out.push(F.finding('status.adoption-cues', 'info',
-      `no ${t.audio?.cues_ref ?? 'cues.json'} while ${t.audio?.sfx?.length ?? legacyCues} audio cue(s) are declared`,
-      'run: astalene cues <dir> migrate (offered, never forced)'));
+      `no ${t.audio?.cues_ref ?? 'cues.json'} while ${t.audio.sfx.length} audio cue(s) are declared`,
+      'run: astalene board <dir> to generate cues.json from the sound sheet'));
   const pd = path.join(dir, 'packets');
   if (fs.existsSync(pd)) {
     const lacking = fs.readdirSync(pd).filter(d => /^(look|final)-\d+$/.test(d)
@@ -177,6 +175,7 @@ switch (cmd) {
   case 'setup': run('setup.mjs', process.argv.slice(3)); break;
   case 'workspace': run('workspace.mjs', process.argv.slice(3)); break;
   case 'agents': run('agents.mjs', process.argv.slice(3)); break;
+  case 'library': run('library.mjs', process.argv.slice(3)); break;
   case 'doctor': {
     const r = spawnSync('node', [path.join(ROOT, 'config', 'env-doctor.mjs'), ...process.argv.slice(3)], { stdio: 'inherit' });
     process.exit(r.status ?? 1);
@@ -226,11 +225,11 @@ switch (cmd) {
   case 'sheet': run('contact-sheet.mjs', target ? [target, ...rest] : process.argv.slice(3)); break;
   case 'probe': run('probe.mjs', target ? [target, ...rest] : process.argv.slice(3)); break;
   case 'cues': {
-    if (!target) die('cues <project-dir> <resolve|verify|check|migrate> [--json] [--force] [--dry-run]');
+    if (!target) die('cues <project-dir> <resolve|verify|check> [--json] [--force] [--dry-run]');
     const sub = rest.find(a => !a.startsWith('--'));
-    if (!['resolve', 'verify', 'check', 'migrate'].includes(sub ?? '')) die('cues <project-dir> <resolve|verify|check|migrate>');
+    if (!['resolve', 'verify', 'check'].includes(sub ?? '')) die('cues <project-dir> <resolve|verify|check>');
     const args = [target, ...rest];
-    if (['resolve', 'verify', 'migrate'].includes(sub))
+    if (['resolve', 'verify'].includes(sub))
       await G.withLock(path.resolve(target), `cues ${sub}`, async () => { process.exitCode = runCode('cues.mjs', args); }, { timeoutMs: lockMs() });
     else process.exit(runCode('cues.mjs', args));
     break;
@@ -280,12 +279,18 @@ switch (cmd) {
     break;
   }
   case 'style': {
-    // S7: canonical style is JSON; lint reads it, render emits the human MD.
-    if (!target) die('style <project-dir> <lint|render> [--json]');
+    // S7: canonical style is JSON; lint reads it, render emits the human MD,
+    // adopt copies a library brand into the project (brand library, provenance).
+    if (!target) die('style <project-dir> <lint|render|adopt> [--json]');
     const sub = rest.find(a => !a.startsWith('--'));
-    if (!['lint', 'render'].includes(sub ?? '')) die('style <project-dir> <lint|render> [--json]');
+    if (!['lint', 'render', 'adopt'].includes(sub ?? '')) die('style <project-dir> <lint|render|adopt> [--json]');
     const flags = rest.filter(a => a !== sub);
-    run(sub === 'lint' ? 'style-lint.mjs' : 'style-render.mjs', [target, ...flags]);
+    run(sub === 'lint' ? 'style-lint.mjs' : sub === 'render' ? 'style-render.mjs' : 'style-adopt.mjs', [target, ...flags]);
+    break;
+  }
+  case 'brand': {
+    // brand library: init/list; adoption lives under `style adopt` (it acts on a project)
+    run('brand.mjs', [target, ...rest].filter(a => a !== undefined));
     break;
   }
   case 'migrate': {

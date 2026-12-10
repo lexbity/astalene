@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import * as G from './gates-lib.mjs';
 import { atomicWrite } from './ff.mjs';
 import { exitCode, finding } from './findings.mjs';
+import { resolveLibRef, libraryRootFor } from './library.mjs';
 
 const ENGINE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.dirname(ENGINE);
@@ -60,7 +61,20 @@ export function sceneSteps(dir, mode, tl = readIR(dir), netMode = 'off') {
     // passes it through. hyperframes' CLI has no net mode — those steps are
     // reported in the plan's net_skipped, never silently unrecorded.
     const netFlags = netMode !== 'off' && backend === 'seek' ? ['--net', netMode] : [];
-    if (s.asset) copy = { from: path.resolve(dir, s.asset), to: dest };
+    // library references resolve AT PLAN TIME: materialize the item's source into
+    // the project (assets/lib/, idempotent by sha) and trim via in/out at assembly
+    let libRef = null;
+    if (String(s.asset ?? '').startsWith('lib:')) {
+      const wsRoot = libraryRootFor(dir, tl);
+      if (!wsRoot) throw Object.assign(new Error(`scene ${s.id}: lib reference but no library root (set library.root in timeline.json or run inside a workspace)`), { code: 'library.no-root' });
+      const L = resolveLibRef(wsRoot, s.asset);
+      const ext = path.extname(L.source) || '.bin';
+      const destLib = path.join(dir, 'assets', 'lib', `${L.item.id}${ext}`);
+      fs.mkdirSync(path.dirname(destLib), { recursive: true });
+      if (!fs.existsSync(destLib) || sha256(fs.readFileSync(destLib)) !== L.item.source?.sha256) fs.copyFileSync(L.source, destLib);
+      libRef = { item: L.item.id, cut: L.cut?.id ?? null, role: s.role ?? L.role_hint ?? 'a', in: L.in, out: L.out };
+      copy = { from: destLib, to: dest };
+    } else if (s.asset) copy = { from: path.resolve(dir, s.asset), to: dest };
     else if (page && backend === 'hyperframes') argv = [HF, 'render', '-o', dest, '-q', quality, '--fps', String(fps)];
     else if (page) argv = [NODE, path.join(ENGINE, 'seek-render.mjs'), page, dest,
       ...(mode === 'draft' ? ['--fast'] : ['--subframes', '4']),
@@ -72,6 +86,8 @@ export function sceneSteps(dir, mode, tl = readIR(dir), netMode = 'off') {
     const hash = sha256([pageHash, assetHash, backend, quality, s.duration ?? fmt.duration ?? 8].join('|'));
     out.push({ id: `scene:${s.id}:${mode}`, scene: s.id, backend, hash, argv, copy,
       cwd: sceneDir, dest,
+      ...(libRef ? { lib: libRef } : {}),
+      role: s.role ?? libRef?.role ?? 'a',
       sheet_argv: (argv || copy) ? [NODE, path.join(ENGINE, 'contact-sheet.mjs'), dest,
         path.join(dir, 'out', 'scenes', `${s.id}.sheet.jpg`), '--frames', '6'] : null,
       expect: { path: rel(dir, dest), duration: s.duration ?? fmt.duration ?? 8 } });

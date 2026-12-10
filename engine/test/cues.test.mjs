@@ -1,5 +1,5 @@
 // S3 cue contract: fixture-cues (2-scene seek film, sound sheet with 4 anchors,
-// seed-pinned synthesized bed) exercises resolve/verify/check/migrate end to end.
+// seed-pinned synthesized bed) exercises resolve/verify/check end to end.
 // All CLI assertions run the real dispatcher; envelopes are schema-validated.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -293,36 +293,6 @@ test('cues.verify-stale: enrichment bound to a different master counts as absent
   assert.ok(assertEnvelope(forced.stdout, 'forced').results.length === 4);
 });
 
-test('migrate: legacy board.json.audio_cues -> cues.json, strip once, second run is a no-op', t => {
-  if (!can) return t.skip('ffmpeg/ffprobe and python3+numpy needed');
-  const d = tmp();
-  const tl = JSON.parse(fs.readFileSync(path.join(FIXTURE, 'timeline.json'), 'utf8'));
-  tl.version = '0.3'; delete tl.audio.sync; delete tl.audio.cues_ref;
-  fs.writeFileSync(path.join(d, 'timeline.json'), JSON.stringify(tl, null, 2) + '\n');
-  const legacy = [
-    { t: 0, kind: 'music', event: 'bed starts', spec: 'pad', sync_to: 'start' },
-    { t: 3.04, kind: 'sfx', event: 'act turn', spec: 'wave', sync_to: 'cut' },
-  ];
-  fs.writeFileSync(path.join(d, 'board.json'), JSON.stringify({ generated_from: 'board.xlsx', sections: [], audio_cues: legacy }, null, 2) + '\n');
-  const r = cue(d, 'migrate');
-  assert.equal(r.status, 0, r.stderr + r.stdout);
-  assert.equal(hasCode(assertEnvelope(r.stdout, 'migrate'), 'cues.migrated', 'info'), true);
-  const doc = cuesDoc(d);
-  assert.deepEqual(doc.cues.map(c => ({ t: c.t, kind: c.kind, event: c.event, spec: c.spec, sync_to: c.sync_to })), legacy);
-  assert.deepEqual(doc.cues.map(c => c.id), ['c1', 'c2']);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(d, 'board.json'), 'utf8')).audio_cues, undefined);
-  const second = cue(d, 'migrate');
-  assert.equal(second.status, 0);
-  assert.equal(hasCode(assertEnvelope(second.stdout, 'migrate 2'), 'cues.migrate-noop', 'info'), true);
-  // a legacy cue sheet that cannot round-trip is refused with a diff, no writes
-  const d2 = tmp();
-  fs.writeFileSync(path.join(d2, 'timeline.json'), JSON.stringify(tl, null, 2) + '\n');
-  fs.writeFileSync(path.join(d2, 'board.json'), JSON.stringify({ audio_cues: [{ t: 1, kind: 'sfx', extra: 'x' }] }) + '\n');
-  const bad = cue(d2, 'migrate');
-  assert.equal(bad.status, 1);
-  assert.equal(hasCode(assertEnvelope(bad.stdout, 'migrate diff'), 'cues.migrate-diff', 'error'), true);
-  assert.equal(fs.existsSync(pj(d2)), false);
-});
 
 /* ---- defect #5: per-ref onsets (cues may reference different audio files) ---- */
 test('per-ref onsets: a cue referencing audio.alt resolves against alt onsets, not the bed', t => {

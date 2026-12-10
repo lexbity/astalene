@@ -43,7 +43,6 @@ export function main(argv = process.argv.slice(2)) {
   const findings = [];
   const err = (code, message, fix, extra = {}) => findings.push(finding(code, 'error', message, fix, extra));
   const warn = (code, message, fix, extra = {}) => findings.push(finding(code, 'warn', message, fix, extra));
-  const info = (code, message, fix) => findings.push(finding(code, 'info', message, fix));
   const need = ['id', 'in', 'out', 'text'];
   const out = [];
   for (const [i, r] of rows.entries()) {
@@ -117,9 +116,6 @@ export function main(argv = process.argv.slice(2)) {
     return finish();
   }
 
-  // deprecated: legacy board.json.audio_cues is kept read-only for `cues migrate`
-  if (prev.audio_cues) info('board.cues-legacy', 'board.json carries legacy audio_cues - migrate to cues.json',
-    `run: astalene cues ${dir} migrate`);
   const board = {
     ...prev,
     generated_from: path.basename(file),

@@ -176,4 +176,35 @@ else
   bad "docs-parity.sh failed"
 fi
 
+# (all checks below run before the single exit)
+
+# --- brand library + agent registry extension (codex / mistral-vibe / craft servers) ---
+hits=$(grep -n "case 'brand'" bin/astalene.mjs 2>/dev/null || true)
+[ -z "$hits" ] && bad "dispatcher does not route brand" || ok "dispatcher routes brand"
+
+if test -f engine/brand.mjs && test -f engine/style-adopt.mjs && test -f engine/style-stubs.mjs \
+  && test -f assets/brands/starter/brand.json && test -f assets/brands/starter/MOTION.json; then
+  ok "brand library modules + shipped starter brand present"
+else
+  bad "brand library surface incomplete"
+fi
+
+n=$(grep -E "style\\.brand-(drift|waivers|unknown)" engine/style-lint.mjs engine/style-adopt.mjs 2>/dev/null | wc -l)
+[ "${n:-0}" -ge 3 ] && ok "brand findings codes present ($n)" || bad "brand finding codes missing, found ${n:-0}"
+
+n=$(grep -c "id: 'codex'\\|id: 'mistral-vibe'\\|id: 'soundcraft'\\|id: 'gridcraft'" config/agents.mjs 2>/dev/null || true)
+[ "${n:-0}" -ge 4 ] && ok "registry carries codex, mistral-vibe + soundcraft, gridcraft ($n)" || bad "registry extension missing, found ${n:-0}"
+
+if test -f skills/backends/soundcraft/SKILL.md && test -f skills/backends/gridcraft/SKILL.md; then
+  ok "soundcraft + gridcraft backend doctrine present"
+else
+  bad "craft MCP backend skills missing"
+fi
+
+if grep -q "brand:" PROCESS.md && grep -q "mistral-vibe" PROCESS.md && grep -q "soundcraft" PROCESS.md && grep -qi "brand library" README.md; then
+  ok "docs parity: brand command, agents registry, craft servers in PROCESS + README"
+else
+  bad "docs parity missing (brand/agents/servers in PROCESS or README)"
+fi
+
 exit "$bad"

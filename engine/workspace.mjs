@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Workspace emission: one command that makes a folder ready for CODING AGENTS to
 // operate astalene in - generated AGENTS.md doctrine, per-agent skills links
-// and configs (config/agents.mjs is the registry: zcode, claude-code, opencode),
-// a workspace marker, and an optional first project scaffold (init.mjs).
-//   node engine/workspace.mjs <dir> [--agent id ...] [--filmcraft-url URL]
+// and configs (config/agents.mjs is the registry: zcode, claude-code, opencode,
+// codex, mistral-vibe), a workspace marker, and an optional first project scaffold.
+//   node engine/workspace.mjs <dir> [--agent id ...] [--filmcraft-cmd "..."]
+//                             [--soundcraft-cmd "..."] [--gridcraft-url URL]
 //                             [--project slug] [--force]
 // --agent is repeatable; default is ALL agents. The platform path is recorded and
 // linked ABSOLUTELY (workspaces reference their platform; nothing is vendored).
@@ -12,7 +13,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AGENTS, resolveAgents, emitAgent, discoverFilmcraft, splitCmd } from '../config/agents.mjs';
+import { AGENTS, resolveAgents, emitAgent, MCP_SERVERS, discoverServer, splitCmd } from '../config/agents.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.dirname(HERE);
@@ -29,16 +30,18 @@ try {
   console.error(`workspace: ${e.message}`);
   process.exit(2);
 }
-if (!target) { console.error(`workspace: usage: workspace.mjs <dir> [--agent ${AGENTS.map(a => a.id).join('|')}|all ...] [--filmcraft-cmd "filmcraft-cli mcp"] [--filmcraft-url URL] [--project slug] [--force]`); process.exit(2); }
+if (!target) { console.error(`workspace: usage: workspace.mjs <dir> [--agent ${AGENTS.map(a => a.id).join('|')}|all ...] [--filmcraft-cmd "filmcraft-cli mcp"] [--soundcraft-cmd "soundcraft-cli mcp"] [--gridcraft-cmd "gridcraft-cli mcp"] [--<server>-url URL ...] [--project slug] [--force]`); process.exit(2); }
 if (slug && !/^[a-z0-9][a-z0-9-]*$/.test(slug)) { console.error('workspace: --project must be a slug (a-z0-9-)'); process.exit(2); }
 
-// filmcraft MCP transport: explicit flags win, else discover from the machine
-// (the agent configs the user already has - "import once in any agent, wire everywhere")
-const filmcraftCmd = opt('filmcraft-cmd');
-const filmcraftUrl = opt('filmcraft-url');
-const filmcraft = filmcraftCmd ? { transport: 'stdio', command: splitCmd(filmcraftCmd), source: '--filmcraft-cmd' }
-  : filmcraftUrl ? { transport: 'http', url: filmcraftUrl, source: '--filmcraft-url' }
-  : discoverFilmcraft();
+// craft MCP transports: explicit flags win, else discover from the machine
+// (the agent configs the user already have - "import once in any agent, wire everywhere")
+const servers = MCP_SERVERS.map(s => {
+  const cmd = opt(s.id + '-cmd'), url = opt(s.id + '-url');
+  if (cmd) return { id: s.id, transport: 'stdio', command: splitCmd(cmd), source: `--${s.id}-cmd` };
+  if (url) return { id: s.id, transport: 'http', url, source: `--${s.id}-url` };
+  const d = discoverServer(s.id);
+  return d ? { id: s.id, ...d } : null;
+}).filter(Boolean);
 
 const ws = path.resolve(target);
 if (fs.existsSync(ws) && !argv.includes('--force')) { console.error(`workspace: ${ws} already exists (use --force to fill it in place)`); process.exit(1); }
@@ -59,7 +62,7 @@ const seen = new Set();
 for (const [name] of skillDirs) { if (seen.has(name)) { console.error(`workspace: duplicate skill name ${name}`); process.exit(1); } seen.add(name); }
 
 // per-agent integration (skills links, instruction files, MCP wiring)
-const reports = agents.map(a => emitAgent(a, ws, skillDirs, filmcraft));
+const reports = agents.map(a => emitAgent(a, ws, skillDirs, servers, { platformRoot: ROOT }));
 
 const VC = `node ${ROOT}/bin/astalene.mjs`;
 const agentsSection = reports.map(r =>
@@ -100,7 +103,7 @@ Skills are linked into each agent's skill dir (see "Agents wired" above) so your
 skill system loads them; the canonical files live in the platform:
 
 - \`${ROOT}/skills/core/SKILL.md\` - backends, gates doctrine, QA order, audio floor
-- \`${ROOT}/skills/backends/\` - hyperframes (default), seek, comfyui (local generation, ports 8188/8189), filmcraft (the MCP NLE for multi-scene master + edit genre)
+- \`${ROOT}/skills/backends/\` - hyperframes (default), seek, comfyui (local generation, ports 8188/8189), filmcraft (video NLE), soundcraft (music/audio DAW), gridcraft (spreadsheets) - the craft MCP surfaces
 - \`${ROOT}/skills/create/\` - genre craft packs (motion-graphics, dataviz, animation-fundamentals, ...)
 
 ## Projects
@@ -114,7 +117,7 @@ it, never board.json), timeline.json (the IR), gates.log.jsonl (append-only ledg
 
 - Never hand-edit board.json or gates.log.jsonl (generated / append-only).
 - Never ship an un-probed render; the contact sheet is your eyes - read it before any "done".
-- filmcraft is agent-side MCP: verify the mcp__filmcraft tools exist in your session before planning around them.
+- filmcraft / soundcraft / gridcraft are agent-side MCP: verify the mcp__<server> tools exist in your session before planning around them.
 Full doctrine: \`${ROOT}/skills/core/SKILL.md\` and \`${ROOT}/PROCESS.md\`.
 `;
 const agentsPath = path.join(ws, 'AGENTS.md');
@@ -133,10 +136,11 @@ if (slug) {
 console.log(`workspace: ${ws} (platform v${VERSION} at ${ROOT})`);
 for (const r of reports) {
   const sk = r.skills;
-  console.log(`  ${r.id.padEnd(12)} skills: ${sk.linked + sk.copied} into ${agents.find(a => a.id === r.id).skillDir}${sk.copied ? ` (${sk.copied} copied)` : ''} · ${r.instructions} · ${r.mcp}`);
+  const skillDir = agents.find(a => a.id === r.id).skillDir;
+  console.log(`  ${r.id.padEnd(12)} skills: ${skillDir ? `${sk.linked + sk.copied} into ${skillDir}${sk.copied ? ` (${sk.copied} copied)` : ''}` : (sk.note ?? 'n/a')} · ${r.instructions} · ${r.mcp}`);
 }
 console.log(`  doctrine: AGENTS.md  ·  marker: .astalene-workspace.json`);
-console.log(`  filmcraft mcp: ${filmcraft ? (filmcraft.transport === 'stdio' ? `stdio ${filmcraft.command.join(' ')} (via ${filmcraft.source})` : `http ${filmcraft.url} (via ${filmcraft.source})`) : 'not discovered - configs omitted (set --filmcraft-cmd / --filmcraft-url)'}`);
+console.log(`  craft mcp wired: ${servers.length ? servers.map(s => `${s.id} (${s.source})`).join(', ') : 'none discovered - set --filmcraft-cmd / --soundcraft-cmd / --gridcraft-cmd or import in any agent'}`);
 console.log('next:');
 console.log(`  1. open a coding agent in ${ws} (launch: ${agents.map(a => a.launch).join(' / ')})`);
 console.log(`  2. first prompt:`);

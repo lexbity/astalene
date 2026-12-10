@@ -272,16 +272,3 @@ test('--check covers cues intent staleness via checkCues (no duplicated grammar)
   assert.equal(hasCode(assertEnvelope(c2.stdout, 'stale cues check'), 'cues.stale', 'error'), true);
 });
 
-test('legacy board.json.audio_cues emits board.cues-legacy info (deprecation path)', () => {
-  const dir = tmp();
-  const f = writeBoard(dir, [['s1', 0, 4, 'hook', '']]);
-  fs.writeFileSync(path.join(dir, 'board.json'), JSON.stringify({
-    generated_from: 'board.xlsx', sections: [], audio_cues: [{ t: 1, kind: 'sfx', event: 'e', spec: 's', sync_to: '' }],
-  }) + '\n');
-  const r = importBoard(f, dir, ['--json']);
-  assert.equal(r.status, 0, r.stderr);
-  assert.equal(hasCode(assertEnvelope(r.stdout, 'deprecation'), 'board.cues-legacy', 'info'), true);
-  // board-import does NOT migrate: the legacy field stays for `cues migrate`
-  assert.ok(JSON.parse(fs.readFileSync(path.join(dir, 'board.json'), 'utf8')).audio_cues);
-  assert.ok(fs.existsSync(path.join(dir, 'cues.json'))); // generated intent from the sound sheet (if any)
-});

@@ -43,11 +43,12 @@
           "path": { "type": "string", "description": "scene intermediate (mp4/mov) relative to project dir" },
           "page": { "type": "string", "description": "composition page relative to project dir (scene folder)" },
           "backend": { "enum": ["hyperframes", "seek"], "description": "per-scene backend; defaults to project backend" },
-          "asset": { "type": "string", "description": "external asset (ComfyUI clip etc.) relative to project dir" },
+          "asset": { "type": "string", "description": "external asset (footage/audio/ComfyUI clip) relative to project dir — OR a library reference lib:<item>[#cutNN|@label] resolved at plan time (materialized to assets/lib/)" },
           "in": { "type": "number", "description": "source in-point (trims)" },
           "out": { "type": "number" },
           "duration": { "type": "number", "description": "composition scene duration override" },
           "audio": { "type": "boolean" },
+          "role": { "enum": ["a", "b"], "description": "v0.4: A-roll = spine (core storytelling, owns the timing); B-roll = context/transitions (sits over continuing audio). Defaults from the library item role_hint" },
           "reason": { "type": "string", "description": "v0.4: why this cut exists (board note column)" },
           "transition": {
             "type": "object",
@@ -101,6 +102,13 @@
           ]
         },
         "cues_ref": { "type": "string", "description": "v0.4: generated cue artifact, default cues.json" }
+      }
+    },
+    "library": {
+      "type": "object",
+      "description": "v0.4 (asset library): where this project resolves lib: references. root is relative to the project dir; without it, resolution walks up to the nearest .astalene-workspace.json and uses its sibling library/.",
+      "properties": {
+        "root": { "type": "string", "description": "library root relative to the project dir, e.g. ../../library" }
       }
     },
     "outputs": {

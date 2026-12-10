@@ -95,22 +95,24 @@ async function runAgents() {
       tr.innerHTML = `<td><code>${a.id}</code> · ${a.name}</td>
         <td><span class="status ${a.installed ? 'ok' : 'warn'}">${a.installed ? 'installed' : 'not found'}</span></td>
         <td><code>${a.launch}</code></td>
-        <td><code>${a.skillDir}/</code></td>
+        <td>${a.skillDir ? `<code>${a.skillDir}/</code>` : '<span class="layer">doctrine via AGENTS.md</span>'}</td>
         <td>${a.instructions}</td>
         <td class="fix">${a.mcpFile ? `<code>${a.mcpFile}</code><span class="layer">${a.mcpNote}</span>` : `<span class="layer">${a.mcpNote}</span>`}</td>`;
       body.appendChild(tr);
     }
     $('agents-table').classList.remove('hidden');
-    // filmcraft transport row (discovered from this machine's agent configs)
-    const tr = document.createElement('tr');
-    const fc = doc.filmcraft;
-    tr.innerHTML = `<td><code>filmcraft</code> · MCP NLE</td>
-      <td><span class="status ${fc ? 'ok' : 'warn'}">${fc ? 'discovered' : 'not discovered'}</span></td>
-      <td>${fc ? (fc.transport === 'stdio' ? '<code>stdio</code>' : '<code>http</code>') : '<span class="layer">import filmcraft in any agent, or set AST_FILMCRAFT_CMD</span>'}</td>
-      <td></td>
-      <td></td>
-      <td class="fix">${fc ? `<code>${fc.transport === 'stdio' ? fc.command.join(' ') : fc.url}</code><span class="layer">via ${fc.source}</span>` : '<span class="layer">workspace configs will omit filmcraft until discovered</span>'}</td>`;
-    body.appendChild(tr);
+    // one row per craft MCP server (discovered from this machine's agent configs)
+    for (const s of doc.servers ?? []) {
+      const d = s.mcp;
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td><code>${s.id}</code> · craft MCP</td>
+        <td><span class="status ${d ? 'ok' : 'warn'}">${d ? 'discovered' : 'not discovered'}</span></td>
+        <td>${d ? (d.transport === 'stdio' ? '<code>stdio</code>' : '<code>http</code>') : `<span class="layer">${s.hint}</span>`}</td>
+        <td></td>
+        <td></td>
+        <td class="fix">${d ? `<code>${d.transport === 'stdio' ? d.command.join(' ') : d.url}</code><span class="layer">via ${d.source}</span>` : `<span class="layer">workspace configs will omit ${s.id} until discovered</span>`}</td>`;
+      body.appendChild(tr);
+    }
     $('agents-error').classList.add('hidden');
     status('');
   } catch (e) {
@@ -129,7 +131,10 @@ async function createWorkspace() {
   const slug = $('ws-slug').value.trim();
   const fcCmd = $('ws-fc-cmd').value.trim();
   const fcUrl = $('ws-fc-url').value.trim();
-  const agents = ['zcode', 'claude-code', 'opencode'].filter(id => $(`agent-${id}`).checked);
+  const scCmd = $('ws-sc-cmd').value.trim();
+  const gcCmd = $('ws-gc-cmd').value.trim();
+  const boxes = [...document.querySelectorAll('#ws-agent-chips input[type=checkbox]')];
+  const agents = boxes.filter(b => b.checked).map(b => b.id.replace(/^agent-/, ''));
   $('ws-btn').disabled = true;
   out.classList.remove('hidden', 'error');
   out.textContent = 'creating…';
@@ -142,8 +147,9 @@ async function createWorkspace() {
   try {
     out.textContent = await invoke('create_workspace', {
       platform: state.platform, dir, project: slug || null,
-      agents: agents.length === 3 ? null : agents,
+      agents: agents.length === boxes.length ? null : agents,
       filmcraftCmd: fcCmd || null, filmcraftUrl: fcCmd ? null : (fcUrl || null),
+      soundcraftCmd: scCmd || null, gridcraftCmd: gcCmd || null,
     });
     status('');
   } catch (e) {
@@ -151,6 +157,68 @@ async function createWorkspace() {
     out.classList.add('error');
   } finally {
     $('ws-btn').disabled = false;
+  }
+}
+
+/* ---- brand library tab ---- */
+async function runBrands() {
+  const btn = $('brand-btn');
+  btn.disabled = true;
+  status('scanning brands…');
+  try {
+    const doc = await invoke('brand_list', { platform: state.platform, workspace: $('brand-ws').value.trim() || null });
+    const body = $('brand-body');
+    body.innerHTML = '';
+    for (const b of doc.brands) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td><code>${b.name}</code></td>
+        <td>${b.source}</td>
+        <td><span class="status ${b.filled ? 'ok' : 'warn'}">${b.filled ? 'filled' : 'ASK ME open'}</span></td>
+        <td><code>${b.dir}</code></td>`;
+      body.appendChild(tr);
+    }
+    $('brand-table').classList.remove('hidden');
+    $('brand-error').classList.add('hidden');
+    status('');
+  } catch (e) {
+    const pre = $('brand-error');
+    pre.textContent = String(e);
+    pre.classList.remove('hidden');
+    status('');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function initBrand() {
+  const out = $('brand-output');
+  out.classList.remove('hidden', 'error');
+  out.textContent = 'stubbing…';
+  try {
+    out.textContent = await invoke('brand_init', {
+      platform: state.platform, ws: $('brand-ws').value.trim(), name: $('brand-name').value.trim(),
+    });
+    await runBrands();
+    status('');
+  } catch (e) {
+    out.textContent = String(e);
+    out.classList.add('error');
+  }
+}
+
+async function adoptBrand() {
+  const out = $('brand-output');
+  out.classList.remove('hidden', 'error');
+  out.textContent = 'adopting…';
+  try {
+    out.textContent = await invoke('style_adopt', {
+      platform: state.platform, project: $('adopt-project').value.trim(),
+      brand: $('adopt-brand').value.trim(), workspace: $('adopt-ws').value.trim() || null,
+    });
+    status('');
+  } catch (e) {
+    out.textContent = String(e);
+    out.classList.add('error');
   }
 }
 
@@ -184,6 +252,9 @@ async function init() {
   $('setup-run').addEventListener('click', () => runSetup(false));
   $('agents-btn').addEventListener('click', runAgents);
   $('ws-btn').addEventListener('click', createWorkspace);
+  $('brand-btn').addEventListener('click', runBrands);
+  $('brand-init-btn').addEventListener('click', initBrand);
+  $('adopt-btn2').addEventListener('click', adoptBrand);
   $('adopt-btn').addEventListener('click', async () => {
     const err = $('adopt-error');
     err.textContent = '';

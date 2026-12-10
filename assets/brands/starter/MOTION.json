@@ -1,0 +1,16 @@
+{
+  "version": "1.0",
+  "note": "starter house motion language (tone: corporate). One choice per row; deviations are named overrides.",
+  "tone": "corporate",
+  "tone_overrides": {},
+  "base_unit_ms": 260,
+  "easing_family": ["power", "sine"],
+  "enter_policy": "ease-out-only",
+  "transition_family": "hard-cut",
+  "stagger_rhythm_ms": 25,
+  "hold_discipline": "no-freeze>1s",
+  "overshoot_budget": 0.01,
+  "damping_min": 0.72,
+  "banned_defaults": ["typewriter-everything", "bounce-everything"],
+  "waivers": []
+}
