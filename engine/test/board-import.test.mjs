@@ -12,13 +12,14 @@ import { fileURLToPath } from 'node:url';
 import * as XLSXns from 'xlsx';
 import { assertEnvelope, hasCode, codesOf } from './helpers.mjs';
 import { canonicalJson } from '../findings.mjs';
+const ensureLayout = d => { for (const sub of ['plan', 'plan/json', 'plan/style', 'plan/packets', 'finish', 'finish/json', 'bin', 'scenes']) fs.mkdirSync(path.join(d, sub), { recursive: true }); return d; };
 
 const XLSX = XLSXns.default ?? XLSXns;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const IMPORT = path.join(HERE, '..', 'board-import.mjs');
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'vc-board-'));
-const writeBoard = (dir, rows, name = 'board.xlsx') => {
+const tmp = () => ensureLayout(fs.mkdtempSync(path.join(os.tmpdir(), 'vc-board-')));
+const writeBoard = (dir, rows, name = 'plan/board.xlsx') => {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['id', 'in', 'out', 'text', 'intent'], ...rows]), 'board');
   const p = path.join(dir, name);
@@ -36,7 +37,7 @@ test('valid board imports; board.json is generated with sections', () => {
   ]);
   const r = importBoard(f, dir);
   assert.equal(r.status, 0, r.stderr);
-  const bj = JSON.parse(fs.readFileSync(path.join(dir, 'board.json'), 'utf8'));
+  const bj = JSON.parse(fs.readFileSync(path.join(dir, 'plan/json/board.json'), 'utf8'));
   assert.equal(bj.sections.length, 2);
   assert.equal(bj.sections[1].out, 6);
   assert.match(bj.note, /GENERATED/);
@@ -102,9 +103,9 @@ test('--check: clean when board.json matches, STALE after spreadsheet or plan dr
   assert.match(importBoard(f, dir, ['--check']).stdout, /check OK/);
 
   // hand-edited board.json (the thing doctrine forbids) -> stale
-  const bj = JSON.parse(fs.readFileSync(path.join(dir, 'board.json'), 'utf8'));
+  const bj = JSON.parse(fs.readFileSync(path.join(dir, 'plan/json/board.json'), 'utf8'));
   bj.sections[0].text = 'doctored';
-  fs.writeFileSync(path.join(dir, 'board.json'), JSON.stringify(bj, null, 2) + '\n');
+  fs.writeFileSync(path.join(dir, 'plan/json/board.json'), JSON.stringify(bj, null, 2) + '\n');
   const c3 = importBoard(f, dir, ['--check']);
   assert.equal(c3.status, 1);
   assert.match(c3.stderr, /STALE/);
@@ -136,7 +137,7 @@ test('--json: clean import emits a schema-valid board-import envelope', () => {
   const env = assertEnvelope(r.stdout, 'board-import --json');
   assert.equal(env.tool, 'board-import');
   assert.deepEqual(env.findings, []);
-  const bj = JSON.parse(fs.readFileSync(path.join(dir, 'board.json'), 'utf8'));
+  const bj = JSON.parse(fs.readFileSync(path.join(dir, 'plan/json/board.json'), 'utf8'));
   assert.equal(bj.sections.length, 1);
 });
 
@@ -177,9 +178,9 @@ test('--check --json: stale board.json is a board.stale error, not silent', () =
   const dir = tmp();
   const f = writeBoard(dir, [['s1', 0, 3, 'hook', '']]);
   importBoard(f, dir);
-  const bj = JSON.parse(fs.readFileSync(path.join(dir, 'board.json'), 'utf8'));
+  const bj = JSON.parse(fs.readFileSync(path.join(dir, 'plan/json/board.json'), 'utf8'));
   bj.sections[0].text = 'doctored';
-  fs.writeFileSync(path.join(dir, 'board.json'), JSON.stringify(bj, null, 2) + '\n');
+  fs.writeFileSync(path.join(dir, 'plan/json/board.json'), JSON.stringify(bj, null, 2) + '\n');
   const r = importBoard(f, dir, ['--check', '--json']);
   assert.equal(r.status, 1);
   const env = assertEnvelope(r.stdout, 'board --check --json stale');
@@ -193,7 +194,7 @@ test('canonical staleness: reordered JSON keys are NOT drift (D8)', () => {
   const dir = tmp();
   const f = writeBoard(dir, [['s1', 0, 3, 'hook', ''], ['s2', 3, 6, 'beat two', 'hold']]);
   assert.equal(importBoard(f, dir).status, 0);
-  const p = path.join(dir, 'board.json');
+  const p = path.join(dir, 'plan/json/board.json');
   const bj = JSON.parse(fs.readFileSync(p, 'utf8'));
   const reverse = o => Object.fromEntries(Object.entries(o).reverse());
   const shuffled = reverse(bj);
@@ -231,7 +232,7 @@ function writeSoundBoard(dir, rows, extra = {}) {
     ['', '', '', '', '', '', '', '', '', '', '', '', ''],
   ]), 'sound');
   XLSX.writeFile(wb, p);
-  if (extra.ir) fs.writeFileSync(path.join(dir, 'timeline.json'), JSON.stringify(extra.ir) + '\n');
+  if (extra.ir) fs.writeFileSync(path.join(dir, 'plan/json/timeline.json'), JSON.stringify(extra.ir) + '\n');
   return p;
 }
 
@@ -242,14 +243,14 @@ test('sound-sheet import writes cues.json intent; board.json has no audio_cues',
   assert.equal(r.status, 0, r.stderr);
   const env = assertEnvelope(r.stdout, 'sound-sheet import');
   assert.equal(hasCode(env, 'board.overlap'), false);
-  const cp = path.join(dir, 'cues.json');
+  const cp = path.join(dir, 'plan/json/cues.json');
   assert.ok(fs.existsSync(cp));
   const doc = JSON.parse(fs.readFileSync(cp, 'utf8'));
   assert.equal(doc.version, '1.0');
   assert.equal(doc.grid.kind, 'beat');
   assert.deepEqual(doc.cues.map(c => c.id), ['c1', 'c2']);
   assert.equal(doc.cues[1].anchor.type, 'beat');
-  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'board.json'), 'utf8')).audio_cues, undefined);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'plan/json/board.json'), 'utf8')).audio_cues, undefined);
   assert.match(r.stdout, /"tool": "board-import"/);
 });
 

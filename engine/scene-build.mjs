@@ -21,8 +21,8 @@ const projectDir = path.resolve(dir);
 const plan = buildPlan(projectDir, mode, { netMode });
 // S8: board -> manifest -> render is hash-pinned. A re-imported (changed) board
 // without a recompile must refuse BEFORE any render, never render stale intent.
-const manifestPath = path.join(projectDir, 'sections-manifest.json');
-const boardPath = path.join(projectDir, 'board.json');
+const manifestPath = path.join(projectDir, 'plan/json/sections-manifest.json');
+const boardPath = path.join(projectDir, 'plan/json/board.json');
 if (fs.existsSync(manifestPath) && fs.existsSync(boardPath)) {
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   const current = sha256File(boardPath);
@@ -36,7 +36,7 @@ if (fs.existsSync(manifestPath) && fs.existsSync(boardPath)) {
   }
 }
 const steps = plan.scene_steps ?? [];
-const outDir = path.join(projectDir, 'out', 'scenes');
+const outDir = path.join(projectDir, 'bin');
 fs.mkdirSync(outDir, { recursive: true });
 const hashFile = path.join(outDir, '.render-hashes.json');
 let hashes = {};
@@ -109,7 +109,7 @@ if (sheets.length) {
   const argv = ['ffmpeg', '-y', '-loglevel', 'error'];
   for (const p of sheets) argv.push('-i', p);
   argv.push('-filter_complex', `${fc};${sheets.map((_, i) => `[s${i}]`).join('')}xstack=inputs=${sheets.length}:layout=${layout.join('|')}`,
-    '-frames:v', '1', '-q:v', '3', path.join(projectDir, 'out', 'scenes.sheet.jpg'));
+    '-frames:v', '1', '-q:v', '3', path.join(projectDir, 'bin', 'scenes.sheet.jpg'));
   const r = run(argv, projectDir);
   logStep('scene:combined-sheet', argv, projectDir, r);
   if (r.exit) findings.push(finding('scene.combined-sheet', 'warn', 'combined review sheet failed',

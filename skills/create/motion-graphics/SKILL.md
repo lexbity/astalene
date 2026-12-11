@@ -75,6 +75,6 @@ re-creations use `agent-cursor`-style motion with presses on a spring (`M.presse
 
 Standard loop (check/lint → `astalene style <dir> lint` → draft → sheet → master →
 probe) plus the Gauntlet for
-anything commercial: builder ≠ judge — a fresh critic sees only the render, item-by-item
+anything commercial: builder ≠ judge — hand the render to the human cold (they have no stake in your framing)
 against the board, verification ledger in the project. Three named problems minimum,
 fixed, re-sheet, then deliver.

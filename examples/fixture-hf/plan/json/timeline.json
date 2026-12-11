@@ -1,5 +1,5 @@
 {
-  "version": "0.3",
+  "version": "0.4",
   "project": "fixture-hf",
   "backend": "hyperframes",
   "format": {
@@ -19,20 +19,27 @@
     }
   },
   "source": {
-    "page": "index.html",
+    "page": "scenes/index.html",
     "contract": "hyperframes"
   },
   "blocks": [],
-  "audio": {},
+  "audio": {
+    "sync": {
+      "grid": "beat",
+      "bpm": 120,
+      "tolerance_frames": 2
+    },
+    "cues_ref": "plan/json/cues.json"
+  },
   "outputs": [
     {
       "kind": "mp4",
-      "path": "out/video.mp4",
+      "path": "finish/video.mp4",
       "quality": "looks"
     },
     {
       "kind": "filmcraft",
-      "path": "out/fixture-hf.fcproj"
+      "path": "finish/fixture-hf.fcproj"
     }
   ]
 }

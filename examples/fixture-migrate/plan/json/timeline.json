@@ -1,6 +1,6 @@
 {
   "version": "0.3",
-  "project": "fixture",
+  "project": "fixture-migrate",
   "backend": "seek",
   "format": {
     "width": 1920,
@@ -19,14 +19,13 @@
     }
   },
   "source": {
-    "page": "index.html",
+    "page": "scenes/index.html",
     "contract": "seek"
   },
-  "audio": {},
   "outputs": [
     {
       "kind": "mp4",
-      "path": "out/video.mp4",
+      "path": "finish/video.mp4",
       "crf": 18,
       "subframes": 4
     },

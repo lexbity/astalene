@@ -9,12 +9,13 @@ import path from 'node:path';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { assertEnvelope, hasCode, ROOT_DIR } from './helpers.mjs';
 import * as G from '../gates-lib.mjs';
+const ensureLayout = d => { for (const sub of ['plan', 'plan/json', 'plan/style', 'plan/packets', 'finish', 'finish/json', 'bin', 'scenes']) fs.mkdirSync(path.join(d, sub), { recursive: true }); return d; };
 
 const BIN = path.join(ROOT_DIR, 'bin', 'astalene.mjs');
 const ENGINE = path.join(ROOT_DIR, 'engine');
 const PACKS = ['motion-graphics', 'animation-fundamentals', 'dataviz', 'explainer',
   'vertical', 'music-direction', 'filmcraft-editing'];
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'vc-packs-'));
+const tmp = () => ensureLayout(fs.mkdtempSync(path.join(os.tmpdir(), 'vc-packs-')));
 const run = (...args) => spawnSync(process.execPath, [BIN, ...args], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
 const read = p => JSON.parse(fs.readFileSync(p, 'utf8'));
 const put = (p, doc) => fs.writeFileSync(p, JSON.stringify(doc, null, 2) + '\n');
@@ -64,7 +65,7 @@ test('new --genre on a draft pack warns (non-blocking); proven packs stay quiet'
 
 test('pack.status-missing warns in status without failing the command', () => {
   const d = tmp();
-  put(path.join(d, 'timeline.json'), { version: '0.4', project: 'nopack', backend: 'seek', genre: 'no-such-pack',
+  put(path.join(d, 'plan/json/timeline.json'), { version: '0.4', project: 'nopack', backend: 'seek', genre: 'no-such-pack',
     format: { width: 320, height: 180, fps: 30, duration: 2 }, source: { page: 'index.html', contract: 'seek' }, audio: {}, outputs: [] });
   const r = run('status', d, '--json');
   assert.equal(r.status, 0, r.stderr + r.stdout);
@@ -75,9 +76,9 @@ test('pack.status-missing warns in status without failing the command', () => {
 test('packet checklists carry EVALS rubric items (kind=rubric, ref=pack)', () => {
   const d = tmp();
   fs.cpSync(path.join(ROOT_DIR, 'examples', 'fixture'), d, { recursive: true });
-  const tp = path.join(d, 'timeline.json');
+  const tp = path.join(d, 'plan/json/timeline.json');
   const tl = read(tp); tl.genre = 'explainer'; put(tp, tl);
-  fs.writeFileSync(path.join(d, 'brief.md'), `# Brief: fixture
+  fs.writeFileSync(path.join(d, 'plan/brief.md'), `# Brief: fixture
 - **Subject**: the harness
 - **Audience**: devs
 - **Goal**: show the gates
@@ -87,7 +88,7 @@ test('packet checklists carry EVALS rubric items (kind=rubric, ref=pack)', () =>
 `);
   const r = run('gates', d, 'request', 'brief');
   assert.equal(r.status, 0, r.stderr + r.stdout);
-  const packet = read(path.join(d, 'packets', 'brief-001', 'packet.json'));
+  const packet = read(path.join(d, 'plan/packets', 'brief-001', 'packet.json'));
   const rubric = packet.checklist.filter(c => c.kind === 'rubric');
   assert.ok(rubric.length >= 4, JSON.stringify(packet.checklist));
   assert.equal(rubric.every(c => c.ref === 'explainer'), true);

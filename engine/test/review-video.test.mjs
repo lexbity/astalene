@@ -80,12 +80,13 @@ test('review-video usage error is honest (exit 2)', () => {
 /* ---- S3/Q16: sync measured against the DECLARED substrate ---- */
 function makeProject(grid, words) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vc-substrate-'));
+  fs.mkdirSync(path.join(d, 'plan/json'), { recursive: true });
   const clip = path.join(d, 'review.mp4');
   fs.copyFileSync(clipFixture, clip);
   const sync = grid === 'beat' ? { grid: 'beat', bpm: 120, tolerance_frames: 2 } : { grid, tolerance_frames: 2 };
-  fs.writeFileSync(path.join(d, 'timeline.json'), JSON.stringify({
+  fs.writeFileSync(path.join(d, 'plan/json/timeline.json'), JSON.stringify({
     version: '0.4', project: 'substrate', backend: 'seek',
-    format: { width: 128, height: 96, fps: 30, duration: 2 }, audio: { sync, cues_ref: 'cues.json' },
+    format: { width: 128, height: 96, fps: 30, duration: 2 }, audio: { sync, cues_ref: 'plan/json/cues.json' },
   }) + '\n');
   if (words) {
     fs.mkdirSync(path.join(d, 'audio'), { recursive: true });

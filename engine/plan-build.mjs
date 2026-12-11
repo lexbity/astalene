@@ -17,14 +17,14 @@ const ENGINE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.dirname(ENGINE);
 const HF = path.join(ROOT, 'node_modules', '.bin', 'hyperframes');
 const NODE = process.execPath;
-export const irPath = dir => path.join(dir, 'timeline.json');
+export const irPath = dir => path.join(dir, 'plan/json/timeline.json');
 export const readIR = dir => JSON.parse(fs.readFileSync(irPath(dir), 'utf8'));
 const sha256 = s => crypto.createHash('sha256').update(s).digest('hex');
 const rel = (dir, p) => path.relative(dir, p);
-const outPath = (dir, tl, mode) => mode === 'draft' ? path.join(dir, 'out', 'draft.mp4')
-  : path.join(dir, tl.outputs?.find(o => o.kind === 'mp4')?.path ?? 'out/video.mp4');
+const outPath = (dir, tl, mode) => mode === 'draft' ? path.join(dir, 'finish', 'draft.mp4')
+  : path.join(dir, tl.outputs?.find(o => o.kind === 'mp4')?.path ?? 'finish/video.mp4');
 const audioMix = (dir, tl) => {
-  const p = path.join(dir, tl.audio?.mix ?? 'audio.wav');
+  const p = path.join(dir, tl.audio?.mix ?? 'scenes/audio.wav');
   return fs.existsSync(p) ? p : null;
 };
 
@@ -51,7 +51,7 @@ export function sceneSteps(dir, mode, tl = readIR(dir), netMode = 'off') {
   const out = [];
   for (const s of tl.scenes ?? []) {
     const backend = s.backend ?? tl.backend ?? 'hyperframes';
-    const dest = path.join(dir, 'out', 'scenes', `${s.id}.mp4`);
+    const dest = path.join(dir, 'scenes', s.id, 'render.mp4');
     const sceneDir = s.page ? path.resolve(dir, path.dirname(s.page)) : dir;
     const page = s.page ? path.join(sceneDir, path.basename(s.page)) : null;
     const quality = mode === 'draft' ? 'draft' : 'looks';
@@ -89,7 +89,7 @@ export function sceneSteps(dir, mode, tl = readIR(dir), netMode = 'off') {
       ...(libRef ? { lib: libRef } : {}),
       role: s.role ?? libRef?.role ?? 'a',
       sheet_argv: (argv || copy) ? [NODE, path.join(ENGINE, 'contact-sheet.mjs'), dest,
-        path.join(dir, 'out', 'scenes', `${s.id}.sheet.jpg`), '--frames', '6'] : null,
+        path.join(dir, 'bin', `${s.id}.sheet.jpg`), '--frames', '6'] : null,
       expect: { path: rel(dir, dest), duration: s.duration ?? fmt.duration ?? 8 } });
   }
   return out;
@@ -99,7 +99,7 @@ export function sceneSteps(dir, mode, tl = readIR(dir), netMode = 'off') {
 export function backfillScenePaths(dir) {
   const tl = readIR(dir);
   let changed = false;
-  for (const s of tl.scenes ?? []) if (!s.path) { s.path = `out/scenes/${s.id}.mp4`; changed = true; }
+  for (const s of tl.scenes ?? []) if (!s.path) { s.path = `scenes/${s.id}/render.mp4`; changed = true; }
   if (changed) atomicWrite(irPath(dir), () => JSON.stringify(tl, null, 2) + '\n');
   return { changed, count: (tl.scenes ?? []).length };
 }
@@ -130,21 +130,22 @@ export function buildPlan(projectDir, mode, { netMode = 'off' } = {}) {
       cwd: dir, expect: { scenes: scene_steps.length } });
     if (mode === 'draft') {
       // local concat verification gate (draft only): declarative list + ffmpeg argv
-      const listFile = path.join(dir, 'out', '.concat-draft.txt');
-      const listContent = scenes.map(s => `file '${path.resolve(dir, s.path ?? `out/scenes/${s.id}.mp4`).replace(/'/g, "'\\''")}'\n`).join('');
+      const listFile = path.join(dir, 'finish', '.concat-draft.txt');
+      const listContent = scenes.map(s => `file '${path.resolve(dir, s.path ?? `scenes/${s.id}/render.mp4`).replace(/'/g, "'\\''")}'\n`).join('');
       steps.push({ id: 'concat:draft', tool: 'concat', argv: ['ffmpeg', '-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0',
         '-i', listFile, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
-        '-movflags', '+faststart', path.join(dir, 'out', 'draft.mp4')],
+        '-movflags', '+faststart', path.join(dir, 'finish', 'draft.mp4')],
         cwd: dir, list_file: rel(dir, listFile), list_content: listContent });
     }
   } else if (tl.backend === 'hyperframes') {
-    steps.push({ id: 'lint:hyperframes', tool: 'lint', argv: [HF, 'lint'], cwd: dir });
-    steps.push({ id: `render:hyperframes:${mode}`, tool: 'render', cwd: dir,
+    const pageDir = tl.source?.page ? path.join(dir, path.dirname(tl.source.page)) : path.join(dir, 'scenes');
+    steps.push({ id: 'lint:hyperframes', tool: 'lint', argv: [HF, 'lint'], cwd: pageDir });
+    steps.push({ id: `render:hyperframes:${mode}`, tool: 'render', cwd: pageDir,
       argv: [HF, 'render', '-o', out, '-q', mode === 'draft' ? 'draft' : 'looks', '--fps', String(fps)] });
   } else if (tl.backend === 'assembly') {
     if (mode === 'master') steps.push({ id: 'gates:require:look', tool: 'gates', cwd: dir, argv: [NODE, path.join(ENGINE, 'gates.mjs'), dir, 'require', 'look'] });
     else {
-      const listFile = path.join(dir, 'out', '.concat-draft.txt');
+      const listFile = path.join(dir, 'finish', '.concat-draft.txt');
       const listContent = scenes.map(s => `file '${path.resolve(dir, s.path).replace(/'/g, "'\\''")}'\n`).join('');
       steps.push({ id: 'concat:draft', tool: 'concat', cwd: dir,
         argv: ['ffmpeg', '-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', listFile,
@@ -152,7 +153,7 @@ export function buildPlan(projectDir, mode, { netMode = 'off' } = {}) {
         list_file: rel(dir, listFile), list_content: listContent });
     }
   } else {
-    const page = path.join(dir, tl.source?.page ?? 'index.html');
+    const page = path.join(dir, tl.source?.page ?? 'scenes/index.html');
     if (mode === 'draft') steps.push({ id: 'check:seek', tool: 'check', cwd: dir, argv: [NODE, path.join(ENGINE, 'check.mjs'), page, ...net] });
     else steps.push({ id: 'gates:require:look', tool: 'gates', cwd: dir, argv: [NODE, path.join(ENGINE, 'gates.mjs'), dir, 'require', 'look'] });
     const mix = audioMix(dir, tl);
@@ -165,7 +166,7 @@ export function buildPlan(projectDir, mode, { netMode = 'off' } = {}) {
 
   const mix = audioMix(dir, tl);
   if (mode === 'master' && mix && !multi && tl.backend !== 'assembly') {
-    const mastered = path.join(dir, 'out', 'audio.master.wav');
+    const mastered = path.join(dir, 'finish', 'audio.master.wav');
     steps.push({ id: 'audio:mix', tool: 'audio', cwd: dir, argv: ['python3', path.join(ENGINE, 'mix-audio.py'), '--in', mix, '--out', mastered] });
     steps.push({ id: 'mux:audio', tool: 'mux', cwd: dir, rename: { from: rel(dir, out + '.a.mp4'), to: rel(dir, out) },
       argv: ['ffmpeg', '-y', '-loglevel', 'error', '-i', out, '-i', mastered, '-map', '0:v', '-map', '1:a',

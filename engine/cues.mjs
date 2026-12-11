@@ -27,7 +27,7 @@ const sha256 = s => crypto.createHash('sha256').update(s).digest('hex');
 const cueError = (code, message) => Object.assign(new Error(`${code}: ${message}`), { code });
 
 /* ---- IR + artifact IO ---- */
-export const irPath = dir => path.join(dir, 'timeline.json');
+export const irPath = dir => path.join(dir, 'plan/json/timeline.json');
 export const readIR = dir => JSON.parse(fs.readFileSync(irPath(dir), 'utf8'));
 // board-import tests (and standalone sheet conversions) may have no IR at all
 export const readIROrEmpty = dir => fs.existsSync(irPath(dir)) ? readIR(dir) : {};
@@ -46,7 +46,7 @@ export function syncDefault(tl, genre) {
 // §6.1: audio.sync may come from board.json audio_intent/grid hints, else backend/genre default
 export function syncFromHints(tl, dir) {
   const sync = tl.audio?.sync ?? syncDefault(tl);
-  const bp = path.join(dir, 'board.json');
+  const bp = path.join(dir, 'plan/json/board.json');
   const hint = fs.existsSync(bp) ? (JSON.parse(fs.readFileSync(bp, 'utf8')).audio_intent ?? {}) : {};
   if (!tl.audio?.sync) {
     if (hint.grid) sync.grid = String(hint.grid);
@@ -61,15 +61,15 @@ export const gridOf = tl => {
   return { kind: s.grid, ...(s.bpm ? { bpm: s.bpm } : {}), fps: fpsOf(tl), tolerance_frames: s.tolerance_frames ?? 2 };
 };
 export const cuesPath = dir => {
-  let ref = 'cues.json';
-  try { ref = readIR(dir).audio?.cues_ref ?? 'cues.json'; } catch { /* no IR: default */ }
+  let ref = 'plan/json/cues.json';
+  try { ref = readIR(dir).audio?.cues_ref ?? 'plan/json/cues.json'; } catch { /* no IR: default */ }
   return path.join(dir, ref);
 };
 export function loadCues(dir) {
   const p = cuesPath(dir);
   return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : null;
 }
-export const masterPath = (dir, tl) => path.join(dir, tl.outputs?.find(o => o.kind === 'mp4')?.path ?? 'out/video.mp4');
+export const masterPath = (dir, tl) => path.join(dir, tl.outputs?.find(o => o.kind === 'mp4')?.path ?? 'finish/video.mp4');
 const writeCues = (dir, doc) => atomicWrite(cuesPath(dir), () => JSON.stringify(doc, null, 2) + '\n');
 
 /* ---- sound sheet -> cue INTENT (single source for board-import + cues check) ---- */
@@ -173,7 +173,7 @@ export function checkCues(dir, { boardFile } = {}) {
   const findings = [];
   const doc = loadCues(dir);
   const tl = readIROrEmpty(dir);
-  const bx = boardFile ?? path.join(dir, 'board.xlsx');
+  const bx = boardFile ?? path.join(dir, 'plan/board.xlsx');
   const hasSound = fs.existsSync(bx) && !!XLSX.readFile(bx).Sheets.sound;
   if (!doc) {
     if (hasSound) findings.push(F.finding('cues.missing', 'info', 'no cues.json for a project with a sound sheet',
@@ -350,7 +350,7 @@ export function verifyCues(dir, master, { force = false } = {}) {
       `verify block is bound to master ${String(prior.master_sha256).slice(0, 12)} but the master is ${hash.slice(0, 12)} - verification counts as absent`,
       're-run: astalene cues <dir> verify --force')], results: null, written: false };
 
-  const tmp = path.join(dir, 'out', `.cues-verify-${process.pid}.wav`);
+  const tmp = path.join(dir, 'finish', `.cues-verify-${process.pid}.wav`);
   fs.mkdirSync(path.dirname(tmp), { recursive: true });
   try {
     const conv = sh('ffmpeg', ['-y', '-loglevel', 'error', '-i', mp, '-vn', '-ac', '1', '-ar', '48000', tmp]);
@@ -421,7 +421,7 @@ export function migrateIR(dir) {
     tl.version = '0.4';
     tl.audio ??= {};
     tl.audio.sync ??= syncFromHints(tl, dir);
-    tl.audio.cues_ref ??= 'cues.json';
+    tl.audio.cues_ref ??= 'plan/json/cues.json';
     for (const s of scenes) s.transition ??= { type: 'cut' };
     atomicWrite(p, () => JSON.stringify(tl, null, 2) + '\n');
     findings.push(F.finding('migrate.ir', 'info', `IR ${p} -> v0.4 (sync ${tl.audio.sync.grid}, cues_ref ${tl.audio.cues_ref}, ${scenes.length} scene transitions)`,

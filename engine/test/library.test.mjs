@@ -11,13 +11,14 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { assertEnvelope, hasCode, ROOT_DIR } from './helpers.mjs';
 import * as XLSXns from 'xlsx';
+const ensureLayout = d => { for (const sub of ['plan', 'plan/json', 'plan/style', 'plan/packets', 'finish', 'finish/json', 'bin', 'scenes']) fs.mkdirSync(path.join(d, sub), { recursive: true }); return d; };
 
 const XLSX = XLSXns.default ?? XLSXns;
 
 const BIN = path.join(ROOT_DIR, 'bin', 'astalene.mjs');
 const hasFF = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' }).status === 0;
 const hasGit = spawnSync('git', ['--version'], { encoding: 'utf8' }).status === 0;
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'vc-lib-'));
+const tmp = () => ensureLayout(fs.mkdtempSync(path.join(os.tmpdir(), 'vc-lib-')));
 const run = (args, env = {}) => spawnSync(process.execPath, [BIN, ...args],
   { encoding: 'utf8', env: { ...process.env, ...env }, maxBuffer: 64 * 1024 * 1024 });
 
@@ -139,11 +140,11 @@ test('edit sheet: lib: refs resolve to receipt boundaries, materialized + role c
   const id = firstId(ws);
   assert.equal(run(['new', 'film', '--dir', d]).status, 0);
   const project = path.join(d, 'film');
-  const tlPath = path.join(project, 'timeline.json');
+  const tlPath = path.join(project, 'plan/json/timeline.json');
   const tl = JSON.parse(fs.readFileSync(tlPath, 'utf8'));
   tl.library = { root: '../ws/library' };
   fs.writeFileSync(tlPath, JSON.stringify(tl, null, 2) + '\n');
-  const xlsxPath = path.join(project, 'board.xlsx');
+  const xlsxPath = path.join(project, 'plan/board.xlsx');
   const sheet = rows => {
     const wb = XLSX.readFile(xlsxPath);
     if (wb.SheetNames.includes('edit')) { // replace, not append (Excel replaces too)
@@ -199,7 +200,7 @@ test('plan: scenes[].lib resolves at plan time (materialized + role), scenes[].r
   const id = firstId(ws);
   assert.equal(run(['new', 'film', '--dir', d]).status, 0);
   const project = path.join(d, 'film');
-  const tlPath = path.join(project, 'timeline.json');
+  const tlPath = path.join(project, 'plan/json/timeline.json');
   const tl = JSON.parse(fs.readFileSync(tlPath, 'utf8'));
   tl.library = { root: '../ws/library' };
   tl.scenes = [{ id: 's-b', asset: `lib:${id}#cut01`, duration: 2 }];

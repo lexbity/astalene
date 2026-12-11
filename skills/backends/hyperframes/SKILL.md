@@ -21,7 +21,7 @@ node bin/astalene.mjs lint projects/<slug>      # structural gate - MUST pass 0 
 node bin/astalene.mjs draft projects/<slug>     # lint + render -q draft + contact sheet
 node bin/astalene.mjs master projects/<slug>    # GATE-3-guarded render -q looks + audio mux + probe + sheet
 ```
-Human gate review: **play `out/draft.mp4` in any player** (mpv/VLC) — humans can watch
+Human gate review: **play `bin/draft.mp4` in any player** (mpv/VLC) — humans can watch
 video; contact sheets are the agent's eyes. Studio was evaluated and dropped.
 ```
 
@@ -65,9 +65,9 @@ Direct CLI (only when the dispatcher lacks a flag): `hyperframes render -o out.m
 4. `astalene lint` → **0 errors before any render** (warnings about sub-compositions
    are advisory; prefer `data-composition-src` per scene for larger films)
 5. `astalene draft` → read the sheet → refine → repeat
-6. GATE 2/3 (human): the human plays `out/draft.mp4` in any player (or reads the sheet),
+6. GATE 2/3 (human): the human plays `bin/draft.mp4` in any player (or reads the sheet),
    then approves in the ledger (`astalene gates approve board/look`)
-7. `astalene master` (guarded by the look gate) → probe + sheet → fresh-critic pass
+7. `astalene master` (guarded by the look gate) → probe + sheet → human review
 
 ## Blocks (the building-blocks layer)
 
@@ -116,7 +116,7 @@ contract — a wrong digit is not forgivable. Data flows CSV/JSON → variables/
 8. Audio: compositions are silent unless they declare `<audio>` elements; astalene
    attaches `audio.wav` at the master mux pass with loudnorm to -14 LUFS (probe verifies).
 9. Studio was evaluated and dropped (low value over playing the mp4 directly); the human
-   gate surface is `out/draft.mp4` in any player. Keep the block registry, engine and lint.
+   gate surface is `bin/draft.mp4` in any player. Keep the block registry, engine and lint.
 
 ## Attribution
 

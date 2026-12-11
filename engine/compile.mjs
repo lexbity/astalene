@@ -51,14 +51,14 @@ const make = (code, message, extra = {}) => F.finding(code, SEV[code], message, 
 /* ---- expected tree: pure function of board.json + IR + templates ---- */
 export function expectedTree(dir) {
   const p = path.resolve(dir);
-  const boardPath = path.join(p, 'board.json'), irPath = path.join(p, 'timeline.json');
+  const boardPath = path.join(p, 'plan/json/board.json'), irPath = path.join(p, 'plan/json/timeline.json');
   const board = fs.existsSync(boardPath) ? read(boardPath) : null;
   const tl = fs.existsSync(irPath) ? read(irPath) : null;
   const fps = tl?.format?.fps ?? 30, w = tl?.format?.width ?? 1920, h = tl?.format?.height ?? 1080;
   const backend = tl?.backend ?? 'hyperframes';
   const sections = board?.sections ?? [];
   const manifest = {
-    version: '1.0', generated_from: 'board.json',
+    version: '1.0', generated_from: 'plan/json/board.json',
     board_sha256: board ? sha256File(boardPath) : null, fps, note, sections,
   };
   const tpl = fs.readFileSync(path.join(TEMPLATES, backend === 'hyperframes' ? 'scene-hyperframes.html' : 'scene-seek.html'), 'utf8');
@@ -80,10 +80,10 @@ export function expectedTree(dir) {
     const page = `scenes/${id}/index.html`;
     items.push({ path: page, content, kind: 'scaffold' });
     if (assetFrom) items.push({ path: `scenes/${id}/${assetName}`, content: fs.readFileSync(assetFrom, 'utf8'), kind: 'vendor' });
-    return { id, page, duration: dur, path: `out/scenes/${id}.mp4`,
+    return { id, page, duration: dur, path: `scenes/${id}/render.mp4`,
       reason: s.note ?? s.intent ?? '', transition: { type: 'cut' } };
   });
-  items.push({ path: 'sections-manifest.json', content: JSON.stringify(manifest, null, 2) + '\n', kind: 'manifest' });
+  items.push({ path: 'plan/json/sections-manifest.json', content: JSON.stringify(manifest, null, 2) + '\n', kind: 'manifest' });
   // merge by id: agent-authored scene fields survive, compile owns only these five
   const before = tl?.scenes ?? [];
   const byId = new Map(before.map(s => [s.id, s]));
@@ -138,7 +138,7 @@ function ownership(findings, dir) {
 /* ---- verify: recompute the generated tree, report drift, write nothing ---- */
 function drift(findings, t) {
   const bad = [];
-  const mPath = path.join(t.dir, 'sections-manifest.json');
+  const mPath = path.join(t.dir, 'plan/json/sections-manifest.json');
   if (!fs.existsSync(mPath)) bad.push('sections-manifest.json missing');
   else if (F.canonicalJson(read(mPath)) !== F.canonicalJson(t.manifest)) bad.push('sections-manifest.json differs from board.json (board_sha256 / sections)');
   const curIR = read(t.irPath);
@@ -184,7 +184,7 @@ export function compile(dir, { force = false, verify = false, dryRun = false } =
   }
   if (F.canonicalJson(t.tl.scenes ?? []) !== F.canonicalJson(t.merged)) {
     atomicWrite(t.irPath, () => JSON.stringify(t.irNext, null, 2) + '\n');
-    findings.push(make('compile.ir-written', `timeline.json scenes[] merged (${t.merged.length} sections)`, { at: 'timeline.json' }));
+    findings.push(make('compile.ir-written', `timeline.json scenes[] merged (${t.merged.length} sections)`, { at: 'plan/json/timeline.json' }));
   }
   return { findings, tree, ir_diff, ...t };
 }

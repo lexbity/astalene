@@ -27,7 +27,7 @@ else
   bad "historical text anchor lost"
 fi
 
-# --- S2: ledger v3 (durability, locking, verdicts) ---
+# --- S2: ledger durability + locking (v4: verdicts removed - the judge is the human) ---
 hits=$(grep -n "appendFileSync" engine/gates-lib.mjs 2>/dev/null || true)
 [ -z "$hits" ] && ok "no appendFileSync in gates-lib (fsync append)" || bad "ledger append lost durability" "$hits"
 
@@ -38,12 +38,13 @@ else
 fi
 
 n=$(grep -c "G.withLock(" engine/gates.mjs 2>/dev/null || true)
-[ "${n:-0}" -ge 6 ] && ok "all 6 mutating subcommands hold withLock ($n)" || bad "expected >=6 withLock mutations, found ${n:-0}"
+[ "${n:-0}" -ge 5 ] && ok "all mutating subcommands hold withLock ($n)" || bad "expected >=5 withLock mutations, found ${n:-0}"
 
-if grep -q "VERDICT_POLICY" engine/gates-lib.mjs && grep -q "verdict_required" engine/gates.mjs; then
-  ok "verdict policy + request-time binding present"
+# v4: verdicts are REMOVED - the old machinery must not come back silently
+if grep -q "VERDICT_POLICY" engine/gates-lib.mjs || grep -q "verdict_required" engine/gates.mjs; then
+  bad "verdict machinery reintroduced (v4 removed it - the judge is the human)"
 else
-  bad "verdict policy/binding missing"
+  ok "verdict machinery absent (v4)"
 fi
 
 # --- S3: cue contract + IR v0.4 ---
@@ -59,20 +60,17 @@ else
   bad "S3 schema/config/helper missing"
 fi
 
-# --- S4: critic protocol ---
-if grep -q "critic-evidence" engine/gates.mjs; then
-  ok "gates request consumes critic evidence"
+# --- S4: agent-judge protocol REMOVED (v4) - pin the absence, keep machine QC ---
+if grep -q "critic-evidence" engine/gates.mjs || grep -q "case 'critic'" bin/astalene.mjs; then
+  bad "agent-judge protocol reintroduced (v4 removed it)"
 else
-  bad "critic-evidence missing from gates request path"
+  ok "agent-judge protocol absent (v4)"
 fi
 
-hits=$(grep -n "performance.now" engine/critic.mjs 2>/dev/null || true)
-[ -z "$hits" ] && ok "critic evidence is deterministic (no performance.now)" || bad "critic evidence uses wall clock" "$hits"
-
-if grep -q "Fresh-critic protocol" skills/EVALS.md && grep -q "not cognition" README.md; then
-  ok "fresh-critic doctrine + Q5 honest limitation documented"
+if test -f engine/qc-motion.mjs && grep -q "motion.low-window" engine/qc-motion.mjs; then
+  ok "machine motion QC instrument present"
 else
-  bad "critic doctrine/honest limitation missing"
+  bad "machine motion QC instrument missing"
 fi
 
 # --- S5: net record/replay + plan/execute split ---
@@ -111,7 +109,7 @@ hits=$(grep -n "require(" engine/style-lint.mjs 2>/dev/null || true)
 n=$(grep -c "style\\." engine/style-lint.mjs 2>/dev/null || true)
 [ "${n:-0}" -ge 8 ] && ok "style-lint carries >= 8 style.* rule codes ($n)" || bad "style rule table missing, found ${n:-0}"
 
-if test -f schemas/motion-language.schema.json && test -f schemas/brand.schema.json && test -f config/tone-cells.json && test -f config/house-rules.json && test -f engine/style-render.mjs && test -f examples/fixture-style/index.html && grep -q "case 'style'" bin/astalene.mjs && grep -q "style:   style" PROCESS.md; then
+if test -f schemas/motion-language.schema.json && test -f schemas/brand.schema.json && test -f config/tone-cells.json && test -f config/house-rules.json && test -f engine/style-render.mjs && test -f examples/fixture-style/scenes/index.html && grep -q "case 'style'" bin/astalene.mjs && grep -q "style:   style" PROCESS.md; then
   ok "style schemas, tone cells, house rules, fixture, dispatcher + PROCESS entry present"
 else
   bad "S7 style pack surface is incomplete"
@@ -136,7 +134,7 @@ fi
 n=$(grep -c "compile\\." engine/compile.mjs 2>/dev/null || true)
 [ "${n:-0}" -ge 8 ] && ok "compile.mjs carries >= 8 compile.* codes ($n)" || bad "compile rule table missing, found ${n:-0}"
 
-if test -f skills/core/SCENE-CONTRACT.md && test -f engine/templates/scene-seek.html && test -f engine/templates/scene-hyperframes.html && test -f examples/fixture-compile/board.xlsx && grep -q "case 'compile'" bin/astalene.mjs && grep -q "compile:" PROCESS.md && grep -q "SCENE-CONTRACT.md" skills/core/SKILL.md; then
+if test -f skills/core/SCENE-CONTRACT.md && test -f engine/templates/scene-seek.html && test -f engine/templates/scene-hyperframes.html && test -f examples/fixture-compile/plan/board.xlsx && grep -q "case 'compile'" bin/astalene.mjs && grep -q "compile:" PROCESS.md && grep -q "SCENE-CONTRACT.md" skills/core/SKILL.md; then
   ok "scene contract, templates, fixture, dispatcher + PROCESS/skill references present"
 else
   bad "S8 compiler surface is incomplete"
@@ -165,7 +163,7 @@ else
 fi
 n=$(grep -c "rubric" engine/gates-lib.mjs 2>/dev/null || true)
 [ "${n:-0}" -ge 3 ] && ok "rubricFor parser wired into gates-lib ($n)" || bad "rubric parser missing"
-if grep -q "rubricFor" engine/gates.mjs && grep -q "draftPackBanner" engine/init.mjs && grep -q "status.critic" bin/astalene.mjs && grep -q "status.pack" bin/astalene.mjs; then
+if grep -q "rubricFor" engine/gates.mjs && grep -q "draftPackBanner" engine/init.mjs && grep -q "status.pack" bin/astalene.mjs; then
   ok "rubric checklists, draft banner and consolidated status wired"
 else
   bad "S10 integration incomplete"

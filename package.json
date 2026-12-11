@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "description": "Local-first video creation foundation: seek(t) HTML harness -> ffmpeg, timeline IR, filmcraft handoff",
   "type": "module",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "engines": {
     "node": ">=22"
   },

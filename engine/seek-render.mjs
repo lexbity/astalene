@@ -36,7 +36,7 @@ const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf('--' + n); return i >= 0 ? argv[i + 1] : d; };
 const has = n => argv.includes('--' + n);
 const pageHtml = path.resolve(argv.find(a => !a.startsWith('--')) ?? 'index.html');
-const out = path.resolve(argv.filter(a => !a.startsWith('--'))[1] ?? 'out/video.mp4');
+const out = path.resolve(argv.filter(a => !a.startsWith('--'))[1] ?? 'finish/video.mp4');
 if (!fs.existsSync(pageHtml)) { console.error(`seek-render: no such page: ${pageHtml}`); process.exit(1); }
 const alpha = has('alpha');
 const fast = has('fast') && !alpha;

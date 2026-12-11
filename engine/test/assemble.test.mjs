@@ -12,6 +12,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import * as XLSXns from 'xlsx';
 import { assertEnvelope, hasCode, ROOT_DIR } from './helpers.mjs';
 import * as G from '../gates-lib.mjs';
+const ensureLayout = d => { for (const sub of ['plan', 'plan/json', 'plan/style', 'plan/packets', 'finish', 'finish/json', 'bin', 'scenes']) fs.mkdirSync(path.join(d, sub), { recursive: true }); return d; };
 
 const XLSX = XLSXns.default ?? XLSXns;
 const BIN = path.join(ROOT_DIR, 'bin', 'astalene.mjs');
@@ -19,7 +20,7 @@ const FIXTURE = path.join(ROOT_DIR, 'examples', 'fixture-cues');
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 const planValidate = ajv.compile(JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'schemas', 'assemble-plan.schema.json'), 'utf8')));
 const reportValidate = ajv.compile(JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'schemas', 'assemble-report.schema.json'), 'utf8')));
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'vc-assemble-'));
+const tmp = () => ensureLayout(fs.mkdtempSync(path.join(os.tmpdir(), 'vc-assemble-')));
 const fresh = () => { const d = tmp(); fs.cpSync(FIXTURE, d, { recursive: true }); return d; };
 const run = (args, opts = {}) => spawnSync(process.execPath, [BIN, ...args],
   { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, ...opts });
@@ -30,10 +31,12 @@ const hash = p => crypto.createHash('sha256').update(fs.readFileSync(p)).digest(
 // a project with intermediate files so the plan can pin real hashes
 function projectWithFiles() {
   const d = fresh();
-  fs.mkdirSync(path.join(d, 'out', 'scenes'), { recursive: true });
-  for (const id of ['s1', 's2']) fs.writeFileSync(path.join(d, 'out', 'scenes', `${id}.mp4`), `intermediate ${id}\n`);
-  fs.writeFileSync(path.join(d, 'out', 'video.mp4'), 'master placeholder\n');
-  fs.writeFileSync(path.join(d, 'out', 'fixture-cues.fcproj'), 'x'.repeat(2400)); // saveAs floor >= 2000
+  for (const id of ['s1', 's2']) {
+    fs.mkdirSync(path.join(d, 'scenes', id), { recursive: true });
+    fs.writeFileSync(path.join(d, 'scenes', id, 'render.mp4'), `intermediate ${id}\n`);
+  }
+  fs.writeFileSync(path.join(d, 'finish', 'video.mp4'), 'master placeholder\n');
+  fs.writeFileSync(path.join(d, 'finish', 'fixture-cues.fcproj'), 'x'.repeat(2400)); // saveAs floor >= 2000
   assert.equal(run(['board', d]).status, 0, 'board import failed');
   return d;
 }
@@ -41,7 +44,7 @@ function makePlan(d) {
   const r = run(['assemble', d, 'plan', '--json']);
   assert.equal(r.status, 0, r.stderr + r.stdout);
   assertEnvelope(r.stdout, 'assemble plan');
-  return read(path.join(d, 'assemble-plan.json'));
+  return read(path.join(d, 'finish/json', 'assemble-plan.json'));
 }
 function greenReport(plan) {
   const seen = [];
@@ -64,7 +67,7 @@ function greenReport(plan) {
       .filter(a => a.sha256).map(a => ({ path: a.path, sha256: a.sha256 })),
     verdict: 'green' };
 }
-const writeReport = (d, report) => { fs.mkdirSync(path.join(d, 'out'), { recursive: true }); put(path.join(d, 'out', 'assemble-report.json'), report); };
+const writeReport = (d, report) => { fs.mkdirSync(path.join(d, 'finish'), { recursive: true }); put(path.join(d, 'finish/json', 'assemble-report.json'), report); };
 const check = (d, flags = ['--json']) => run(['assemble', d, 'check', ...flags]);
 
 test('plan v3: relative paths, verify blocks, whitelist, ir_hash, schemas', () => {
@@ -74,7 +77,7 @@ test('plan v3: relative paths, verify blocks, whitelist, ir_hash, schemas', () =
   assert.equal(plan.version, 3);
   assert.equal(plan.tool, 'filmcraft-assemble');
   assert.match(plan.ir_hash, /^[0-9a-f]{64}$/);
-  assert.equal(plan.ir_hash, hash(path.join(d, 'timeline.json')));
+  assert.equal(plan.ir_hash, hash(path.join(d, 'plan/json/timeline.json')));
   const paths = [];
   const walk = v => {
     if (typeof v === 'string' && v.includes('/')) paths.push(v);
@@ -103,7 +106,7 @@ test('plan v3: relative paths, verify blocks, whitelist, ir_hash, schemas', () =
 test('plan --dry-run writes nothing (plan generation is pure until executed)', () => {
   const d = projectWithFiles();
   assert.equal(run(['assemble', d, 'plan', '--dry-run', '--json']).status, 0);
-  assert.equal(fs.existsSync(path.join(d, 'assemble-plan.json')), false);
+  assert.equal(fs.existsSync(path.join(d, 'finish/json', 'assemble-plan.json')), false);
 });
 
 test('edit resolve: word anchors exact, grammar errors, staleness, idempotency', () => {
@@ -128,7 +131,7 @@ test('edit resolve: word anchors exact, grammar errors, staleness, idempotency',
   assert.equal(hasCode(stale, 'edit.transcript-stale', 'error'), true);
 
   const bad = fresh();
-  const p = path.join(bad, 'board.xlsx');
+  const p = path.join(bad, 'plan/board.xlsx');
   const wb = XLSX.readFile(p);
   const rows = XLSX.utils.sheet_to_json(wb.Sheets.edit, { defval: '' });
   rows[0].in = "word:'nope'";
@@ -198,7 +201,7 @@ test('assemble check RED paths: missing step, duration, hash, copy, whitelist, I
 
   // 6. IR changed after planning
   writeReport(d, report);
-  const ir = path.join(d, 'timeline.json');
+  const ir = path.join(d, 'plan/json/timeline.json');
   const tl = read(ir); tl.project = 'drifted'; put(ir, tl);
   env = assertEnvelope(check(d).stdout, 'ir drift');
   assert.equal(hasCode(env, 'assemble.ir-hash', 'error'), true);
@@ -210,24 +213,21 @@ test('final gate: request final promotes assembly evidence into the packet check
   // synthetic approved chain (UNPINNED fixture pins, migrated origins)
   for (const s of G.STAGES.slice(0, 4)) G.appendEvent(d, {
     event: 'approve', stage: s, at: '', by: 'unknown', origin: 'migrated', packet: null,
-    packet_hash: null, pins: [{ role: 'artifact', path: 'out/video.mp4', hash: 'fixture' }], note: 'assemble test',
+    packet_hash: null, pins: [{ role: 'artifact', path: 'finish/video.mp4', hash: 'fixture' }], note: 'assemble test',
   });
-  const inputs = G.evidenceInputs(d, 'final');
-  put(path.join(d, 'out', 'critic-evidence.final.json'), { tool: 'critic', findings: [], inputs });
-  fs.writeFileSync(path.join(d, 'critic.md'), '# Fresh critic\n- Problem 1: hook lands late - fix by trimming 2f\n- Problem 2: type reads small - fix by increasing size\n- Problem 3: end card holds too briefly - fix by extending hold\n');
 
   // red/missing report: derived ERROR checklist item, never a silent clean packet
   const red = run(['gates', d, 'request', 'final']);
   assert.equal(red.status, 0, red.stderr + red.stdout);
-  let packet = read(path.join(d, 'packets', 'final-001', 'packet.json'));
+  let packet = read(path.join(d, 'plan/packets', 'final-001', 'packet.json'));
   assert.ok(packet.checklist.some(c => c.kind === 'derived' && /assemble\.report-missing/.test(c.item)), JSON.stringify(packet.checklist));
 
   // green report: derived clean verdict
   writeReport(d, greenReport(plan));
   const green = run(['gates', d, 'request', 'final']);
   assert.equal(green.status, 0, green.stderr + green.stdout);
-  packet = read(path.join(d, 'packets', 'final-002', 'packet.json'));
-  assert.ok(packet.checklist.some(c => /assemble verdict: green/.test(c.item)), JSON.stringify(packet.checklist));
+  packet = read(path.join(d, 'plan/packets', 'final-002', 'packet.json'));
+  assert.ok(packet.checklist.some(c => /assemble check: green/.test(c.item)), JSON.stringify(packet.checklist));
 });
 
 test('dispatcher usage errors are honest for assemble and edit', () => {

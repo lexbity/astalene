@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { assertEnvelope, ROOT_DIR } from './helpers.mjs';
+const ensureLayout = d => { for (const sub of ['plan', 'plan/json', 'plan/style', 'plan/packets', 'finish', 'finish/json', 'bin', 'scenes']) fs.mkdirSync(path.join(d, sub), { recursive: true }); return d; };
 
 const ENGINE = path.join(ROOT_DIR, 'engine');
 const HF = path.join(ROOT_DIR, 'node_modules', '.bin', 'hyperframes');
@@ -37,13 +38,13 @@ const hfChrome = (() => {
   return null;
 })();
 const can = hasFF && !!chrome && fs.existsSync(HF);
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ast-baseline-'));
+const tmp = () => ensureLayout(fs.mkdtempSync(path.join(os.tmpdir(), 'ast-baseline-')));
 // same procedure as the pre-bump capture: copy the fixture (incl. .hyperframes),
 // remove generated out/ so every render starts from identical authored state.
 const fresh = src => {
   const d = tmp();
   fs.cpSync(src, d, { recursive: true });
-  fs.rmSync(path.join(d, 'out'), { recursive: true, force: true });
+  fs.rmSync(path.join(d, 'finish'), { recursive: true, force: true });
   return d;
 };
 
@@ -61,16 +62,19 @@ const fingerprint = details => crypto.createHash('sha256').update(JSON.stringify
 
 // argv built from the temp copy; `out` is the output file, `cwd` the project dir.
 const RENDERS = [
-  { id: 'fixture-hf/hf-looks', fixture: FIXTURE_HF, file: d => path.join(d, 'out', 'video.mp4'),
-    argv: _d => [HF, 'render', '-o', 'out/video.mp4', '-q', 'looks', '--fps', '30'], cwd: d => d },
-  { id: 'fixture-hf/hf-draft', fixture: FIXTURE_HF, file: d => path.join(d, 'out', 'draft.mp4'),
-    argv: _d => [HF, 'render', '-o', 'out/draft.mp4', '-q', 'draft', '--fps', '30'], cwd: d => d },
+  { id: 'fixture-hf/hf-looks', fixture: FIXTURE_HF, file: d => path.join(d, 'finish', 'video.mp4'),
+    argv: d => [HF, 'render', '-o', path.join(d, 'finish', 'video.mp4'), '-q', 'looks', '--fps', '30'],
+    cwd: d => path.join(d, 'scenes') },
+  { id: 'fixture-hf/hf-draft', fixture: FIXTURE_HF, file: d => path.join(d, 'bin', 'draft.mp4'),
+    argv: d => [HF, 'render', '-o', path.join(d, 'bin', 'draft.mp4'), '-q', 'draft', '--fps', '30'],
+    cwd: d => path.join(d, 'scenes') },
   // --workers 1: default 4-worker --fast (JPEG) capture is NOT byte-stable across
   // runs on this host (surfaced in the upgrade record); the baseline oracle needs
   // a deterministic command, and the renderer itself stays frozen (S6 non-goal).
-  { id: 'fixture/seek-draft', fixture: FIXTURE, file: d => path.join(d, 'out', 'draft.mp4'),
-    argv: d => [process.execPath, path.join(ENGINE, 'seek-render.mjs'), path.join(d, 'index.html'),
-      path.join(d, 'out', 'draft.mp4'), '--fast', '--fps', '30', '--duration', '6', '--workers', '1'], cwd: d => d },
+  { id: 'fixture/seek-draft', fixture: FIXTURE, file: d => path.join(d, 'bin', 'draft.mp4'),
+    argv: d => [process.execPath, path.join(ENGINE, 'seek-render.mjs'), path.join(d, 'scenes', 'index.html'),
+      path.join(d, 'bin', 'draft.mp4'), '--fast', '--fps', '30', '--duration', '6', '--workers', '1',
+      '--audio', path.join(d, 'assets', 'music', 'audio.wav')], cwd: d => d },
 ];
 
 test('FR-11: hyperframes pin, companion pins and baseline file agree on 0.10.28', () => {
@@ -94,7 +98,7 @@ test('FR-11: both fixtures render, repeat byte-identically, and match the 0.10.2
   const hashes = {};
   for (const r of RENDERS) {
     const d = fresh(r.fixture);
-    fs.mkdirSync(path.join(d, 'out'), { recursive: true });
+    fs.mkdirSync(path.join(d, 'finish'), { recursive: true });
     const argv = r.argv(d);
     const run = () => sh(argv[0], argv.slice(1), { cwd: r.cwd(d), env: { ...process.env, AST_CHROME: chrome } });
     const a = run();
@@ -105,7 +109,7 @@ test('FR-11: both fixtures render, repeat byte-identically, and match the 0.10.2
     assert.equal(sha(r.file(d)), first, `${r.id}: repeat render must be byte-identical (determinism)`);
     hashes[r.id] = first;
     // probe floors come from the IR, not a hardcoded expectation string
-    const tl = JSON.parse(fs.readFileSync(path.join(d, 'timeline.json'), 'utf8'));
+    const tl = JSON.parse(fs.readFileSync(path.join(d, 'plan/json/timeline.json'), 'utf8'));
     const f = tl.format ?? {};
     const expect = `width:${f.width},height:${f.height},fps:${f.fps},dur:${f.duration},faststart:yes`;
     const p = sh(process.execPath, [path.join(ENGINE, 'probe.mjs'), r.file(d), '--expect', expect, '--json']);
@@ -132,11 +136,11 @@ test('FR-11: both fixtures render, repeat byte-identically, and match the 0.10.2
 test('FR-11: hyperframes lint, the 5-order prover and probe floors stay green', t => {
   if (!can) return t.skip('ffmpeg, chromium and the hyperframes CLI are needed');
   const d = fresh(FIXTURE_HF);
-  const lint = sh(HF, ['lint'], { cwd: d });
+  const lint = sh(HF, ['lint'], { cwd: path.join(d, 'scenes') });
   assert.equal(lint.status, 0, lint.stdout + lint.stderr);
   assert.match(lint.stdout, /0 error\(s\)/);
   const s = fresh(FIXTURE);
-  const prover = sh(process.execPath, [path.join(ENGINE, 'check.mjs'), path.join(s, 'index.html'), '--json'],
+  const prover = sh(process.execPath, [path.join(ENGINE, 'check.mjs'), path.join(s, 'scenes', 'index.html'), '--json'],
     { env: { ...process.env, AST_CHROME: chrome } });
   const env = assertEnvelope(prover.stdout, '5-order prover');
   assert.equal(env.findings.filter(f => f.severity === 'error').length, 0, JSON.stringify(env.findings));

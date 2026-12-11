@@ -37,7 +37,7 @@ else {
   const findIR = () => {
     let d = path.dirname(path.resolve(file));
     for (;;) {
-      const p = path.join(d, 'timeline.json');
+      const p = path.join(d, 'plan/json/timeline.json');
       if (fs.existsSync(p)) { try { return { tl: JSON.parse(fs.readFileSync(p, 'utf8')), dir: d }; } catch { return { tl: null, dir: d }; } }
       const up = path.dirname(d);
       if (up === d) return { tl: null, dir: null };

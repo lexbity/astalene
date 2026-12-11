@@ -1,7 +1,7 @@
 // Gate ledger core for astalene (v3): append-only events + review packets.
 // The CLI lives in engine/gates.mjs; this module is the pure-ish core so it stays
 // unit-testable: event log IO (fsync-durable), derived state, per-stage pins,
-// checklist builders, verdict detectors, project lock, legacy (v1 gates[]) migration.
+// checklist builders, gen-pick dedupe, project lock, legacy (v1 gates[]) migration.
 // No child processes here - the CLI gathers findings and this module shapes them.
 //
 // Ledger: <project>/gates.log.jsonl - one JSON event per line, APPEND-ONLY.
@@ -32,7 +32,7 @@ export const sha256File = p => {
 };
 
 /* ---- event log ---- */
-export const logPath = dir => path.join(dir, 'gates.log.jsonl');
+export const logPath = dir => path.join(dir, 'plan/json/gates.log.jsonl');
 // Never silently skip a corrupt JSON line: name it with its line number (§9.1).
 // Unknown but VALID event kinds still pass through (derive ignores them).
 export function readLog(dir) {
@@ -110,24 +110,26 @@ export async function withLock(dir, cmd, fn, { timeoutMs = 120000 } = {}) {
 }
 
 /* ---- S4: critic evidence input set (single source for critic.mjs + gates.mjs) ---- */
-export const evidencePath = (dir, stage) => path.join(dir, 'out', `critic-evidence.${stage}.json`);
+export const evidencePath = (dir, stage) => path.join(dir, 'finish', `critic-evidence.${stage}.json`);
 export const defaultMaster = (dir, stage, tl) => stage === 'look'
-  ? path.join(dir, 'out', 'draft.mp4')
-  : path.join(dir, tl.outputs?.find(o => o.kind === 'mp4')?.path ?? 'out/video.mp4');
+  ? path.join(dir, 'bin', 'draft.mp4')
+  : path.join(dir, tl.outputs?.find(o => o.kind === 'mp4')?.path ?? 'finish/video.mp4');
 // Pure function of file CONTENTS (no mtimes): the same set request re-verifies.
 export function evidenceInputs(dir, stage, master) {
   let tl = {};
-  try { tl = JSON.parse(fs.readFileSync(path.join(dir, 'timeline.json'), 'utf8')); } catch { /* no IR */ }
+  try { tl = JSON.parse(fs.readFileSync(path.join(dir, 'plan/json/timeline.json'), 'utf8')); } catch { /* no IR */ }
   const mp = master ?? defaultMaster(dir, stage, tl);
   const pagePaths = [];
-  const root = path.join(dir, tl.source?.page ?? 'index.html');
+  const root = path.join(dir, tl.source?.page ?? 'scenes/index.html');
   if (fs.existsSync(root)) pagePaths.push(root);
+  const rootPage = path.join(dir, 'scenes', 'index.html');
+  if (fs.existsSync(rootPage) && !pagePaths.includes(rootPage)) pagePaths.push(rootPage);
   const scenes = path.join(dir, 'scenes');
   if (fs.existsSync(scenes)) for (const d of fs.readdirSync(scenes).sort()) {
     const p = path.join(scenes, d, 'index.html');
     if (fs.existsSync(p)) pagePaths.push(p);
   }
-  const bp = path.join(dir, 'board.json');
+  const bp = path.join(dir, 'plan/json/board.json');
   return {
     master_sha256: sha256File(mp),
     board_sha256: sha256File(bp),
@@ -137,15 +139,9 @@ export function evidenceInputs(dir, stage, master) {
   };
 }
 
-/* ---- verdict policy + detectors (Q3/Q4) ---- */
-export const VERDICT_POLICY = { brief: null, concept: null, board: null, look: 'required', final: 'required' };
-// Exact (packet, decision) pair anywhere in the ledger => duplicate, refused.
-export const verdictExists = (events, packet, decision) =>
-  events.some(e => e.event === 'verdict' && e.packet === packet && e.decision === decision);
-// Latest verdict for a packet (a different decision supersedes by append order).
-export const latestVerdict = (events, packet) =>
-  events.filter(e => e.event === 'verdict' && e.packet === packet).at(-1) ?? null;
-// gen-pick dedupe (§9.2): identical (batch, picked) hash within the same ledger.
+/* ---- gen-pick dedupe (§9.2): identical (batch, picked) hash within the same ledger.
+   (Verdict policy/detectors removed in v4 - the judge is the human; legacy ledger
+   verdict events still parse below so old histories render.) */
 export const pickKey = (batch, picked) =>
   crypto.createHash('sha256').update(JSON.stringify([batch, [].concat(picked ?? [])])).digest('hex');
 export const pickDuplicate = (events, batch, picked) => {
@@ -158,14 +154,13 @@ export function derive(events) {
   const st = {};
   for (const s of STAGES) st[s] = {
     state: 'pending', packet: null, pick: null, approvedAt: null, by: null, origin: null,
-    lastRequest: null, lastApprove: null, lastReject: null, lastVerdict: null,
-    verdictOverride: null, last: null, lastIdx: -1,
+    lastRequest: null, lastApprove: null, lastReject: null, last: null, lastIdx: -1,
   };
   events.forEach((ev, i) => {
     const g = ev.stage && st[ev.stage];
     if (!g) return; // gen-pick and friends carry no stage
-    // verdicts annotate the packet; they do NOT color the gate state (§6.5)
-    if (ev.event === 'verdict') { g.lastVerdict = ev; return; }
+    // legacy v3 verdict events: tolerate-and-skip (they color nothing since v4)
+    if (ev.event === 'verdict') { return; }
     if (ev.event === 'request') { g.lastRequest = ev; g.packet = ev.packet; }
     else if (ev.event === 'approve') {
       g.lastApprove = ev; g.approvedAt = ev.at; g.by = ev.by; g.origin = ev.origin;
@@ -195,16 +190,16 @@ export function prevPacket(events, stage, exclude) {
 
 /* ---- pins: what an approval binds (recorded at approve, re-verified at require) ---- */
 export const PIN_SPECS = {
-  brief: [{ role: 'brief', path: 'brief.md' }],
-  concept: [{ role: 'concepts', path: 'concepts.md' }],
-  board: [{ role: 'board.xlsx', path: 'board.xlsx' }, { role: 'board.json', path: 'board.json' }],
+  brief: [{ role: 'brief', path: 'plan/brief.md' }],
+  concept: [{ role: 'concepts', path: 'plan/concepts.md' }],
+  board: [{ role: 'plan/board.xlsx', path: 'plan/board.xlsx' }, { role: 'plan/json/board.json', path: 'plan/json/board.json' }],
   // look binds the draft AND what produced it - pixels without their source are unapproved work
   look: [
-    { role: 'draft', path: 'out/draft.mp4' },
-    { role: 'composition', path: 'index.html' },
-    { role: 'board.json', path: 'board.json' },
+    { role: 'draft', path: 'bin/draft.mp4' },
+    { role: 'composition', path: 'scenes/index.html' },
+    { role: 'plan/json/board.json', path: 'plan/json/board.json' },
   ],
-  final: [{ role: 'master', path: 'out/video.mp4' }],
+  final: [{ role: 'master', path: 'finish/video.mp4' }],
 };
 export const buildPins = (dir, stage) =>
   PIN_SPECS[stage].map(({ role, path: p }) => ({ role, path: p, hash: sha256File(path.resolve(dir, p)) }));
@@ -304,6 +299,141 @@ export function conceptChoices(text) {
 }
 
 /* ---- legacy migration: v1 gates[] in timeline.json -> event log ---- */
+
+/* ---- v5.1 layout migration: authored vs generated vs machine vs deliverables ---- */
+const PLAN_JSON = ['board.json', 'timeline.json', 'cues.json', 'sections-manifest.json', 'gates.log.jsonl'];
+const PLAN_AUTHORED = ['brief.md', 'concepts.md', 'board.xlsx'];
+// idempotent: everything is guarded by existence checks at its NEW location
+export function migrateLayout(dir) {
+  const moved = [];
+  const planDir = path.join(dir, 'plan');
+  const jsonDir = path.join(planDir, 'json');
+  const binDir = path.join(dir, 'bin');
+  const finishDir = path.join(dir, 'finish');
+  const ensure = d => fs.mkdirSync(d, { recursive: true });
+
+  // 1. authored planning files -> plan/ (from v4-root or legacy root)
+  ensure(planDir);
+  for (const f of PLAN_AUTHORED) {
+    const from = path.join(dir, f);
+    if (fs.existsSync(from)) { fs.renameSync(from, path.join(planDir, f)); moved.push(f); }
+  }
+  // 2. generated json -> plan/json/
+  ensure(jsonDir);
+  for (const f of PLAN_JSON) {
+    const from = path.join(dir, f);
+    const fromPlan = path.join(planDir, f);
+    if (fs.existsSync(from)) { fs.renameSync(from, path.join(jsonDir, f)); moved.push(`json/${f}`); }
+    else if (fs.existsSync(fromPlan)) { fs.renameSync(fromPlan, path.join(jsonDir, f)); moved.push(`json/${f}`); }
+  }
+  // 3. style -> plan/style/ (authored intent)
+  const style = path.join(dir, 'style');
+  if (fs.existsSync(style) && !fs.existsSync(path.join(planDir, 'style'))) {
+    fs.renameSync(style, path.join(planDir, 'style')); moved.push('style/');
+  }
+  // 4. packets -> plan/packets/
+  const packets = path.join(dir, 'packets');
+  if (fs.existsSync(packets) && !fs.existsSync(path.join(planDir, 'packets'))) {
+    fs.renameSync(packets, path.join(planDir, 'packets')); moved.push('packets/');
+  }
+  // 5. infrastructure -> bin/
+  ensure(binDir);
+  for (const d of ['net', 'vendor', 'stills']) {
+    const from = path.join(dir, d);
+    if (fs.existsSync(from) && !fs.existsSync(path.join(binDir, d))) {
+      fs.renameSync(from, path.join(binDir, d)); moved.push(`bin/${d}/`);
+    }
+  }
+  // 6. finish/: deliverables stay, working files move to bin/, json to finish/json/
+  if (fs.existsSync(finishDir)) {
+    ensure(path.join(finishDir, 'json'));
+    for (const f of fs.readdirSync(finishDir)) {
+      const from = path.join(finishDir, f);
+      if (f === 'json' || f === 'scenes') continue;
+      const toJson = /^assemble-(plan|report)\.json$/.test(f);
+      const toBin = /(draft\.mp4|sheet\.jpg|render-hashes\.json|mix\.wav|audio\.master\.wav)$|^(review|reviews)$/.test(f);
+      if (toJson) { fs.renameSync(from, path.join(finishDir, 'json', f)); moved.push(`finish/json/${f}`); }
+      else if (toBin) {
+        const target = f === 'review' || f === 'reviews' ? path.join(binDir, f) : from;
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.renameSync(from, target); moved.push(`bin/${f}`);
+      }
+    }
+    // per-scene intermediates -> scenes/<id>/render.mp4
+    const fScenes = path.join(finishDir, 'scenes');
+    if (fs.existsSync(fScenes)) {
+      for (const f of fs.readdirSync(fScenes)) {
+        const id = f.replace(/\.mp4$/, '');
+        const sceneDir = path.join(dir, 'scenes', id);
+        ensure(sceneDir);
+        fs.renameSync(path.join(fScenes, f), path.join(sceneDir, 'render.mp4'));
+        moved.push(`scenes/${id}/render.mp4`);
+      }
+      fs.rmSync(fScenes, { recursive: true, force: true });
+    }
+  }
+  // 7. legacy root out/ (v4-and-earlier projects) -> finish/ + bin/ split
+  const outDir = path.join(dir, 'out');
+  if (fs.existsSync(outDir)) {
+    ensure(finishDir); ensure(binDir);
+    for (const f of fs.readdirSync(outDir)) {
+      const toBin = f === 'scenes' || /(draft\.mp4|sheet\.jpg|render-hashes\.json|mix\.wav|review|reviews)(\.|$)/.test(f);
+      const target = toBin ? path.join(binDir, f) : path.join(finishDir, f);
+      fs.renameSync(path.join(outDir, f), target);
+      moved.push(`${toBin ? 'bin' : 'finish'}/${f}`);
+    }
+    fs.rmSync(outDir, { recursive: true, force: true });
+  }
+  // 8. the composition page, global soundtrack and its vendor live at scenes/ root
+  const scenesRoot = path.join(dir, 'scenes');
+  ensure(scenesRoot);
+  for (const [from, to, label] of [
+    [path.join(dir, 'motion-kit.js'), path.join(scenesRoot, 'motion-kit.js'), 'scenes/motion-kit.js'],
+    [path.join(dir, 'index.html'), path.join(scenesRoot, 'index.html'), 'scenes/index.html'],
+    [path.join(finishDir, 'audio.wav'), path.join(scenesRoot, 'audio.wav'), 'scenes/audio.wav'],
+    [path.join(dir, 'audio.wav'), path.join(scenesRoot, 'audio.wav'), 'scenes/audio.wav'],
+    [path.join(dir, 'vendor', 'gsap.min.js'), path.join(scenesRoot, 'vendor', 'gsap.min.js'), 'scenes/vendor/gsap.min.js'],
+  ]) {
+    if (fs.existsSync(from) && !fs.existsSync(to)) {
+      fs.mkdirSync(path.dirname(to), { recursive: true });
+      fs.renameSync(from, to); moved.push(label);
+    }
+  }
+  // 9. assemble plan -> finish/json/
+  for (const f of ['assemble-plan.json', 'assemble-report.json']) {
+    const from = path.join(dir, f);
+    if (fs.existsSync(from)) { ensure(path.join(finishDir, 'json')); fs.renameSync(from, path.join(finishDir, 'json', f)); moved.push(`finish/json/${f}`); }
+  }
+  // 10. IR + assembly report data paths
+  const tlPath = path.join(jsonDir, 'timeline.json');
+  if (fs.existsSync(tlPath)) {
+    const tl = JSON.parse(fs.readFileSync(tlPath, 'utf8'));
+    let fixed = JSON.stringify(tl)
+      .replaceAll('"finish/scenes/', '"scenes/')
+      .replaceAll(': "cues.json"', ': "plan/json/cues.json"')
+      .replaceAll('"plan/cues.json"', '"plan/json/cues.json"')
+      .replaceAll('"out/', '"finish/')
+      .replaceAll('"index.html"', '"scenes/index.html"');
+    if (JSON.stringify(tl) !== fixed) {
+      fs.writeFileSync(tlPath, JSON.stringify(JSON.parse(fixed), null, 2) + '\n');
+      moved.push('timeline.json (paths)');
+    }
+  }
+  const repPath = path.join(finishDir, 'json', 'assemble-report.json');
+  if (fs.existsSync(repPath)) {
+    const rep = JSON.parse(fs.readFileSync(repPath, 'utf8'));
+    let fixed = JSON.stringify(rep)
+      .replaceAll('"finish/scenes/', '"scenes/')
+      .replaceAll('"out/', '"finish/')
+      .replaceAll('"finish/assemble-plan.json"', '"finish/json/assemble-plan.json"');
+    if (JSON.stringify(rep) !== fixed) {
+      fs.writeFileSync(repPath, JSON.stringify(JSON.parse(fixed), null, 2) + '\n');
+      moved.push('assemble-report.json (paths)');
+    }
+  }
+  return moved;
+}
+
 export function migrateLegacy(tl) {
   const events = (tl.gates ?? [])
     .filter(g => g.status === 'approved' || g.status === 'rejected')

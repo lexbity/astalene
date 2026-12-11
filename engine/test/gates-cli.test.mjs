@@ -33,11 +33,13 @@ function makeProject() {
     format: { width: 1920, height: 1080, fps: 30, duration: 16, aspect: '16:9' },
     color: { working: 'srgb', output: 'bt709', loudness: { target: -14, tp: -1.5, lra: 11 } },
     source: { page: 'index.html', contract: 'seek' },
-    audio: {}, outputs: [{ kind: 'mp4', path: 'out/video.mp4' }],
+    audio: {}, outputs: [{ kind: 'mp4', path: 'finish/video.mp4' }],
   };
-  fs.mkdirSync(path.join(dir, 'out'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'timeline.json'), JSON.stringify(tl, null, 2) + '\n');
-  fs.writeFileSync(path.join(dir, 'brief.md'), `# Brief: t
+  fs.mkdirSync(path.join(dir, 'finish'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'plan/json'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'scenes'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'plan/json/timeline.json'), JSON.stringify(tl, null, 2) + '\n');
+  fs.writeFileSync(path.join(dir, 'plan/brief.md'), `# Brief: t
 - **Subject**: the harness
 - **Audience**: devs
 - **Goal**: show the gates
@@ -45,30 +47,30 @@ function makeProject() {
 - **CTA**: try it
 - **Proof points**: determinism, gates
 `);
-  fs.writeFileSync(path.join(dir, 'concepts.md'), `# Concepts
+  fs.writeFileSync(path.join(dir, 'plan/concepts.md'), `# Concepts
 ## A — Terminal
 term mechanism
 ## B — Blueprint
 blueprint mechanism
 `);
-  fs.writeFileSync(path.join(dir, 'index.html'), '<html>t</html>\n');
+  fs.writeFileSync(path.join(dir, 'scenes', 'index.html'), '<html>t</html>\n');
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
     ['id', 'in', 'out', 'text', 'intent'],
     ['s1', 0, 3, 'hook line', 'cold open'],
     ['s2', 3, 6, 'second beat', 'hold'],
   ]), 'board');
-  XLSX.writeFile(wb, path.join(dir, 'board.xlsx'));
-  spawnSync(process.execPath, [IMPORT, path.join(dir, 'board.xlsx'), dir], { encoding: 'utf8' });
+  XLSX.writeFile(wb, path.join(dir, 'plan/board.xlsx'));
+  spawnSync(process.execPath, [IMPORT, path.join(dir, 'plan/board.xlsx'), dir], { encoding: 'utf8' });
   return dir;
 }
 
-test('legacy status points at migrate; migrate writes the event log + v0.3 IR', () => {
+test('legacy status points at migrate; gates migrate converts v1 gates[] to the event log', () => {
   const dir = makeProject();
-  // dress it as a v1 project
-  const tlPath = path.join(dir, 'timeline.json');
+  // dress it as a v1 project (v1 carried gates[] inside the IR)
+  const tlPath = path.join(dir, 'plan/json/timeline.json');
   const tl = JSON.parse(fs.readFileSync(tlPath, 'utf8'));
-  tl.gates = [{ stage: 'brief', status: 'approved', artifact: 'brief.md', hash: 'fixture' }];
+  tl.gates = [{ stage: 'brief', status: 'approved', artifact: 'plan/brief.md', hash: 'fixture' }];
   fs.writeFileSync(tlPath, JSON.stringify(tl, null, 2) + '\n');
 
   const s1 = run(dir, 'status');
@@ -78,7 +80,7 @@ test('legacy status points at migrate; migrate writes the event log + v0.3 IR', 
 
   const m = run(dir, 'migrate');
   assert.equal(m.status, 0, m.stderr);
-  assert.ok(fs.existsSync(path.join(dir, 'gates.log.jsonl')));
+  assert.ok(fs.existsSync(path.join(dir, 'plan/json/gates.log.jsonl')));
   const tl2 = JSON.parse(fs.readFileSync(tlPath, 'utf8'));
   assert.equal(tl2.gates, undefined);
   assert.equal(tl2.version, '0.3');
@@ -100,11 +102,11 @@ test('fresh project: request brief stages a packet with checklist + pins', () =>
   assert.match(r.stdout, /staged brief-001/);
   assert.match(r.stdout, /Forward to the human/);
   assert.match(r.stdout, /Approve in YOUR terminal/);
-  const pj = JSON.parse(fs.readFileSync(path.join(dir, 'packets', 'brief-001', 'packet.json'), 'utf8'));
+  const pj = JSON.parse(fs.readFileSync(path.join(dir, 'plan/packets', 'brief-001', 'packet.json'), 'utf8'));
   assert.equal(pj.stage, 'brief');
-  assert.ok(pj.pins.some(p => p.path === 'brief.md' && /^[0-9a-f]{64}$/.test(p.hash)));
+  assert.ok(pj.pins.some(p => p.path === 'plan/brief.md' && /^[0-9a-f]{64}$/.test(p.hash)));
   assert.ok(pj.checklist.length > 0);
-  const log = fs.readFileSync(path.join(dir, 'gates.log.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  const log = fs.readFileSync(path.join(dir, 'plan/json/gates.log.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
   assert.equal(log[0].event, 'request');
 });
 
@@ -116,13 +118,13 @@ test('provenance: non-tty approve is refused without --attest, recorded honestly
   assert.match(r1.stderr, /non-interactive act refused/);
   assert.match(r1.stderr, /--attest/);
   // the request event exists, but the refusal recorded no approval
-  const logAfterRefusal = fs.readFileSync(path.join(dir, 'gates.log.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  const logAfterRefusal = fs.readFileSync(path.join(dir, 'plan/json/gates.log.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
   assert.deepEqual(logAfterRefusal.map(e => e.event), ['request']);
 
   const r2 = run(dir, 'approve', 'brief', '--attest', 'human said yes in chat');
   assert.equal(r2.status, 0, r2.stderr);
   assert.match(r2.stdout, /agent-attested/);
-  const log = fs.readFileSync(path.join(dir, 'gates.log.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  const log = fs.readFileSync(path.join(dir, 'plan/json/gates.log.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
   assert.equal(log.at(-1).origin, 'agent-attested');
   assert.equal(log.at(-1).note, 'human said yes in chat');
 });
@@ -143,7 +145,7 @@ test('concept gate: structured pick is required and validated against concepts.m
 
   const r3 = run(dir, 'approve', 'concept', '--attest', 'picked A', '--pick', 'a-terminal');
   assert.equal(r3.status, 0, r3.stderr);
-  const log = fs.readFileSync(path.join(dir, 'gates.log.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  const log = fs.readFileSync(path.join(dir, 'plan/json/gates.log.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
   assert.equal(log.at(-1).pick, 'a-terminal');
   const rq = run(dir, 'require', 'concept');
   assert.equal(rq.status, 0, rq.stderr);
@@ -166,14 +168,14 @@ test('board gate: request re-verifies freshness (stale board.json refuses stagin
   assert.equal(run(dir, 'request', 'concept').status, 0);
   assert.equal(run(dir, 'approve', 'concept', '--attest', 'human picked B', '--pick', 'b-blueprint').status, 0);
   // drift the generated plan away from the spreadsheet
-  const bj = JSON.parse(fs.readFileSync(path.join(dir, 'board.json'), 'utf8'));
+  const bj = JSON.parse(fs.readFileSync(path.join(dir, 'plan/json/board.json'), 'utf8'));
   bj.sections[0].text = 'hand-edited plan';
-  fs.writeFileSync(path.join(dir, 'board.json'), JSON.stringify(bj, null, 2) + '\n');
+  fs.writeFileSync(path.join(dir, 'plan/json/board.json'), JSON.stringify(bj, null, 2) + '\n');
   const r = run(dir, 'request', 'board');
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /STALE|check failed/);
   // restore by re-importing, then the gate stages fine
-  spawnSync(process.execPath, [IMPORT, path.join(dir, 'board.xlsx'), dir], { encoding: 'utf8' });
+  spawnSync(process.execPath, [IMPORT, path.join(dir, 'plan/board.xlsx'), dir], { encoding: 'utf8' });
   assert.equal(run(dir, 'request', 'board').status, 0);
   const a = run(dir, 'approve', 'board', '--attest', 'board approved as-is');
   assert.equal(a.status, 0, a.stderr);
@@ -187,29 +189,25 @@ test('look gate: pins the draft AND the composition; drift re-gates', () => {
     assert.equal(run(dir, 'request', s).status, 0, s);
     assert.equal(run(dir, 'approve', s, '--attest', 'human said yes', ...extra).status, 0, s);
   }
-  fs.writeFileSync(path.join(dir, 'out', 'draft.mp4'), 'not a real mp4 - QC findings fail soft');
-  writeTestEvidence(dir, 'look'); // S4: fresh critic evidence required before request
+  fs.writeFileSync(path.join(dir, 'finish', 'draft.mp4'), 'not a real mp4 - QC findings fail soft');
   const r = run(dir, 'request', 'look');
   assert.equal(r.status, 0, r.stderr); // qc-motion/contact-sheet failures become findings, not blockers
-  const pj = JSON.parse(fs.readFileSync(path.join(dir, 'packets', 'look-001', 'packet.json'), 'utf8'));
+  const pj = JSON.parse(fs.readFileSync(path.join(dir, 'plan/packets', 'look-001', 'packet.json'), 'utf8'));
   const roles = pj.pins.map(p => p.role);
   assert.ok(roles.includes('composition')); // the binding fix: page is pinned with the pixels
-  assert.equal(verdict(dir, 'look', 'look-001', 'ship').status, 0); // S2: post-upgrade packet needs a verdict
   const a = run(dir, 'approve', 'look', '--attest', 'draft looks right');
   assert.equal(a.status, 0, a.stderr);
   assert.equal(run(dir, 'require', 'look').status, 0);
 
-  fs.writeFileSync(path.join(dir, 'index.html'), '<html>changed after approval</html>\n');
+  fs.writeFileSync(path.join(dir, 'scenes', 'index.html'), '<html>changed after approval</html>\n');
   const q = run(dir, 'require', 'look');
   assert.notEqual(q.status, 0);
   assert.match(q.stderr, /pins drifted/);
   assert.match(q.stderr, /composition/);
 
   // re-request stages a re-gate (numbered packet), approve restores the chain
-  writeTestEvidence(dir, 'look'); // index.html changed: evidence must be re-collected
   assert.equal(run(dir, 'request', 'look').status, 0);
-  assert.ok(fs.existsSync(path.join(dir, 'packets', 'look-002', 'packet.json')));
-  assert.equal(verdict(dir, 'look', 'look-002', 'ship').status, 0);
+  assert.ok(fs.existsSync(path.join(dir, 'plan/packets', 'look-002', 'packet.json')));
   assert.equal(run(dir, 'approve', 'look', '--packet', 'look-002', '--attest', 'v2 ok').status, 0);
   assert.equal(run(dir, 'require', 'look').status, 0);
 });
@@ -221,21 +219,21 @@ test('unchanged approved stage refuses re-request; changed stage re-gates', () =
   const r = run(dir, 'request', 'brief');
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /nothing to review/);
-  fs.writeFileSync(path.join(dir, 'brief.md'), '# Brief: t\n- **Subject**: revised\n- **Goal**: same\n- **CTA**: same\n- **Duration**: 16 s · 1920x1080 @ 30 fps · 16:9\n');
+  fs.writeFileSync(path.join(dir, 'plan/brief.md'), '# Brief: t\n- **Subject**: revised\n- **Goal**: same\n- **CTA**: same\n- **Duration**: 16 s · 1920x1080 @ 30 fps · 16:9\n');
   assert.equal(run(dir, 'request', 'brief').status, 0); // now there is something new
 });
 
 test('packet integrity: tampering with staged artifacts or packet.json refuses approval', () => {
   const dir = makeProject();
   assert.equal(run(dir, 'request', 'brief').status, 0);
-  fs.writeFileSync(path.join(dir, 'brief.md'), 'edited after staging\n');
+  fs.writeFileSync(path.join(dir, 'plan/brief.md'), 'edited after staging\n');
   const r = run(dir, 'approve', 'brief', '--attest', 'human said yes');
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /changed since staging/);
 
   const dir2 = makeProject();
   assert.equal(run(dir2, 'request', 'brief').status, 0);
-  const pjPath = path.join(dir2, 'packets', 'brief-001', 'packet.json');
+  const pjPath = path.join(dir2, 'plan/packets', 'brief-001', 'packet.json');
   const pj = JSON.parse(fs.readFileSync(pjPath, 'utf8'));
   pj.checklist.push({ item: 'smuggled', kind: 'derived' });
   fs.writeFileSync(pjPath, JSON.stringify(pj, null, 2) + '\n');
@@ -271,7 +269,7 @@ test('gen-pick: ComfyUI candidate picks enter the ledger with provenance', () =>
   assert.match(s.stdout, /b_00003, b_00007/);
 });
 
-/* ---- S2: verdict events, approve coupling, override, lock, durability ---- */
+/* ---- S2: approve coupling, lock, durability ---- */
 
 // a project ready for `request look`, with fresh critic evidence but no packet yet
 function lookInputs() {
@@ -282,8 +280,7 @@ function lookInputs() {
   assert.equal(run(d, 'approve', 'concept', '--attest', 'picked A', '--pick', 'a-terminal').status, 0);
   assert.equal(run(d, 'request', 'board').status, 0);
   assert.equal(run(d, 'approve', 'board', '--attest', 'board ok').status, 0);
-  fs.writeFileSync(path.join(d, 'out', 'draft.mp4'), 'synthetic draft');
-  writeTestEvidence(d, 'look'); // S4: request look needs fresh critic evidence
+  fs.writeFileSync(path.join(d, 'finish', 'draft.mp4'), 'synthetic draft');
   return d;
 }
 function lookReady() {
@@ -291,157 +288,11 @@ function lookReady() {
   assert.equal(run(d, 'request', 'look').status, 0);
   return d;
 }
-// test-side evidence fixture: critic's REAL input computation, clean findings
-function writeTestEvidence(d, stage = 'look') {
-  const inputs = G.evidenceInputs(d, stage);
-  fs.mkdirSync(path.join(d, 'out'), { recursive: true });
-  fs.writeFileSync(path.join(d, 'out', `critic-evidence.${stage}.json`), JSON.stringify({
-    tool: 'critic', project: 't', findings: [], inputs, collectors: {},
-  }, null, 2) + '\n');
-}
-const ledger = d => fs.readFileSync(path.join(d, 'gates.log.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
-const packet = (d, name) => JSON.parse(fs.readFileSync(path.join(d, 'packets', name, 'packet.json'), 'utf8'));
+const ledger = d => fs.readFileSync(path.join(d, 'plan/json/gates.log.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+const packet = (d, name) => JSON.parse(fs.readFileSync(path.join(d, 'plan/packets', name, 'packet.json'), 'utf8'));
 
-test('verdict lifecycle: rework -> approve refused -> ship -> approve ok -> duplicate refused -> fix/new packet supersedes', () => {
-  const d = lookReady();
-  assert.equal(packet(d, 'look-001').verdict_required, true); // bound at request time
-  const findingsFile = path.join(d, 'critic-findings.json');
-  fs.writeFileSync(findingsFile, JSON.stringify([
-    { code: 'critic.frozen-run', severity: 'warn', message: '3s frozen middle scene', fix: 'add motion' },
-  ]));
-  const r1 = verdict(d, 'look', 'look-001', 'rework', ['--findings', findingsFile]);
-  assert.equal(r1.status, 0, r1.stderr);
-  const v = ledger(d).find(e => e.event === 'verdict');
-  assert.equal(v.decision, 'rework');
-  assert.equal(v.packet, 'look-001');
-  assert.equal(v.packet_hash, G.sha256File(path.join(d, 'packets', 'look-001', 'packet.json')));
-  assert.match(v.by, /^critic:/);
-  assert.equal(v.origin, 'agent-attested');
-  assert.equal(v.findings[0].code, 'critic.frozen-run');
 
-  const refused = run(d, 'approve', 'look', '--attest', 'looks fine');
-  assert.equal(refused.status, 2);
-  assert.match(refused.stderr, /verdict:rework/);
-  assert.match(refused.stderr, /critic\.frozen-run/); // derived findings listed
-  assert.match(refused.stderr, /checklist/);
-  assert.equal(ledger(d).filter(e => e.event === 'approve' && e.stage === 'look').length, 0);
 
-  assert.equal(verdict(d, 'look', 'look-001', 'ship').status, 0);
-  assert.equal(run(d, 'approve', 'look', '--attest', 'ship it').status, 0);
-  assert.equal(run(d, 'require', 'look').status, 0);
-
-  const dup = verdict(d, 'look', 'look-001', 'ship');
-  assert.notEqual(dup.status, 0);
-  assert.match(dup.stderr, /verdict\.duplicate/);
-  assert.equal(ledger(d).filter(e => e.event === 'verdict').length, 2);
-
-  // ship after rework already proved a different decision supersedes (approve succeeded)
-  const st = G.derive(ledger(d));
-  assert.equal(st.look.lastVerdict.decision, 'ship');
-  assert.equal(st.look.state, 'approve'); // verdicts never color gate state
-  assert.equal(G.latestVerdict(ledger(d), 'look-001').decision, 'ship');
-  assert.equal(G.verdictExists(ledger(d), 'look-001', 'rework'), true);
-  // going back to rework on the SAME packet is an exact-pair duplicate, refused
-  const back = verdict(d, 'look', 'look-001', 'rework');
-  assert.match(back.stderr, /verdict\.duplicate/);
-
-  // Q3's real loop: fix -> new packet -> new verdict; a different decision supersedes there
-  fs.writeFileSync(path.join(d, 'index.html'), '<html>fixed after critic</html>\n');
-  writeTestEvidence(d, 'look'); // S4: changed page => re-collect evidence
-  assert.equal(run(d, 'request', 'look').status, 0);
-  assert.ok(fs.existsSync(path.join(d, 'packets', 'look-002', 'packet.json')));
-  assert.equal(verdict(d, 'look', 'look-002', 'ship').status, 0);
-  assert.equal(verdict(d, 'look', 'look-002', 'rework').status, 0);
-  assert.equal(G.latestVerdict(ledger(d), 'look-002').decision, 'rework');
-  const again = run(d, 'approve', 'look', '--packet', 'look-002', '--attest', 'again');
-  assert.equal(again.status, 2);
-  assert.match(again.stderr, /verdict:rework/);
-  const s = run(d, 'status');
-  assert.match(s.stdout, /verdict:rework/);
-});
-
-test('verdict: findings envelope form, evidence_hash binding and bad-findings refusal', () => {
-  const d = lookReady();
-  const envFile = path.join(d, 'critic-evidence-envelope.json');
-  fs.writeFileSync(envFile, JSON.stringify({ tool: 'critic', findings: [{ code: 'critic.pop', severity: 'error', message: 'pop at cut', fix: 'check immediateRender' }] }));
-  fs.writeFileSync(path.join(d, 'packets', 'look-001', 'evidence.json'), '{"collectors":[]}');
-  const r = verdict(d, 'look', 'look-001', 'rework', ['--findings', envFile]);
-  assert.equal(r.status, 0, r.stderr);
-  const v = ledger(d).find(e => e.event === 'verdict');
-  assert.equal(v.findings[0].code, 'critic.pop');
-  assert.equal(v.evidence_hash, G.sha256File(path.join(d, 'packets', 'look-001', 'evidence.json')));
-  const bad = path.join(d, 'bad-findings.json');
-  fs.writeFileSync(bad, JSON.stringify([{ code: 'BAD', severity: 'error', message: 'm' }]));
-  const r2 = verdict(d, 'look', 'look-001', 'ship', ['--findings', bad]);
-  assert.notEqual(r2.status, 0);
-  assert.match(r2.stderr, /--findings violate the findings schema/);
-});
-
-test('verdict provenance and validation: non-tty needs --attest; decision/packet/findings validated', () => {
-  const d = lookReady();
-  const noAttest = run(d, 'verdict', 'look', '--packet', 'look-001', '--ship');
-  assert.notEqual(noAttest.status, 0);
-  assert.match(noAttest.stderr, /non-interactive act refused/);
-  assert.match(noAttest.stderr, /--attest/);
-  assert.equal(ledger(d).some(e => e.event === 'verdict'), false);
-
-  const both = run(d, 'verdict', 'look', '--packet', 'look-001', '--ship', '--rework', '--attest', 'x');
-  assert.match(both.stderr, /exactly one of --ship or --rework/);
-  const noPacket = verdict(d, 'look', 'look-999', 'ship');
-  assert.match(noPacket.stderr, /packet look-999 not found/);
-  const noFile = verdict(d, 'look', 'look-001', 'rework', ['--findings', path.join(d, 'nope.json')]);
-  assert.match(noFile.stderr, /--findings file not found/);
-  // a tampered packet cannot receive a verdict
-  const pjPath = path.join(d, 'packets', 'look-001', 'packet.json');
-  const pj = JSON.parse(fs.readFileSync(pjPath, 'utf8'));
-  pj.checklist.push({ item: 'smuggled', kind: 'derived' });
-  fs.writeFileSync(pjPath, JSON.stringify(pj, null, 2) + '\n');
-  assert.match(verdict(d, 'look', 'look-001', 'ship').stderr, /hash mismatch/);
-});
-
-test('override path: rework verdict + --override-verdict --note records honestly and shows in status', () => {
-  const d = lookReady();
-  verdict(d, 'look', 'look-001', 'rework');
-  const a = run(d, 'approve', 'look', '--override-verdict', '--note', 'human accepted in chat', '--attest', 'attested');
-  assert.equal(a.status, 0, a.stderr);
-  assert.match(a.stdout, /⚠ override/);
-  const ev = ledger(d).find(e => e.event === 'approve' && e.verdict_override);
-  assert.equal(ev.verdict_override.note, 'human accepted in chat');
-  assert.equal(ev.origin, 'agent-attested'); // provenance stays honest
-  const s = run(d, 'status');
-  assert.match(s.stdout, /override/);
-  assert.match(s.stdout, /verdict:rework/);
-
-  // Q4: the NEXT stage's packet carries the override as a derived finding
-  fs.writeFileSync(path.join(d, 'critic.md'), '- static middle\n- loudness\n- cta\n');
-  fs.writeFileSync(path.join(d, 'out', 'video.mp4'), 'synthetic master');
-  writeTestEvidence(d, 'final'); // S4: final packets also require critic evidence
-  const rq = run(d, 'request', 'final');
-  assert.equal(rq.status, 0, rq.stderr);
-  assert.ok(packet(d, 'final-001').checklist.some(c => c.kind === 'derived' && /verdict override/.test(c.item)));
-
-  // an override is never silent
-  const d2 = lookReady();
-  const silent = run(d2, 'approve', 'look', '--override-verdict', '--attest', 'x');
-  assert.notEqual(silent.status, 0);
-  assert.match(silent.stderr, /--override-verdict requires --note/);
-});
-
-test('pre-upgrade packets (no verdict_required field) keep the old rule', () => {
-  const d = lookReady();
-  const pjPath = path.join(d, 'packets', 'look-001', 'packet.json');
-  const pj = JSON.parse(fs.readFileSync(pjPath, 'utf8'));
-  delete pj.verdict_required;
-  fs.writeFileSync(pjPath, JSON.stringify(pj, null, 2) + '\n');
-  // the ledger request hash recorded the pre-edit packet; restore that record too
-  const log = ledger(d);
-  const line = log.find(e => e.event === 'request' && e.packet === 'look-001');
-  line.packet_hash = G.sha256File(pjPath);
-  fs.writeFileSync(path.join(d, 'gates.log.jsonl'), log.map(e => JSON.stringify(e)).join('\n') + '\n');
-  const a = run(d, 'approve', 'look', '--attest', 'human said yes in chat');
-  assert.equal(a.status, 0, a.stderr);
-  assert.equal(ledger(d).some(e => e.event === 'verdict'), false);
-});
 
 test('lock.busy: a live holder blocks a mutation and names the pid; release unblocks', () => {
   const d = makeProject();
@@ -454,7 +305,7 @@ test('lock.busy: a live holder blocks a mutation and names the pid; release unbl
   assert.equal(r.status, 1, 'a string CliError code (lock.busy) must map to exit 1, never garbage');
   assert.match(r.stderr, /lock\.busy/);
   assert.match(r.stderr, new RegExp(String(sleeper.pid)));
-  assert.equal(fs.existsSync(path.join(d, 'packets', 'brief-001')), false); // nothing staged
+  assert.equal(fs.existsSync(path.join(d, 'plan/packets', 'brief-001')), false); // nothing staged
   sleeper.kill('SIGKILL');
   fs.rmSync(lock, { recursive: true, force: true });
   assert.equal(run(d, 'request', 'brief').status, 0);
@@ -484,7 +335,7 @@ test('concurrency: two parallel gen-pick writes both survive; JSONL stays intact
   const [a, b] = await Promise.all([pick('race-a'), pick('race-b')]);
   assert.equal(a.code, 0, a.err);
   assert.equal(b.code, 0, b.err);
-  const lines = fs.readFileSync(path.join(d, 'gates.log.jsonl'), 'utf8').trim().split('\n');
+  const lines = fs.readFileSync(path.join(d, 'plan/json/gates.log.jsonl'), 'utf8').trim().split('\n');
   assert.equal(lines.length, 2);
   assert.deepEqual(lines.map(l => JSON.parse(l).batch).sort(), ['race-a', 'race-b']);
   assert.equal(fs.existsSync(path.join(d, G.LOCK_DIR)), false);
@@ -501,7 +352,7 @@ test('pick.duplicate: identical (batch, picked) refuses the second event', () =>
   assert.equal(run(d, 'pick', '--batch', 'b2', '--picked', 'x,y', '--attest', 'human picked').status, 0);
 });
 
-test('NFR-4: a verdict survives kill -9 immediately after the CLI replies', () => {
+test('NFR-4: an approval survives kill -9 immediately after the CLI replies', () => {
   const d = makeProject();
   assert.equal(run(d, 'request', 'brief').status, 0);
   // The wrapper runs the real CLI to completion, then SIGKILLs its own process
@@ -510,16 +361,15 @@ test('NFR-4: a verdict survives kill -9 immediately after the CLI replies', () =
   const wrapper = spawnSync(process.execPath, ['-e', `
     const { spawnSync } = require('node:child_process');
     const r = spawnSync(process.execPath, [${JSON.stringify(GATES)}, ${JSON.stringify(d)},
-      'verdict', 'brief', '--packet', 'brief-001', '--ship', '--attest', 'fresh critic judged the packet'], { encoding: 'utf8' });
+      'approve', 'brief', '--packet', 'brief-001', '--attest', 'human said yes'], { encoding: 'utf8' });
     if (r.status !== 0) { console.error(r.stderr || r.stdout); process.exit(3); }
     process.kill(process.pid, 'SIGKILL');
   `], { encoding: 'utf8' });
   assert.equal(wrapper.signal, 'SIGKILL', wrapper.stderr);
-  const events = ledger(d).filter(e => e.event === 'verdict');
-  assert.equal(events.length, 1, 'the crashed session must leave exactly one verdict');
+  const events = ledger(d).filter(e => e.event === 'approve');
+  assert.equal(events.length, 1, 'the crashed session must leave exactly one approval');
   assert.equal(events[0].packet, 'brief-001');
-  assert.equal(events[0].decision, 'ship');
-  assert.equal(events[0].packet_hash, G.sha256File(path.join(d, 'packets', 'brief-001', 'packet.json')));
+  assert.equal(events[0].packet_hash, G.sha256File(path.join(d, 'plan/packets', 'brief-001', 'packet.json')));
 });
 
 test('NFR-2: 100 sequential gate CLI ops on a 200-event ledger stay under 30 s', () => {
@@ -534,78 +384,8 @@ test('NFR-2: 100 sequential gate CLI ops on a 200-event ledger stay under 30 s',
 
 /* ---- S4: critic evidence is a required, hash-bound packet input ---- */
 
-test('S4: critic -> request -> verdict -> approve binds evidence_hash end to end', () => {
-  const d = lookInputs();
-  const c = spawnSync(process.execPath, [BIN, 'critic', d, 'look', '--json'], { encoding: 'utf8' });
-  assert.equal(c.status, 0, c.stderr + c.stdout);
-  assert.equal(run(d, 'request', 'look').status, 0);
-  const pj = packet(d, 'look-001');
-  assert.ok(pj.evidence);
-  assert.match(pj.evidence.sha256, /^[0-9a-f]{64}$/);
-  assert.equal(pj.evidence.tool_versions.critic, '1.0');
-  assert.ok(pj.contents.some(x => x.role === 'evidence'));
-  assert.equal(verdict(d, 'look', 'look-001', 'ship').status, 0);
-  const v = ledger(d).find(e => e.event === 'verdict');
-  assert.equal(v.evidence_hash, pj.evidence.sha256);
-  assert.equal(run(d, 'approve', 'look', '--attest', 'ship it').status, 0);
-  assert.equal(run(d, 'require', 'look').status, 0);
-});
 
-test('S4: packet manifest binds evidence.sha256; tampering evidence.json refuses approve', () => {
-  const d = lookReady();
-  const pj = packet(d, 'look-001');
-  assert.match(pj.evidence.sha256, /^[0-9a-f]{64}$/);
-  const evPath = path.join(d, 'packets', 'look-001', 'evidence.json');
-  assert.ok(fs.existsSync(evPath));
-  assert.equal(verdict(d, 'look', 'look-001', 'ship').status, 0);
-  fs.writeFileSync(evPath, '{}');
-  const a = run(d, 'approve', 'look', '--attest', 'ok');
-  assert.notEqual(a.status, 0);
-  assert.match(a.stderr, /content drifted/);
-});
 
-test('S4: evidence checklist gains derived items from warn/error findings', () => {
-  const d = lookInputs();
-  const ep = path.join(d, 'out', 'critic-evidence.look.json');
-  const env = JSON.parse(fs.readFileSync(ep, 'utf8'));
-  env.findings = [
-    { code: 'critic.frozen-run', severity: 'error', message: '3s static run', fix: 'add motion' },
-    { code: 'critic.pop', severity: 'warn', message: 'pop at cut', fix: 'check immediateRender' },
-    { code: 'critic.cue-offsets', severity: 'info', message: 'no cues', fix: 'run cues verify' },
-  ];
-  fs.writeFileSync(ep, JSON.stringify(env, null, 2) + '\n');
-  assert.equal(run(d, 'request', 'look').status, 0);
-  const cl = packet(d, 'look-001').checklist;
-  assert.ok(cl.some(c => c.kind === 'derived' && c.ref === 'critic.frozen-run' && /add motion/.test(c.item)));
-  assert.ok(cl.some(c => c.kind === 'derived' && c.ref === 'critic.pop' && /immediateRender/.test(c.item)));
-  assert.equal(cl.some(c => c.ref === 'critic.cue-offsets'), false); // info not promoted
-});
 
-test('S4: request.evidence-stale names the mismatched hash; re-running critic clears it', () => {
-  const d = lookInputs();
-  fs.writeFileSync(path.join(d, 'index.html'), '<html>touched after evidence</html>\n');
-  const r = run(d, 'request', 'look');
-  assert.equal(r.status, 2);
-  assert.match(r.stderr, /request\.evidence-stale/);
-  assert.match(r.stderr, /pages hashes/);
-  assert.equal(fs.existsSync(path.join(d, 'packets', 'look-001')), false); // no packet staged
-  const c = spawnSync(process.execPath, [BIN, 'critic', d, 'look', '--json'], { encoding: 'utf8' });
-  assert.equal(c.status, 0, c.stderr + c.stdout);
-  const ok = run(d, 'request', 'look');
-  assert.equal(ok.status, 0, ok.stderr);
-  assert.ok(packet(d, 'look-001').evidence);
-});
 
-test('S4: missing or invalid critic evidence refuses request look', () => {
-  const d1 = lookInputs();
-  fs.unlinkSync(path.join(d1, 'out', 'critic-evidence.look.json'));
-  const r1 = run(d1, 'request', 'look');
-  assert.notEqual(r1.status, 0);
-  assert.match(r1.stderr, /request\.evidence-missing/);
-  const d2 = lookInputs();
-  fs.writeFileSync(path.join(d2, 'out', 'critic-evidence.look.json'), '{"findings":[{"code":"BAD"}]}');
-  const r2 = run(d2, 'request', 'look');
-  assert.notEqual(r2.status, 0);
-  assert.match(r2.stderr, /request\.evidence-stale/);
-});
 

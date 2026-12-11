@@ -44,7 +44,7 @@ test('workspace emits doctrine + links + marker, and scaffolds the first project
     assert.ok(fs.existsSync(path.join(ws, agentDir, 'motion-graphics', 'SKILL.md')), `${agentDir}/create pack linked`);
   }
 
-  const tl = JSON.parse(fs.readFileSync(path.join(ws, 'projects', 'promo-alpha', 'timeline.json'), 'utf8'));
+  const tl = JSON.parse(fs.readFileSync(path.join(ws, 'projects', 'promo-alpha', 'plan/json/timeline.json'), 'utf8'));
   assert.equal(tl.project, 'promo-alpha');
 });
 
@@ -58,7 +58,7 @@ test('existing dir refused without --force; --force fills in place and never ove
   assert.equal(run('workspace', ws, '--force').status, 0, '--force fills in place');
   assert.equal(fs.readFileSync(path.join(ws, 'AGENTS.md'), 'utf8'), agents, '--force must not overwrite AGENTS.md');
   assert.equal(run('workspace', ws, '--force', '--project', 'second-film').status, 0);
-  assert.ok(fs.existsSync(path.join(ws, 'projects', 'second-film', 'timeline.json')), '--force can still scaffold new projects');
+  assert.ok(fs.existsSync(path.join(ws, 'projects', 'second-film', 'plan/json/timeline.json')), '--force can still scaffold new projects');
 });
 
 test('bad slug rejected', () => {

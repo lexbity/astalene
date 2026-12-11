@@ -51,7 +51,7 @@ export function parseAnchor(expr) {
 }
 
 function editRows(dir) {
-  const xlsx = path.join(dir, 'board.xlsx');
+  const xlsx = path.join(dir, 'plan/board.xlsx');
   if (!fs.existsSync(xlsx)) return null;
   const wb = XLSX.readFile(xlsx);
   if (!wb.Sheets.edit) return null;
@@ -155,7 +155,7 @@ export function resolveEdit(dir) {
   const p = path.resolve(dir);
   const rows = editRows(p);
   if (!rows) return { doc: null, findings: [make('edit.missing-sheet', 'board.xlsx has no edit sheet')] };
-  const tl = fs.existsSync(path.join(p, 'timeline.json')) ? JSON.parse(fs.readFileSync(path.join(p, 'timeline.json'), 'utf8')) : {};
+  const tl = fs.existsSync(path.join(p, 'plan/json/timeline.json')) ? JSON.parse(fs.readFileSync(path.join(p, 'plan/json/timeline.json'), 'utf8')) : {};
   const fps = +tl.format?.fps || 30;
   const wsRoot = libraryRootFor(p, tl);
   const bpm = +tl.audio?.sync?.bpm;
@@ -262,7 +262,7 @@ function main() {
     console.error('edit: usage: edit-resolve.mjs <project-dir> resolve|check [--json] [--force]'); return 2;
   }
   const findings = sub === 'resolve' ? resolveEdit(dir).findings : checkEdit(dir);
-  const project = JSON.parse(fs.readFileSync(path.join(path.resolve(dir), 'timeline.json'), 'utf8')).project ?? path.basename(path.resolve(dir));
+  const project = JSON.parse(fs.readFileSync(path.join(path.resolve(dir), 'plan/json/timeline.json'), 'utf8')).project ?? path.basename(path.resolve(dir));
   F.emit('edit', project, findings, { json: argv.includes('--json') });
   return F.exitCode(findings);
 }

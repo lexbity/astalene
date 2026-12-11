@@ -3,34 +3,57 @@
 The living map. Skills carry the detail (`skills/core`, `skills/backends/*`, `skills/create/*`);
 this file is the bird's-eye view and the place to check "where am I?"
 
+## The two loops
+
+The process is two loops separated by pre-production:
+
+```
+LOOP 1 — ASSETS             PRE-PRODUCTION            LOOP 2 — ASSEMBLY
+collect · create · edit     brief → concept → board   assembly · mastering · final edits
+A-roll, B-roll, music,      (the separator: plans     whole-video changes: color grade,
+SFX — before and during     what assets exist and     loudness, export, delivery —
+pre-production              how the film assembles)   driven by pre-production
+```
+
+Loop 1 owns `assets/` (ingested footage, generated media, scores, SFX) and `scenes/`
+(authored footage: each scene folder carries its page, vendor runtime and the scene's
+own audio/sfx/media plus its render.mp4; the global page, soundtrack and score runtime
+sit at `scenes/` root). Loop 2 owns `finish/` — deliverables only: the master, the
+filmcraft project, captions, and `finish/json/` assembly evidence. Authored planning
+lives in `plan/` (brief, concepts, board.xlsx, style/, packets/) with all GENERATED
+json in `plan/json/` (board.json, timeline.json, cues.json, sections-manifest.json,
+gates.log.jsonl). Machine scratch — drafts, sheets, stills, net records, vendor
+caches — consolidates in `bin/` and can be deleted wholesale. The human is the judge
+at every gate; the platform makes evidence cheap and keeps the ledger.
+
 ## The spine
 
 ```
 HUMAN GATED                          AGENT (gated stages may render drafts only)
 ─────────────────────────────────────────────────────────────────────────────
 0-1 brief      you provide goal/audience/CTA          intake, references
-2 concept      you pick 1 of 2-3 mechanisms           concepts.md + teaser stills
+2 concept      you pick 1 of 2-3 mechanisms           plan/concepts.md + teaser stills
                GATE 1
-3 board        YOU edit board.xlsx (Excel)            astalene board → board.json
+3 board        YOU edit plan/board.xlsx (Excel)       astalene board → board.json
                GATE 2                                 (validator: overlaps/gaps/budgets)
-4 author       you play draft.mp4                     composition (backend below)
+4 author       you play finish/draft.mp4              composition (backend below)
                GATE 3                                 lint|check → draft → sheet loop
 5 produce      (generation may run: ComfyUI)          master render + audio + probe
-                                                      + sheet + fresh-critic
+                                                      + sheet + human review
 6 deliver      you accept                             mp4 + filmcraft project
                GATE final                             (+ assembly review matrix)
 ```
 
-Ledger: `gates.log.jsonl` — **append-only events** (request → approve | reject, plus
+Ledger: `plan/gates.log.jsonl` — **append-only events** (request → approve | reject, plus
 `gen-pick` for ComfyUI candidate picks). Nothing is overwritten: the reject/revisit trail
 is the authorship record. Approvals bind **pins** (per-stage artifact sets — the look gate
 binds the draft AND the composition that produced it) and reference a **packet**
-(`packets/<stage>-NNN/`: sheet, diff vs previous review, probe report, checklist of what
-the human checked). `astalene gates require X` walks the whole upstream chain,
+(`plan/packets/<stage>-NNN/`: sheet, diff vs previous review, probe report, checklist of
+what the human checked). `astalene gates require X` walks the whole upstream chain,
 re-verifies every pin, and re-checks board.json ≡ board.xlsx. Provenance is recorded
 honestly: interactive approve = `tty`; agents may only `--attest "what the human said"`
-= `agent-attested` (second-hand, visible in status). Legacy `timeline.json gates[]`
-projects: `astalene gates <dir> migrate` (one-shot).
+= `agent-attested` (second-hand, visible in status). Legacy root-layout or
+`timeline.json gates[]` projects: `astalene migrate <dir>` (one-shot, idempotent).
 
 ## Backends (IR `backend` field — swappable)
 
@@ -41,7 +64,8 @@ projects: `astalene gates <dir> migrate` (one-shot).
 | `assembly` (Edit genre) | existing assets + edit plan | concat gate (duration tolerance) | concat + mux + probe |
 
 Shared QC: probe.mjs (codec/pix_fmt/BT.709/fps/duration/faststart/LUFS) + contact sheets
-(agent eyes) + human plays mp4s (human eyes) + fresh-critic pass.
+(agent eyes) + human plays mp4s (human eyes). The human is the judge; the
+platform's job is to make evidence cheap (sheets, boundary frames, onsets, probe).
 
 Findings (S1): every instrument emits `schemas/findings.schema.json` envelopes on
 `--json` (`{code, severity, message, fix, at?, evidence?}`; exit 1 iff `error`),
@@ -49,13 +73,12 @@ with human text preserved save for `[code]` tags. `gates.mjs` and `status` consu
 those envelopes as data — no stdout scraping. `astalene status <dir>` is the
 daily gates+findings ladder; `bash scripts/gates.sh` pins the structural invariants.
 
-Critic protocol (S4): `critic <dir> <stage>` writes a timestamp-free
-`out/critic-evidence.<stage>.json` (frozen-run, pops, boundary, cue-offsets, seam)
-whose `inputs` hashes bind the master, board and pages. `gates request look|final`
-refuses stale evidence (`request.evidence-stale`), embeds it as `evidence.json` in
-the packet and promotes its warn/error findings to checklist items; `gates verdict`
-chains `evidence_hash` into the ledger. Freshness of the *judge* is doctrine in
-`skills/EVALS.md` (Q5 honest limitation: provenance and inputs, not cognition).
+Review instruments (v5): the numeric collectors that used to back the agent-judge
+protocol live on as plain QC findings (qc-motion low-windows, review-video sync/cuts,
+probe floors, cues verify) — instruments, not judges. The agent-judge protocol was
+REMOVED in v5: it judged inside the pipeline's own framing (sycophancy risk confirmed
+in the meet-astalene pilot). The human approves; packets carry machine findings and
+doctrine prompts, never a machine verdict.
 
 Cue contract + IR v0.4 (S3): `board.xlsx#sound` → `cues.json` intent →
 `cues resolve` (4 anchors → integer frames, idempotent by input hash) →
@@ -67,12 +90,9 @@ generated artifact, `scenes[].reason/transition` carry cut metadata. `review-vid
 measures sync against the declared substrate; `astalene migrate` upgrades 0.3
 projects idempotently and `status` reports adoption gaps as info.
 
-Ledger v3 (S2): request → fresh-critic `verdict` → approve. The verdict is an
-append-only event keyed to the packet (`packet_hash`, `evidence_hash`, `by:
-critic:<session-id>`), never a mutable packet artifact. `look`/`final` packets
-staged now carry `verdict_required: true`; `approve` needs the latest `ship`
-verdict for that packet, or an honest `--override-verdict --note` recorded in the
-ledger and shown as `⚠ override`. Ledger appends are fsync-durable, and all gate
+Ledger (v4): request → approve. The judge is the human; verdict events are gone
+(old ledgers with verdict events still parse). Approvals bind **pins** and packets
+carry machine findings + doctrine prompts as the checklist. Ledger appends are fsync-durable, and all gate
 mutations hold the coarse `.astalene-lock/` project lock (`--lock-timeout`, `lock.busy`,
 stale steal). Unknown valid events remain ignored; a corrupt JSON line fails loud
 (`ledger.corrupt-line`).
@@ -88,7 +108,7 @@ cells) + `config/house-rules.json` (the §8.6 rule table), statically scans the 
 and page source, emits `style.*` findings on `--json`, and never executes project
 code. Waivers are named + reasoned in MOTION.json: the finding becomes `info` with
 `waived_by`, so no exception is silent. Taste is never linted — that stays with the
-human and the fresh critic.
+human.
 
 ## Assembly v3 (S9)
 
@@ -96,7 +116,7 @@ human and the fresh critic.
 intermediate/audio hashes, verify blocks on every whitelisted step
 (`media_import`, `command_run` of whitelisted ids, `render_preview`) and a review
 matrix at every cut ±1 frame. The **agent** executes those steps over filmcraft MCP
-and writes `out/assemble-report.json` with *observed* values; the engine never
+and writes `finish/assemble-report.json` with *observed* values; the engine never
 calls MCP. `astalene assemble <dir> check` validates report ⊨ plan (every step ok,
 verify observed within board-derived tolerances, artifact hashes, current IR hash)
 and `gates request final` promotes those findings into the packet checklist.
@@ -153,7 +173,9 @@ the .fcproj — filmcraft is the multi-asset preview surface and the finishing t
 
 ## Local generation (ComfyUI — all media types)
 
-Post-look-gate only. IR `generation.items[]` (workflow template + prompt + seed) →
+Asset-loop stage, gated on the **brief** (a draft of pre-production drives what to
+generate; audio was already board-gated). Reviewed for real at the look gate.
+IR `generation.items[]` (workflow template + prompt + seed) →
 `engine/comfy.mjs queue/status/fetch` → `assets/gen/` ledgered and probed/sheeted like
 any media. Image (backdrops/textures/stills), video (2–8s cinematic clips → scenes[] or
 composition sources), audio (SFX + music beds → the −14 LUFS mix path). Seed-pinned.
@@ -168,10 +190,9 @@ See `skills/backends/comfyui`.
 ## Command surface
 
 ```
-astalene new|lint|check|stills|draft|master|probe|sheet|qc|gates|plan|board|status|cues|critic|style|compile|assemble|edit|migrate|setup|workspace|agents|doctor|brand|library
-gates subcommands: status|request|approve|reject|require|pick|verdict|migrate   (see README "Gates")
+astalene new|lint|check|stills|draft|master|probe|sheet|qc|gates|plan|board|status|cues|style|compile|assemble|edit|migrate|setup|workspace|agents|doctor|brand|library
+gates subcommands: status|request|approve|reject|require|pick|migrate   (see README "Gates")
 cues:    cues <dir> resolve|verify|check [--json]           (S3 cue contract)
-critic:  critic <dir> <stage>                               (S4: evidence -> request -> verdict -> approve)
 style:   style <dir> lint|render|adopt [--json]             (S7: house-rules findings / MOTION.md render /
          adopt <project> --brand <name> [--ws <dir>]        brand library: copy brand into style/ + provenance)
 brand:   brand init <ws-dir> <name> | list [--ws <dir>]     (brand library: <ws>/brands/<name>/{brand,MOTION}.json;
@@ -204,21 +225,24 @@ engine/: seek-render.mjs  stills.mjs  contact-sheet.mjs  probe.mjs  check.mjs  q
          style-stubs.mjs  edit-resolve.mjs  filmcraft-assemble.mjs  compile.mjs  net.mjs
          synth-music.py  mix-audio.py  motion-kit.js
          findings.mjs (envelope/validate/canonicalJson)  ff.mjs (shared ffmpeg/ffprobe)
-         review-video.mjs (sync.* findings)  critic.mjs (numeric evidence)
+         review-video.mjs (sync.* findings)
          cues.mjs (cue contract)  net.mjs (record/replay)  plan-build.mjs (Plan v3 + executor)
          scene-build.mjs (batch, consumes plan scene_steps, IR-clean)
          style-lint.mjs (house rules)  style-render.mjs (MOTION.md)  config/{tone-cells,house-rules}.json
          compile.mjs + templates/scene-{seek,hyperframes}.html (board -> scaffolds)
          filmcraft-assemble.mjs (Plan v3 + assemble check)  edit-resolve.mjs (word anchors)
          assemble-plan.mjs (deprecated read-only v2 shim)
-status codes: `status.gate|status.cues|status.critic|status.style|status.assembly|status.net|status.pack|status.adoption-*`
-in the fixed order gates → cues → critic → style → assembly → net → packs → adoption.
+status codes: `status.gate|status.cues|status.style|status.assembly|status.net|status.pack|status.adoption-*`
+in the fixed order gates → cues → style → assembly → net → packs → adoption.
+finding-code namespaces: `probe.* board.* motion.* check.* sync.* cues.* style.* status.* plan.*
+scene.* compile.* assemble.* edit.* pack.* pick.* lock.* ledger.*`
 Genre packs declare `skills/create/<pack>/STATUS.json` (proven/pilot/draft); `EVALS.md`
 `### rubric` checkboxes flow into packets as `rubric.*` checklist items (kind `rubric`).
 `scripts/docs-parity.sh` checks the verb/code surface (NFR-12). Explicit absences:
-no dashboards, no engine-side ASR/TTS, no critic session-separation enforcement,
+no dashboards, no engine-side ASR/TTS, no agent-judge protocol (removed in v5 — the
+human is the judge; machine QC instruments are findings, not verdicts),
 no multi-host locking, no automated dip-based music selection, no transition
-generation, no expanded color management.
+generation, no color-management expansion.
 
 tests:  npm test   (engine/test/ — gates lifecycle, provenance, pins, board doctrine,
          findings envelopes, probe/qc-motion/check/review-video --json, status, ff API)

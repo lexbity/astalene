@@ -11,14 +11,15 @@ import {
   sha256File, readLog, appendEvent, derive, chainGaps, prevPacket,
   buildPins, verifyPins, buildChecklist, doctrineFor,
   briefGaps, briefDuration, conceptChoices, migrateLegacy,
-  VERDICT_POLICY, verdictExists, latestVerdict, pickDuplicate, pickKey,
+  pickDuplicate, pickKey,
   withLock, LOCK_DIR, cliError,
 } from '../gates-lib.mjs';
 
+const ensureLayout = d => { for (const sub of ['plan', 'plan/json', 'plan/style', 'plan/packets', 'finish', 'finish/json', 'bin', 'scenes']) fs.mkdirSync(path.join(d, sub), { recursive: true }); return d; };
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const GATES_CLI = path.join(HERE, '..', 'gates.mjs');
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'vc-gates-lib-'));
+const tmp = () => ensureLayout(fs.mkdtempSync(path.join(os.tmpdir(), 'vc-gates-lib-')));
 const write = (dir, name, content) => {
   const p = path.join(dir, name);
   fs.mkdirSync(path.dirname(p), { recursive: true });
@@ -105,15 +106,15 @@ test('prevPacket: highest earlier packet number for the stage, excluding the new
 /* ---- pins ---- */
 test('verifyPins: drift, unpinned placeholders, and clean paths', () => {
   const dir = tmp();
-  write(dir, 'index.html', '<html>v1</html>');
-  write(dir, 'out/draft.mp4', 'fakebytes');
+  write(dir, 'scenes/index.html', '<html>v1</html>');
+  write(dir, 'bin/draft.mp4', 'fakebytes');
   const pins = [
-    { role: 'composition', path: 'index.html', hash: sha256File(path.join(dir, 'index.html')) },
-    { role: 'draft', path: 'out/draft.mp4', hash: sha256File(path.join(dir, 'out/draft.mp4')) },
+    { role: 'composition', path: 'scenes/index.html', hash: sha256File(path.join(dir, 'scenes', 'index.html')) },
+    { role: 'draft', path: 'bin/draft.mp4', hash: sha256File(path.join(dir, 'bin/draft.mp4')) },
   ];
   assert.deepEqual(verifyPins(dir, pins), { ok: true, drift: [], unpinned: [] });
 
-  fs.writeFileSync(path.join(dir, 'index.html'), '<html>v2</html>');   // drift!
+  fs.writeFileSync(path.join(dir, 'scenes', 'index.html'), '<html>v2</html>');   // drift!
   const v = verifyPins(dir, pins);
   assert.equal(v.ok, false);
   assert.deepEqual(v.drift, [pins[0]]);
@@ -130,11 +131,11 @@ test('verifyPins: drift, unpinned placeholders, and clean paths', () => {
 
 test('buildPins: look binds draft + composition + board.json (the binding fix)', () => {
   const dir = tmp();
-  write(dir, 'out/draft.mp4', 'd');
-  write(dir, 'index.html', 'i');
-  write(dir, 'board.json', '{}');
+  write(dir, 'bin/draft.mp4', 'd');
+  write(dir, 'scenes/index.html', 'i');
+  write(dir, 'plan/json/board.json', '{}');
   const pins = buildPins(dir, 'look');
-  assert.deepEqual(pins.map(p => p.role), ['draft', 'composition', 'board.json']);
+  assert.deepEqual(pins.map(p => p.role), ['draft', 'composition', 'plan/json/board.json']);
   assert.ok(pins.every(p => /^[0-9a-f]{64}$/.test(p.hash)));
 });
 
@@ -186,7 +187,7 @@ test('appendEvent: write -> fsync -> close ordering (fsync before reply)', t => 
   assert.deepEqual(readLog(dir), [e]); // durable bytes are on disk
 });
 
-test('derive: verdicts annotate packets without changing gate state; override is captured', () => {
+test('derive: legacy v3 verdict events are tolerated and skip (v4 dropped verdicts)', () => {
   const events = [
     ev({ event: 'request', stage: 'look', packet: 'look-001' }),
     { event: 'verdict', stage: 'look', packet: 'look-001', decision: 'rework', at: 'T1' },
@@ -197,28 +198,10 @@ test('derive: verdicts annotate packets without changing gate state; override is
   assert.equal(st.look.state, 'approve');
   assert.equal(st.look.last.event, 'approve');
   assert.equal(st.look.lastIdx, 3);
-  assert.equal(st.look.lastVerdict.decision, 'ship');
-  assert.equal(st.look.verdictOverride.note, 'human accepted in chat');
-  assert.equal(st.brief.lastVerdict, null);
-  assert.equal(st.brief.verdictOverride, null);
+  assert.equal(st.look.lastVerdict, undefined); // v4: verdicts color nothing
 });
 
-test('VERDICT_POLICY binds at request time for look/final only', () => {
-  assert.deepEqual(VERDICT_POLICY, { brief: null, concept: null, board: null, look: 'required', final: 'required' });
-});
 
-test('verdictExists / latestVerdict: exact-pair duplicate detection and append-order supersede', () => {
-  const events = [
-    { event: 'verdict', packet: 'look-001', decision: 'rework' },
-    { event: 'verdict', packet: 'look-001', decision: 'ship' },
-    { event: 'verdict', packet: 'look-002', decision: 'ship' },
-  ];
-  assert.equal(verdictExists(events, 'look-001', 'rework'), true);
-  assert.equal(verdictExists(events, 'look-001', 'ship'), true);
-  assert.equal(verdictExists(events, 'look-002', 'rework'), false);
-  assert.equal(latestVerdict(events, 'look-001').decision, 'ship'); // different decision supersedes
-  assert.equal(latestVerdict(events, 'look-003'), null);
-});
 
 test('prevPacket: numeric suffix ordering (look-12 > look-9 > look-002)', () => {
   const p = arr => arr.map(packet => ({ stage: 'look', packet }));
@@ -230,9 +213,9 @@ test('prevPacket: numeric suffix ordering (look-12 > look-9 > look-002)', () => 
 
 test('readLog: corrupt JSON line is reported as ledger.corrupt-line with its line number', () => {
   const dir = tmp();
-  write(dir, 'timeline.json', JSON.stringify({ version: '0.3', project: 'p' }));
+  write(dir, 'plan/json/timeline.json', JSON.stringify({ version: '0.3', project: 'p' }));
   appendEvent(dir, ev({ stage: 'brief' }));
-  fs.appendFileSync(path.join(dir, 'gates.log.jsonl'), '{not-json}\n');
+  fs.appendFileSync(path.join(dir, 'plan/json/gates.log.jsonl'), '{not-json}\n');
   assert.throws(() => readLog(dir), e => e.code === 'ledger.corrupt-line' && /:2\b/.test(e.message));
   const r = spawnSync(process.execPath, [GATES_CLI, dir, 'status'], { encoding: 'utf8' });
   assert.notEqual(r.status, 0);
@@ -242,9 +225,9 @@ test('readLog: corrupt JSON line is reported as ledger.corrupt-line with its lin
 
 test('unknown ledger events stay ignored (forward-compat) and status exits 0', () => {
   const dir = tmp();
-  write(dir, 'timeline.json', JSON.stringify({ version: '0.3', project: 'p' }));
+  write(dir, 'plan/json/timeline.json', JSON.stringify({ version: '0.3', project: 'p' }));
   appendEvent(dir, ev({ stage: 'brief' }));
-  fs.appendFileSync(path.join(dir, 'gates.log.jsonl'), JSON.stringify({ event: 'future-thing', stage: 'look' }) + '\n');
+  fs.appendFileSync(path.join(dir, 'plan/json/gates.log.jsonl'), JSON.stringify({ event: 'future-thing', stage: 'look' }) + '\n');
   const st = derive(readLog(dir));
   assert.equal(st.brief.state, 'approve');
   assert.equal(st.look.state, 'pending');
@@ -252,7 +235,6 @@ test('unknown ledger events stay ignored (forward-compat) and status exits 0', (
   const r = spawnSync(process.execPath, [GATES_CLI, dir, 'status'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /✓ brief/);
-  assert.match(r.stdout, /verdict:–/);
 });
 
 test('withLock: serializes two concurrent mutations and always releases', async () => {
@@ -316,15 +298,15 @@ test('migrateLegacy: gates[] -> events, IR stripped to v0.3, contract normalized
     source: { page: 'index.html', contract: 'seek' },   // the init.mjs v1 bug
     gates: [
       { stage: 'brief', status: 'pending' },
-      { stage: 'concept', status: 'approved', artifact: 'concepts.md', hash: 'cafe'.repeat(16), at: '2026-12-09T01:20:54Z', by: 'human', note: 'pick A' },
-      { stage: 'board', status: 'rejected', artifact: 'board.xlsx', hash: 'none', note: 'split scene 2' },
+      { stage: 'concept', status: 'approved', artifact: 'plan/concepts.md', hash: 'cafe'.repeat(16), at: '2026-12-09T01:20:54Z', by: 'human', note: 'pick A' },
+      { stage: 'board', status: 'rejected', artifact: 'plan/board.xlsx', hash: 'none', note: 'split scene 2' },
     ],
   };
   const { events, timeline } = migrateLegacy(legacyTl);
   assert.equal(events.length, 2);                        // pending entries are skipped
   assert.equal(events[0].event, 'approve');
   assert.equal(events[0].origin, 'migrated');
-  assert.deepEqual(events[0].pins, [{ role: 'artifact', path: 'concepts.md', hash: 'cafe'.repeat(16) }]);
+  assert.deepEqual(events[0].pins, [{ role: 'artifact', path: 'plan/concepts.md', hash: 'cafe'.repeat(16) }]);
   assert.equal(events[1].event, 'reject');
   assert.equal(timeline.version, '0.3');
   assert.equal(timeline.gates, undefined);

@@ -27,7 +27,7 @@ const round3 = n => +Number(n).toFixed(3);
 const FIX = {
   'assemble.plan-missing': 'run: astalene assemble <dir> plan',
   'assemble.plan-version': 're-generate the plan: astalene assemble <dir> plan (v2 plans are read-only legacy)',
-  'assemble.report-missing': 'execute the plan over filmcraft MCP and write out/assemble-report.json',
+  'assemble.report-missing': 'execute the plan over filmcraft MCP and write finish/json/assemble-report.json',
   'assemble.schema': 'fix the JSON against schemas/assemble-{plan,report}.schema.json',
   'assemble.step-not-whitelisted': 'use only media_import / command_run(whitelisted ids) / render_preview',
   'assemble.step-missing': 'execute the named plan step over filmcraft MCP and record it in the report',
@@ -47,10 +47,10 @@ const make = (code, message, extra = {}) => F.finding(code, SEV[code] ?? 'error'
 /* ---- PLAN v3: pure data from IR + board (+ edit-resolved.json) ---- */
 export function buildAssemblePlan(dir) {
   const p = path.resolve(dir);
-  const irPath = path.join(p, 'timeline.json');
+  const irPath = path.join(p, 'plan/json/timeline.json');
   const tl = fs.existsSync(irPath) ? read(irPath) : null;
   if (!tl) return { plan: null, findings: [make('assemble.plan-missing', 'timeline.json not found')] };
-  const board = read(path.join(p, 'board.json'));
+  const board = read(path.join(p, 'plan/json/board.json'));
   const findings = [];
   const fmt = tl.format ?? {};
   const fps = typeof fmt.fps === 'string' && fmt.fps.includes('/')
@@ -58,7 +58,7 @@ export function buildAssemblePlan(dir) {
   const sections = board?.sections ?? [];
   const scenes = (tl.scenes ?? []).length ? tl.scenes : sections.map(s => ({ id: s.id, duration: +s.out - +s.in }));
   const intermediates = scenes.map(s => {
-    const rp = s.path ?? `out/scenes/${s.id}.mp4`;
+    const rp = s.path ?? `scenes/${s.id}/render.mp4`;
     const sec = sections.find(x => x.id === s.id);
     const duration = s.duration ?? (sec ? +sec.out - +sec.in : (fmt.duration ?? 0));
     const sha = hash(path.join(p, rp));
@@ -67,7 +67,7 @@ export function buildAssemblePlan(dir) {
   });
   const mix = tl.audio?.mix && fs.existsSync(path.join(p, tl.audio.mix)) ? tl.audio.mix : null;
   const audio = mix ? { path: mix, sha256: hash(path.join(p, mix)) } : null;
-  const captions = ['out/captions.srt', 'captions.srt'].filter(x => fs.existsSync(path.join(p, x)))
+  const captions = ['finish/captions.srt', 'captions.srt'].filter(x => fs.existsSync(path.join(p, x)))
     .map(x => ({ path: x, sha256: hash(path.join(p, x)) }));
   const mediaPaths = [...intermediates.map(x => x.path), ...(audio ? [audio.path] : []), ...captions.map(x => x.path)];
 
@@ -82,7 +82,7 @@ export function buildAssemblePlan(dir) {
     .map(r => ({ clip: r.scene ?? r.id, in_frames: r.resolved.in_frame, out_frames: r.resolved.out_frames,
       source: `edit-resolved.json:${r.id}` }));
   const fc = (tl.outputs ?? []).find(o => o.kind === 'filmcraft');
-  const savePath = rel(p, path.resolve(p, fc?.path ?? `out/${tl.project ?? 'film'}.fcproj`));
+  const savePath = rel(p, path.resolve(p, fc?.path ?? `finish/${tl.project ?? 'film'}.fcproj`));
   const seqExpect = { clip_order: scenes.map(s => s.id), duration_s: totalDur, tolerance_s: 0.05, gaps: 0, overlaps: 0 };
   const steps = [
     { seq: 1, tool: 'media_import', params: { paths: mediaPaths },
@@ -154,12 +154,12 @@ function verifyOne(step, reported, p) {
 export function checkReport(dir) {
   const p = path.resolve(dir);
   const findings = [], diffs = [];
-  const planPath = path.join(p, 'assemble-plan.json'), reportPath = path.join(p, 'out', 'assemble-report.json');
+  const planPath = path.join(p, 'finish/json', 'assemble-plan.json'), reportPath = path.join(p, 'finish/json', 'assemble-report.json');
   const plan = read(planPath);
   if (!plan) return { findings: [make('assemble.plan-missing', `no ${rel(p, planPath)}`)], green: false, diffs, plan: null, report: null };
   if (plan.version !== 3) return { findings: [make('assemble.plan-version', `plan version ${plan.version} is not 3 - v2 plans are read-only legacy`)], green: false, diffs, plan, report: null };
   if (!planSchema(plan)) findings.push(make('assemble.schema', `plan violates its schema: ${JSON.stringify(planSchema.errors)}`));
-  const irPath = path.join(p, 'timeline.json');
+  const irPath = path.join(p, 'plan/json/timeline.json');
   if (fs.existsSync(irPath) && plan.ir_hash !== sha256File(irPath))
     findings.push(make('assemble.ir-hash', `plan_ir_hash ${String(plan.ir_hash).slice(0, 12)} != current IR ${sha256File(irPath).slice(0, 12)}`));
   for (const s of plan.steps ?? []) if (!TOOLS.has(s.tool) || (s.id && !COMMANDS.has(s.id)))
@@ -209,11 +209,12 @@ function main() {
   if (!dir || !['plan', 'check'].includes(sub)) {
     console.error('assemble: usage: filmcraft-assemble.mjs <project-dir> plan|check [--dry-run] [--json]'); return 2;
   }
-  const project = read(path.join(path.resolve(dir), 'timeline.json'))?.project ?? path.basename(path.resolve(dir));
+  const project = read(path.join(path.resolve(dir), 'plan/json/timeline.json'))?.project ?? path.basename(path.resolve(dir));
   if (sub === 'plan') {
     const r = buildAssemblePlan(dir);
     if (r.plan && !argv.includes('--dry-run')) {
-      fs.writeFileSync(path.join(path.resolve(dir), 'assemble-plan.json'), JSON.stringify(r.plan, null, 2) + '\n');
+      fs.mkdirSync(path.join(path.resolve(dir), 'finish', 'json'), { recursive: true });
+      fs.writeFileSync(path.join(path.resolve(dir), 'finish', 'json', 'assemble-plan.json'), JSON.stringify(r.plan, null, 2) + '\n');
       r.findings.push(make('assemble.ok', `assemble-plan.json written (${r.plan.steps.length} steps, v3)`));
     }
     F.emit('assemble', project, r.findings, { json: true,
@@ -223,7 +224,7 @@ function main() {
   const r = checkReport(dir);
   F.emit('assemble', project, r.findings, { json: argv.includes('--json'),
     extra: { verdict: r.green ? 'green' : 'red', diffs: r.diffs,
-      plan_path: 'assemble-plan.json', report_path: 'out/assemble-report.json' } });
+      plan_path: 'assemble-plan.json', report_path: 'finish/json/assemble-report.json' } });
   if (!argv.includes('--json')) console.log(`assemble check: ${r.green ? 'GREEN' : 'RED'} (${r.findings.filter(f => f.severity === 'error').length} error(s))`);
   return F.exitCode(r.findings);
 }

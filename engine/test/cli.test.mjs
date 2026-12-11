@@ -37,11 +37,11 @@ test('new scaffolds a project through the dispatcher (v0.4, ledger empty)', () =
   const r = run('new', 'clismoke', '--dir', dir, '--backend', 'seek');
   assert.equal(r.status, 0, r.stderr);
   const project = path.join(dir, 'clismoke');
-  const tl = JSON.parse(fs.readFileSync(path.join(project, 'timeline.json'), 'utf8'));
+  const tl = JSON.parse(fs.readFileSync(path.join(project, 'plan/json/timeline.json'), 'utf8'));
   assert.equal(tl.version, '0.4');
   assert.equal(tl.source.contract, 'seek');
   assert.equal(tl.gates, undefined);
-  assert.equal(fs.existsSync(path.join(project, 'gates.log.jsonl')), false); // ledger starts empty
+  assert.equal(fs.existsSync(path.join(project, 'plan/json/gates.log.jsonl')), false); // ledger starts empty
   const status = run('gates', path.join(path.relative(ROOT, dir), 'clismoke'), 'status');
   assert.equal(status.status, 0, status.stderr);
   assert.match(status.stdout, /empty, all pending/);
@@ -72,16 +72,20 @@ test('status --json emits a schema-valid envelope with status.gate info findings
 
 test('astalene migrate is idempotent (IR 0.3 -> 0.4 additive, + cues migrate)', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vc-migrate-'));
-  fs.cpSync(path.join(ROOT, 'examples/fixture'), dir, { recursive: true });
-  const ip = path.join(dir, 'timeline.json');
+  fs.cpSync(path.join(ROOT, 'examples/fixture-migrate'), dir, { recursive: true });
+  const ip = path.join(dir, 'plan/json/timeline.json');
   const before = JSON.parse(fs.readFileSync(ip, 'utf8'));
-  assert.equal(before.version, '0.3');
+  before.version = '0.3';
+  before.audio = undefined;
+  for (const s of before.scenes ?? []) s.transition = undefined;
+  fs.writeFileSync(ip, JSON.stringify(before, null, 2) + '\n');
+  assert.equal(JSON.parse(fs.readFileSync(ip, 'utf8')).version, '0.3');
   const r = run('migrate', dir, '--json');
   assert.equal(r.status, 0, r.stderr + r.stdout);
   const after = JSON.parse(fs.readFileSync(ip, 'utf8'));
   assert.equal(after.version, '0.4');
   assert.equal(after.audio.sync.grid, 'beat');
-  assert.equal(after.audio.cues_ref, 'cues.json');
+  assert.equal(after.audio.cues_ref, 'plan/json/cues.json');
   assert.deepEqual(after.format, before.format); // strictly additive: nothing rewritten
   assert.equal(after.backend, before.backend);
   const second = run('migrate', dir, '--json');
@@ -109,9 +113,9 @@ test('style render emits MOTION.md with palette, easing vocabulary, banned list 
   fs.cpSync(path.join(ROOT, 'examples/fixture-style'), dir, { recursive: true });
   const r = run('style', dir, 'render');
   assert.equal(r.status, 0, r.stderr + r.stdout);
-  const md = fs.readFileSync(path.join(dir, 'style', 'MOTION.md'), 'utf8');
+  const md = fs.readFileSync(path.join(dir, 'plan', 'style', 'MOTION.md'), 'utf8');
   assert.match(md, /^# MOTION — fixture-style/m);
-  assert.match(md, /GENERATED from `style\/MOTION\.json`/);
+  assert.match(md, /GENERATED from `plan\/style\/MOTION\.json`/);
   for (const section of ['## Motion language', '## Easing vocabulary', '## Palette', '## Type pair', '## Banned list', '## Waivers'])
     assert.ok(md.includes(section), `missing ${section}`);
   assert.match(md, /\| bg \| `#101014` \| #101014 \|/); // palette swatch row
@@ -119,7 +123,7 @@ test('style render emits MOTION.md with palette, easing vocabulary, banned list 
   assert.match(md, /None\. Every house rule holds\./); // waiver section
   // one-way render is deterministic: byte-identical on a second run
   assert.equal(run('style', dir, 'render').status, 0);
-  assert.equal(fs.readFileSync(path.join(dir, 'style', 'MOTION.md'), 'utf8'), md);
+  assert.equal(fs.readFileSync(path.join(dir, 'plan', 'style', 'MOTION.md'), 'utf8'), md);
 });
 
 test('status.invalid-envelope: a doctored fake tool on PATH is refused, never silent', () => {

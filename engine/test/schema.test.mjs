@@ -21,7 +21,7 @@ const init = (slug, dir, args = []) => spawnSync(process.execPath,
   [path.join(ROOT, 'engine', 'init.mjs'), slug, '--dir', dir, ...args], { encoding: 'utf8' });
 
 test('schema compiles (draft 2020-12) and accepts the shipped fixture IRs', () => {
-  for (const f of ['examples/fixture/timeline.json', 'examples/fixture-hf/timeline.json']) {
+  for (const f of ['examples/fixture/plan/json/timeline.json', 'examples/fixture-hf/plan/json/timeline.json']) {
     const ir = JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8'));
     assert.deepEqual(validate(ir), true, `${f}: ${JSON.stringify(validate.errors)}`);
   }
@@ -32,11 +32,11 @@ for (const backend of ['seek', 'hyperframes']) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), `vc-schema-${backend}-`));
     const r = init(`smoke-${backend}`, dir, ['--backend', backend, '--duration', '8']);
     assert.equal(r.status, 0, r.stderr);
-    const irPath = path.join(dir, `smoke-${backend}`, 'timeline.json');
+    const irPath = path.join(dir, `smoke-${backend}`, 'plan/json/timeline.json');
     const ir = JSON.parse(fs.readFileSync(irPath, 'utf8'));
     assert.deepEqual(validate(ir), true, JSON.stringify(validate.errors));
     assert.equal(ir.version, '0.4');
-    assert.equal(ir.audio.cues_ref, 'cues.json');
+    assert.equal(ir.audio.cues_ref, 'plan/json/cues.json');
     assert.equal(ir.audio.sync.grid, 'beat');
     assert.equal(ir.gates, undefined);          // v0.3: the ledger is external
     assert.equal(ir.source.contract, backend);  // the init contract bug, pinned shut
@@ -55,21 +55,23 @@ test('schema rejects malformed IRs (version, missing format, bad backend)', () =
 
 /* ---- S3: IR v0.4 additive diff (§6.1) ---- */
 
-test('v0.3 fixtures still validate; v0.4 fixture validates (additive diff)', () => {
-  for (const f of ['examples/fixture/timeline.json', 'examples/fixture-hf/timeline.json']) {
+test('v0.3 IRs still validate (schema is additive); shipped fixture IRs are v0.4 and validate', () => {
+  const v03 = JSON.parse(fs.readFileSync(path.join(ROOT, 'examples/fixture-baseline-v03.json'), 'utf8'));
+  assert.deepEqual(validate(v03), true, JSON.stringify(validate.errors));
+  for (const f of ['examples/fixture/plan/json/timeline.json', 'examples/fixture-hf/plan/json/timeline.json']) {
     const ir = JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8'));
-    assert.equal(ir.version, '0.3');
+    assert.equal(ir.version, '0.4');
     assert.deepEqual(validate(ir), true, `${f}: ${JSON.stringify(validate.errors)}`);
   }
-  const v4 = JSON.parse(fs.readFileSync(path.join(ROOT, 'examples/fixture-cues/timeline.json'), 'utf8'));
+  const v4 = JSON.parse(fs.readFileSync(path.join(ROOT, 'examples/fixture-cues/plan/json/timeline.json'), 'utf8'));
   assert.equal(v4.version, '0.4');
   assert.deepEqual(validate(v4), true, JSON.stringify(validate.errors));
   assert.equal(v4.audio.sync.grid, 'beat');
-  assert.equal(v4.audio.cues_ref, 'cues.json');
+  assert.equal(v4.audio.cues_ref, 'plan/json/cues.json');
 });
 
 test('audio.sync requires bpm iff grid=beat; cues_ref and scenes[].transition are typed', () => {
-  const ir = JSON.parse(fs.readFileSync(path.join(ROOT, 'examples/fixture-cues/timeline.json'), 'utf8'));
+  const ir = JSON.parse(fs.readFileSync(path.join(ROOT, 'examples/fixture-cues/plan/json/timeline.json'), 'utf8'));
   assert.deepEqual(validate({ ...ir, audio: { ...ir.audio, sync: { grid: 'beat', tolerance_frames: 2 } } }), false);
   assert.deepEqual(validate({ ...ir, audio: { ...ir.audio, sync: { grid: 'word', tolerance_frames: 2 } } }), true);
   assert.deepEqual(validate({ ...ir, audio: { ...ir.audio, sync: { grid: 'speech', bpm: 120, tolerance_frames: -1 } } }), false);
@@ -83,15 +85,15 @@ test('init --genre sets the declared sync substrate (promo beat 120 / explainer 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vc-schema-genre-'));
   const r1 = init('promo-smoke', dir, ['--backend', 'hyperframes', '--genre', 'promo', '--duration', '8']);
   assert.equal(r1.status, 0, r1.stderr);
-  const promo = JSON.parse(fs.readFileSync(path.join(dir, 'promo-smoke', 'timeline.json'), 'utf8'));
+  const promo = JSON.parse(fs.readFileSync(path.join(dir, 'promo-smoke', 'plan/json/timeline.json'), 'utf8'));
   assert.deepEqual(promo.audio.sync, { grid: 'beat', bpm: 120, tolerance_frames: 2 });
   assert.deepEqual(validate(promo), true);
   const r2 = init('explainer-smoke', dir, ['--backend', 'seek', '--genre', 'explainer', '--duration', '8']);
   assert.equal(r2.status, 0, r2.stderr);
-  const explainer = JSON.parse(fs.readFileSync(path.join(dir, 'explainer-smoke', 'timeline.json'), 'utf8'));
+  const explainer = JSON.parse(fs.readFileSync(path.join(dir, 'explainer-smoke', 'plan/json/timeline.json'), 'utf8'));
   assert.deepEqual(explainer.audio.sync, { grid: 'word', tolerance_frames: 2 });
   assert.deepEqual(validate(explainer), true);
   // the sound-sheet stub exists but its DELETE ME rows are not imported as cues
-  assert.ok(fs.existsSync(path.join(dir, 'promo-smoke', 'cues.json')));
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'promo-smoke', 'cues.json'), 'utf8')).cues, []);
+  assert.ok(fs.existsSync(path.join(dir, 'promo-smoke', 'plan/json/cues.json')));
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'promo-smoke', 'plan/json/cues.json'), 'utf8')).cues, []);
 });

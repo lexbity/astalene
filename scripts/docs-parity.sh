@@ -10,14 +10,14 @@ no() { echo "docs-parity: FAIL $1" >&2; bad=1; }
 docs() { grep -q "$1" README.md PROCESS.md; }
 
 # §7.1 CLI surface — every mutating/analysis verb must be discoverable.
-VERBS="new board migrate lint check stills draft master probe sheet gates plan cues edit critic compile style assemble status doctor"
+VERBS="new board migrate lint check stills draft master probe sheet gates plan cues edit compile style assemble status doctor"
 for v in $VERBS; do
   if docs "$v"; then :; else no "verb '$v' appears in neither README.md nor PROCESS.md"; fi
 done
 [ "$bad" = 0 ] && ok "all 21 CLI verbs documented"
 
 # Finding-code namespaces introduced across FR-1..FR-15.
-NS="probe board motion check cues critic style sync status plan scene compile assemble edit pack pick lock ledger verdict"
+NS="probe board motion check cues style sync status plan scene compile assemble edit pack pick lock ledger"
 for n in $NS; do
   if docs "$n\\."; then :; else no "finding namespace '$n.*' undocumented"; fi
 done

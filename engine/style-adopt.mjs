@@ -28,7 +28,7 @@ if (!target || !brandName) {
   process.exit(2);
 }
 const project = path.resolve(target);
-if (!fs.existsSync(path.join(project, 'timeline.json'))) {
+if (!fs.existsSync(path.join(project, 'plan/json/timeline.json'))) {
   fail('style.project-required', `${project} has no timeline.json - adopt into a project, not a random dir`,
     'create one first: astalene new <slug>');
 }
@@ -44,7 +44,7 @@ if (!brandDir && !findings.length) {
 }
 
 // waivers are craft: adoption must never silently delete them
-const existingMotion = path.join(project, 'style', 'MOTION.json');
+const existingMotion = path.join(project, 'plan', 'style', 'MOTION.json');
 if (!findings.length && fs.existsSync(existingMotion) && !force) {
   try {
     const doc = JSON.parse(fs.readFileSync(existingMotion, 'utf8'));
@@ -56,21 +56,21 @@ if (!findings.length && fs.existsSync(existingMotion) && !force) {
 }
 
 if (!findings.some(f => f.severity === 'error')) {
-  fs.mkdirSync(path.join(project, 'style'), { recursive: true });
+  fs.mkdirSync(path.join(project, 'plan/style'), { recursive: true });
   const files = {};
   for (const f of ['brand.json', 'MOTION.json']) {
     const src = path.join(brandDir, f);
-    atomicWrite(path.join(project, 'style', f), () => fs.readFileSync(src));
-    files[f] = sha256File(path.join(project, 'style', f));
+    atomicWrite(path.join(project, 'plan', 'style', f), () => fs.readFileSync(src));
+    files[f] = sha256File(path.join(project, 'plan', 'style', f));
   }
-  atomicWrite(path.join(project, 'style', 'adopted.json'), () => JSON.stringify({
+  atomicWrite(path.join(project, 'plan', 'style', 'adopted.json'), () => JSON.stringify({
     version: '1.0', brand: brandName, source,
     adopted_at: new Date().toISOString(),
     note: 'PROVENANCE: style lint fires style.brand-drift when these hashes stop matching.',
     files,
   }, null, 2) + '\n');
   findings.push(F.finding('style.adopted', 'info',
-    `adopted brand "${brandName}" (${source}) into ${path.relative(project, path.join(project, 'style'))}`,
+    `adopted brand "${brandName}" (${source}) into ${path.relative(project, path.join(project, 'plan', 'style'))}`,
     'review the look at the next gate; drift from these hashes fires style.brand-drift',
     { at: 'style/adopted.json', evidence: { brand: brandName, source, files } }));
 }

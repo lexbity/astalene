@@ -101,7 +101,7 @@ export function main(argv = process.argv.slice(2)) {
     return finish();
   }
 
-  const boardPath = path.resolve(dir, 'board.json');
+  const boardPath = path.resolve(dir, 'plan/json/board.json');
   const prev = fs.existsSync(boardPath) ? JSON.parse(fs.readFileSync(boardPath, 'utf8')) : {};
 
   if (check) {

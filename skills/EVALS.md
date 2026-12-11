@@ -17,7 +17,7 @@ Every skill ships with an `EVALS.md` beside its SKILL.md. Without one, the skill
 
 ## 2. Output rubric (is the work good?)
 
-5–9 binary checks a fresh critic can apply to the ARTIFACT (sheet, IR, board) without
+5–9 binary checks a human (or the authoring agent, honestly self-reported) can apply to the ARTIFACT (sheet, IR, board) without
 having seen the process. Mirrors the Gauntlet: builder ≠ judge.
 
 ```markdown
@@ -31,10 +31,8 @@ having seen the process. Mirrors the Gauntlet: builder ≠ judge.
 
 ## Fresh-critic protocol (hard requirement, v0.4)
 
-The loop is: iterate → `astalene critic <dir> <stage>` → `gates request <stage>`
-→ fresh judge reads the packet → `gates verdict <stage> --packet <name> --ship|--rework`
+The loop is: iterate → `gates request <stage>` → the HUMAN reads the packet (plays the draft/master, glances the sheet) → `gates approve` or `reject --note`.
 → `gates approve`. `request` refuses look/final packets whose
-`out/critic-evidence.<stage>.json` is missing, invalid, or stale against the current
 master/board/pages hashes. The verdict is a ledger event, not a mutable packet file.
 
 - The critic MUST be a **separate session** from the builder. It reads **only**
@@ -47,7 +45,7 @@ master/board/pages hashes. The verdict is a ledger event, not a mutable packet f
   `--attest`. Nothing mechanical can prove context separation; that is doctrine,
   checked by the rubric item below. Honest limitation, not a hidden guarantee.
 
-### rubric (fresh-critic protocol)
+### rubric (human checklist)
 
 - [ ] verifier did not author any touched artifact this session
 - [ ] evidence file hash matches the packet's `evidence.json`

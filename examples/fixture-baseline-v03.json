@@ -1,0 +1,37 @@
+{
+  "version": "0.3",
+  "project": "fixture",
+  "backend": "seek",
+  "format": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "duration": 6,
+    "aspect": "16:9"
+  },
+  "color": {
+    "working": "srgb",
+    "output": "bt709",
+    "loudness": {
+      "target": -14,
+      "tp": -1.5,
+      "lra": 11
+    }
+  },
+  "source": {
+    "page": "index.html",
+    "contract": "seek"
+  },
+  "outputs": [
+    {
+      "kind": "mp4",
+      "path": "finish/video.mp4",
+      "crf": 18,
+      "subframes": 4
+    },
+    {
+      "kind": "stills",
+      "path": "stills"
+    }
+  ]
+}

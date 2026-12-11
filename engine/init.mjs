@@ -38,11 +38,31 @@ const packBanner = draftPackBanner(genre);
 if (packBanner) console.log(packBanner);
 const dir = path.resolve(ROOT, dirArg, slug);
 if (fs.existsSync(dir)) { console.error(`init: ${dir} already exists`); process.exit(1); }
-fs.mkdirSync(path.join(dir, 'out'), { recursive: true });
-fs.mkdirSync(path.join(dir, 'stills'), { recursive: true });
-fs.copyFileSync(path.join(ENGINE, 'motion-kit.js'), path.join(dir, 'motion-kit.js'));
+fs.mkdirSync(path.join(dir, 'finish'), { recursive: true });
+fs.mkdirSync(path.join(dir, 'plan', 'json'), { recursive: true });
+fs.mkdirSync(path.join(dir, 'bin', 'stills'), { recursive: true });
+fs.mkdirSync(path.join(dir, 'scenes'), { recursive: true });
+fs.copyFileSync(path.join(ENGINE, 'motion-kit.js'), path.join(dir, 'scenes', 'motion-kit.js'));
 
-fs.writeFileSync(path.join(dir, 'brief.md'), `# Brief: ${slug}
+fs.writeFileSync(path.join(dir, 'README.md'), `# ${slug}
+
+Two loops, separated by pre-production:
+
+- \`plan/\`     pre-production — brief, concepts, board.xlsx (edit THIS), style/ (brand),
+  packets/ (gate review bundles) · generated json lives in \`plan/json/\`
+- \`assets/\`   Loop 1 — collected & created media: footage/ (A/B-roll), gen/ (ComfyUI),
+  music/ (scores), sfx/
+- \`scenes/\`   Loop 1 — authored footage: one folder per scene (page + vendor/ + the
+  scene's own audio/sfx/media + render.mp4) · the global page, soundtrack and score
+  runtime live at \`scenes/\` root (index.html, audio.wav, motion-kit.js)
+- \`finish/\`   Loop 2 — deliverables only: video.mp4 (v1/v2 marks rename it), the
+  filmcraft project, captions · generated assembly json in \`finish/json/\`
+- \`bin/\`      machine folder — drafts, sheets, stills, net records, vendor cache.
+  Nothing here needs human eyes.
+
+Where am I: \`node bin/astalene.mjs status ${dirArg}/${slug}\`
+`);
+fs.writeFileSync(path.join(dir, 'plan/brief.md'), `# Brief: ${slug}
 
 - **Subject**: (what is this film about?)
 - **Audience**: (who watches, where does it play?)
@@ -54,7 +74,7 @@ fs.writeFileSync(path.join(dir, 'brief.md'), `# Brief: ${slug}
 - **Proof points**: (2-3 claims the film can actually support)
 - **Scene contract**: skills/core/SCENE-CONTRACT.md — after the board gate: astalene new -> astalene board -> astalene compile; author ONE scenes/<id>/ folder per agent, never shared files
 `);
-fs.writeFileSync(path.join(dir, 'concepts.md'), `# Concepts (stage 2 — GATE 1 pending)
+fs.writeFileSync(path.join(dir, 'plan/concepts.md'), `# Concepts (stage 2 — GATE 1 pending)
 
 ## A — (name)
 (mechanism in 2-3 sentences; what makes it distinct; main risk)
@@ -90,16 +110,16 @@ XLSX.utils.book_append_sheet(wbT, XLSX.utils.aoa_to_sheet([
   ['cue anchors', 'beat | onset | word | absolute; see Q2 of the v0.4 spec'],
   ['convert', 'astalene board <project-dir>'],
 ]), 'notes');
-XLSX.writeFile(wbT, path.join(dir, 'board.xlsx'));
+XLSX.writeFile(wbT, path.join(dir, 'plan/board.xlsx'));
 
 // Q7/S7: canonical style is JSON; MOTION.md is a one-way render for humans.
 // ASK ME placeholders are schema-valid so style lint can report them as errors
 // (style.ask-me-open) until the brand intake is filled. Stubs are shared with
 // the brand library (engine/style-stubs.mjs) so project and library agree.
-fs.mkdirSync(path.join(dir, 'style'), { recursive: true });
+fs.mkdirSync(path.join(dir, 'plan', 'style'), { recursive: true });
 const cell = TONE_CELLS.cells[TONE_CELLS.default];
-fs.writeFileSync(path.join(dir, 'style', 'MOTION.json'), JSON.stringify(motionStub(cell), null, 2) + '\n');
-fs.writeFileSync(path.join(dir, 'style', 'brand.json'), JSON.stringify(brandStub(), null, 2) + '\n');
+fs.writeFileSync(path.join(dir, 'plan', 'style', 'MOTION.json'), JSON.stringify(motionStub(cell), null, 2) + '\n');
+fs.writeFileSync(path.join(dir, 'plan', 'style', 'brand.json'), JSON.stringify(brandStub(), null, 2) + '\n');
 
 const tl = {
   version: '0.4', project: slug,
@@ -107,25 +127,25 @@ const tl = {
   ...(genre ? { genre } : {}),
   format: { width: w, height: h, fps: +fps, duration: +duration, aspect },
   color: { working: 'srgb', output: 'bt709', loudness: { target: -14, tp: -1.5, lra: 11 } },
-  source: { page: 'index.html', contract: backend },
+  source: { page: 'scenes/index.html', contract: backend },
   // v0.4: declared sync substrate + generated cue artifact (Q16/Q1)
-  audio: { sync, cues_ref: 'cues.json' },
+  audio: { sync, cues_ref: 'plan/json/cues.json' },
   outputs: [
-    { kind: 'mp4', path: 'out/video.mp4', crf: 18, subframes: 4 },
+    { kind: 'mp4', path: 'finish/video.mp4', crf: 18, subframes: 4 },
     { kind: 'filmcraft', path: `out/${slug}.fcproj` },
   ],
   // v0.4: no gates[] here - the approval ledger is append-only events in
   // gates.log.jsonl + packets/ review bundles (engine/gates-lib.mjs)
 };
-fs.writeFileSync(path.join(dir, 'timeline.json'), JSON.stringify(tl, null, 2) + '\n');
+fs.writeFileSync(path.join(dir, 'plan/json/timeline.json'), JSON.stringify(tl, null, 2) + '\n');
 
 if (backend === 'hyperframes') {
   const gsapSrc = path.join(ROOT, 'node_modules', 'gsap', 'dist', 'gsap.min.js');
   if (fs.existsSync(gsapSrc)) {
-    fs.mkdirSync(path.join(dir, 'vendor'), { recursive: true });
-    fs.copyFileSync(gsapSrc, path.join(dir, 'vendor', 'gsap.min.js'));
+    fs.mkdirSync(path.join(dir, 'scenes', 'vendor'), { recursive: true });
+    fs.copyFileSync(gsapSrc, path.join(dir, 'scenes', 'vendor', 'gsap.min.js'));
   }
-  fs.writeFileSync(path.join(dir, 'index.html'), `<!doctype html>
+  fs.writeFileSync(path.join(dir, 'scenes', 'index.html'), `<!doctype html>
 <!-- ${slug}: hyperframes composition (backend: hyperframes).
      Rules (skills/backends/hyperframes/SKILL.md): scenes tile end-to-end; framework owns
      clip visibility (no autoAlpha on .scene); deterministic tweens only; runtime is
@@ -174,9 +194,10 @@ if (backend === 'hyperframes') {
 `);
   console.log(`init: ${dir} (backend: hyperframes, gsap vendored)`);
 } else {
-  fs.copyFileSync(path.join(ENGINE, 'motion-kit.js'), path.join(dir, 'motion-kit.js'));
+  fs.mkdirSync(path.join(dir, 'scenes'), { recursive: true });
+fs.copyFileSync(path.join(ENGINE, 'motion-kit.js'), path.join(dir, 'scenes', 'motion-kit.js'));
 
-fs.writeFileSync(path.join(dir, 'index.html'), `<!doctype html>
+fs.writeFileSync(path.join(dir, 'scenes', 'index.html'), `<!doctype html>
 <!-- ${slug}: seek(t) page. Contract: pure function of t; harness waits for fonts + READY.
      Rules (skills/core/SKILL.md): no Math.random/Date/performance.now in seek paths;
      visibility via M.vis + M.apply (never CSS display:none); transforms only. -->
@@ -205,8 +226,8 @@ window.seek(0);
   console.log(`init: ${dir} (backend: seek, motion-kit vendored)`);
 }
 
-console.log(`  gates: ledger empty (gates.log.jsonl) - fill brief.md, then: astalene gates ${dirArg}/${slug} request brief`);
-spawnSync('node', [path.join(ENGINE, 'board-import.mjs'), path.join(dir, 'board.xlsx'), dir], { stdio: 'inherit' });
+console.log(`  gates: ledger empty (gates.log.jsonl) - fill plan/brief.md, then: astalene gates ${dirArg}/${slug} request brief`);
+spawnSync('node', [path.join(ENGINE, 'board-import.mjs'), path.join(dir, 'plan/board.xlsx'), dir], { stdio: 'inherit' });
 console.log(`  next:  node bin/astalene.mjs gates ${dirArg}/${slug} status`);
 console.log(`  loop:  ${backend === 'hyperframes' ? 'lint -> draft -> sheet -> master -> probe' : 'check -> stills -> sheet -> draft -> sheet -> master -> probe'}`);
 console.log(`  style: style/{MOTION,brand}.json scaffolded (ASK ME) - fill before look gate; astalene style ${dirArg}/${slug} render`);

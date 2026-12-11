@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import * as XLSXns from 'xlsx';
 import { resolveCue, loadCues, soundIntent } from '../cues.mjs';
 import { assertEnvelope, hasCode, ROOT_DIR } from './helpers.mjs';
+const ensureLayout = d => { for (const sub of ['plan', 'plan/json', 'plan/style', 'plan/packets', 'finish', 'finish/json', 'bin', 'scenes']) fs.mkdirSync(path.join(d, sub), { recursive: true }); return d; };
 
 const XLSX = XLSXns.default ?? XLSXns;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -22,12 +23,12 @@ const ONSETS = path.join(ENGINE, 'onsets.py');
 const hasFF = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' }).status === 0;
 const hasPy = spawnSync('python3', ['-c', 'import numpy'], { encoding: 'utf8' }).status === 0;
 const can = hasFF && hasPy;
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'vc-cues-'));
+const tmp = () => ensureLayout(fs.mkdtempSync(path.join(os.tmpdir(), 'vc-cues-')));
 const sh = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8' });
 const cue = (dir, sub, ...extra) => sh(process.execPath, [BIN, 'cues', dir, sub, '--json', ...extra]);
 const board = (dir, ...extra) => sh(process.execPath, [BIN, 'board', dir, ...extra]);
 const cuesDoc = dir => loadCues(dir);
-const pj = dir => path.join(dir, 'cues.json');
+const pj = dir => path.join(dir, 'plan/json/cues.json');
 const onsets = dir => JSON.parse(fs.readFileSync(path.join(dir, 'audio', 'bed.onsets.json'), 'utf8')).onsets;
 
 // one seed-pinned base fixture (no binaries committed): copy per test for isolation
@@ -35,7 +36,7 @@ function makeBase() {
   const dir = tmp();
   fs.cpSync(FIXTURE, dir, { recursive: true });
   fs.mkdirSync(path.join(dir, 'audio'), { recursive: true });
-  fs.mkdirSync(path.join(dir, 'out'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'finish'), { recursive: true });
   const bed = path.join(dir, 'audio', 'bed.wav');
   assert.equal(sh('python3', [SYNTH, '--out', bed, '--seed', '7', '--bpm', '120', '--bars', '2',
     '--style', 'pulse', '--sfx', '1.0:pop,3.0:chime']).status, 0, 'synth-music fixture failed');
@@ -47,7 +48,7 @@ function makeBase() {
     { text: 'everything', start: 3.5, end: 3.9 },
   ] }) + '\n');
   assert.equal(board(dir).status, 0, 'board import failed');
-  const master = path.join(dir, 'out', 'video.mp4');
+  const master = path.join(dir, 'finish', 'video.mp4');
   assert.equal(sh('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=320x180:r=30:d=4',
     '-i', bed, '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k',
     '-ar', '48000', '-shortest', '-movflags', '+faststart', master]).status, 0, 'master fixture failed');
@@ -57,7 +58,7 @@ const BASE = can ? makeBase() : null;
 const fresh = () => { const d = tmp(); fs.cpSync(BASE, d, { recursive: true }); return d; };
 // edit a sound-sheet row WITHOUT re-importing (used for staleness + injected defects)
 function editSound(dir, fn) {
-  const p = path.join(dir, 'board.xlsx');
+  const p = path.join(dir, 'plan/board.xlsx');
   const wb = XLSX.readFile(p);
   const rows = XLSX.utils.sheet_to_json(wb.Sheets.sound);
   fn(rows);
@@ -112,7 +113,7 @@ test('board import writes cues.json intent; grid derived from IR audio.sync', t 
   assert.equal(doc.cues.length, 4);
   assert.deepEqual(doc.cues.map(c => c.anchor.type), ['absolute', 'beat', 'onset', 'word']);
   assert.equal(doc.enrichment, undefined); // enrichment is engine-written, never intent
-  assert.deepEqual(soundIntent(path.join(d, 'board.xlsx')), doc.cues);
+  assert.deepEqual(soundIntent(path.join(d, 'plan/board.xlsx')), doc.cues);
 });
 
 test('resolve: beat/onset/word/absolute anchors land on integer frames with input hashes', t => {
@@ -183,7 +184,7 @@ test('negative: unresolvable word regex is an error, not a silent fallback', t =
 test('negative: grid mismatch (IR word vs cues beat) refuses resolve and check', t => {
   if (!can) return t.skip('ffmpeg/ffprobe and python3+numpy needed');
   const d = fresh();
-  const ip = path.join(d, 'timeline.json');
+  const ip = path.join(d, 'plan/json/timeline.json');
   const tl = JSON.parse(fs.readFileSync(ip, 'utf8'));
   tl.audio.sync = { grid: 'word', tolerance_frames: 2 };
   fs.writeFileSync(ip, JSON.stringify(tl, null, 2) + '\n');
@@ -258,13 +259,13 @@ test('verify: wrong delta_frames (+10f) yields cues.miss with the exact frame co
 test('cues check: spreadsheet t-value drift is stale; reverting clears it', t => {
   if (!can) return t.skip('ffmpeg/ffprobe and python3+numpy needed');
   const d = fresh();
-  const copy = fs.readFileSync(path.join(d, 'board.xlsx'));
+  const copy = fs.readFileSync(path.join(d, 'plan/board.xlsx'));
   editSound(d, rows => { rows.find(r => r.event === 'beat hit').t = 1.4; });
   const stale = cue(d, 'check');
   assert.equal(stale.status, 1);
   assert.equal(hasCode(assertEnvelope(stale.stdout, 'stale'), 'cues.stale', 'error'), true);
   assert.equal(cue(d, 'resolve').status, 1, 'a stale intent must not resolve');
-  fs.writeFileSync(path.join(d, 'board.xlsx'), copy);
+  fs.writeFileSync(path.join(d, 'plan/board.xlsx'), copy);
   const clean = cue(d, 'check');
   assert.equal(clean.status, 0);
   assert.equal(hasCode(assertEnvelope(clean.stdout, 'clean'), 'cues.stale'), false);

@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { assertEnvelope, hasCode, ROOT_DIR } from './helpers.mjs';
 import * as G from '../gates-lib.mjs';
+const ensureLayout = d => { for (const sub of ['plan', 'plan/json', 'plan/style', 'plan/packets', 'finish', 'finish/json', 'bin', 'scenes']) fs.mkdirSync(path.join(d, sub), { recursive: true }); return d; };
 
 const BIN = path.join(ROOT_DIR, Object.values(JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8')).bin)[0]);
 const ENGINE = path.join(ROOT_DIR, 'engine');
@@ -16,7 +17,7 @@ const NET_FIXTURE = path.join(ROOT_DIR, 'examples', 'fixture-net');
 const hasFF = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' }).status === 0;
 const chrome = [process.env.AST_CHROME, '/usr/sbin/chromium', '/usr/bin/chromium'].find(p => p && fs.existsSync(p));
 const can = hasFF && !!chrome;
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'vc-plan-'));
+const tmp = () => ensureLayout(fs.mkdtempSync(path.join(os.tmpdir(), 'vc-plan-')));
 const fresh = (src = FIXTURE) => { const d = tmp(); fs.cpSync(src, d, { recursive: true }); return d; };
 const run = (args, env = {}) => spawnSync(process.execPath, [BIN, ...args],
   { encoding: 'utf8', env: { ...process.env, ...env }, maxBuffer: 64 * 1024 * 1024 });
@@ -82,15 +83,15 @@ test('gate pre-flight: real master refuses before any render; dry-run reports wo
   const r = run(['master', d]);
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /gates\.would-block/);
-  assert.equal(fs.existsSync(path.join(d, 'out', 'scenes')), false);
+  assert.equal(fs.existsSync(path.join(d, 'finish', 'scenes')), false);
   assert.deepEqual(snapshot(d), before); // fail before spend: no writes at all
 });
 
 test('scene-build batch: 1 broken + 2 good scenes, per-scene findings, IR untouched', t => {
   if (!can) return t.skip('ffmpeg and chromium needed');
   const d = fresh(NET_FIXTURE);
-  const tl = JSON.parse(fs.readFileSync(path.join(d, 'timeline.json'), 'utf8'));
-  const good = fs.readFileSync(path.join(d, 'index.html'), 'utf8');
+  const tl = JSON.parse(fs.readFileSync(path.join(d, 'plan/json/timeline.json'), 'utf8'));
+  const good = fs.readFileSync(path.join(d, 'scenes', 'index.html'), 'utf8');
   const scenes = ['s1', 's2-broken', 's3'];
   for (const id of scenes) {
     const dir = path.join(d, 'scenes', id);
@@ -99,8 +100,8 @@ test('scene-build batch: 1 broken + 2 good scenes, per-scene findings, IR untouc
   }
   tl.scenes = scenes.map(id => ({ id, page: `scenes/${id}/index.html`, duration: 2 }));
   tl.backend = 'seek';
-  fs.writeFileSync(path.join(d, 'timeline.json'), JSON.stringify(tl, null, 2) + '\n');
-  const irBefore = fileHash(path.join(d, 'timeline.json'));
+  fs.writeFileSync(path.join(d, 'plan/json/timeline.json'), JSON.stringify(tl, null, 2) + '\n');
+  const irBefore = fileHash(path.join(d, 'plan/json/timeline.json'));
   const r = spawnSync(process.execPath, [path.join(ENGINE, 'scene-build.mjs'), d, 'draft', '--json'],
     { encoding: 'utf8', env: process.env, maxBuffer: 64 * 1024 * 1024 });
   assert.equal(r.status, 1); // exit 1 iff any error
@@ -108,9 +109,9 @@ test('scene-build batch: 1 broken + 2 good scenes, per-scene findings, IR untouc
   assert.equal(env.findings.filter(f => f.code === 'scene.ok').length, 2);
   assert.equal(env.findings.filter(f => f.severity === 'error').length, 1);
   assert.equal(hasCode(env, 'scene.render-failed', 'error'), true);
-  assert.ok(fs.existsSync(path.join(d, 'out', 'scenes', 's1.mp4')));
-  assert.ok(fs.existsSync(path.join(d, 'out', 'scenes', 's3.mp4')));
-  assert.equal(fileHash(path.join(d, 'timeline.json')), irBefore, 'renderer must not write the IR (D3)');
+  assert.ok(fs.existsSync(path.join(d, 'scenes', 's1', 'render.mp4')));
+  assert.ok(fs.existsSync(path.join(d, 'scenes', 's3', 'render.mp4')));
+  assert.equal(fileHash(path.join(d, 'plan/json/timeline.json')), irBefore, 'renderer must not write the IR (D3)');
   const src = fs.readFileSync(path.join(ENGINE, 'scene-build.mjs'), 'utf8');
   assert.doesNotMatch(src, /timeline\.json/); // D3 proof by gate
   assert.doesNotMatch(src, /writeFileSync\(path\.join\(dir, 'timeline\.json'\)/);
@@ -119,17 +120,17 @@ test('scene-build batch: 1 broken + 2 good scenes, per-scene findings, IR untouc
 test('scene-build idempotency: unchanged inputs skip re-render; --force rewrites', t => {
   if (!can) return t.skip('ffmpeg and chromium needed');
   const d = fresh(NET_FIXTURE);
-  const tl = JSON.parse(fs.readFileSync(path.join(d, 'timeline.json'), 'utf8'));
+  const tl = JSON.parse(fs.readFileSync(path.join(d, 'plan/json/timeline.json'), 'utf8'));
   const dir = path.join(d, 'scenes', 's1');
   fs.mkdirSync(dir, { recursive: true });
-  fs.copyFileSync(path.join(d, 'index.html'), path.join(dir, 'index.html'));
+  fs.copyFileSync(path.join(d, 'scenes', 'index.html'), path.join(dir, 'index.html'));
   tl.scenes = [{ id: 's1', page: 'scenes/s1/index.html', duration: 2 }];
   tl.backend = 'seek';
-  fs.writeFileSync(path.join(d, 'timeline.json'), JSON.stringify(tl, null, 2) + '\n');
+  fs.writeFileSync(path.join(d, 'plan/json/timeline.json'), JSON.stringify(tl, null, 2) + '\n');
   const sb = extra => spawnSync(process.execPath, [path.join(ENGINE, 'scene-build.mjs'), d, 'draft', '--json', ...extra],
     { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   assert.equal(sb([]).status, 0);
-  const dest = path.join(d, 'out', 'scenes', 's1.mp4');
+  const dest = path.join(d, 'scenes', 's1', 'render.mp4');
   const mtime = fs.statSync(dest).mtimeMs;
   const second = sb([]);
   assert.equal(second.status, 0);
@@ -145,7 +146,7 @@ test('parity: plan --mode master --dry-run steps === AST_STEP_LOG of a real mast
   const d = fresh(path.join(ROOT_DIR, 'examples', 'fixture-hf'));
   // fixture-hf approves concept/board/look; brief needs a real pinned approve for
   // the gate pre-flight to clear (the draft fixture is intentionally gate-BLOCKED).
-  fs.writeFileSync(path.join(d, 'brief.md'), '# Brief: fixture-hf\n- **Duration**: 6 s · 1920x1080\n');
+  fs.writeFileSync(path.join(d, 'plan/brief.md'), '# Brief: fixture-hf\n- **Duration**: 6 s · 1920x1080\n');
   G.appendEvent(d, {
     event: 'approve', stage: 'brief', at: '', by: 'unknown', origin: 'migrated',
     packet: null, packet_hash: null, pins: G.buildPins(d, 'brief'), note: 'parity fixture',
@@ -159,15 +160,15 @@ test('parity: plan --mode master --dry-run steps === AST_STEP_LOG of a real mast
   const norm = argv => argv.map(a => path.normalize(String(a)));
   assert.deepEqual(logged.map(l => l.id), expected.steps.map(s => s.id));
   assert.deepEqual(logged.map(l => norm(l.cmd)), expected.steps.map(s => norm(s.argv)));
-  assert.ok(fs.existsSync(path.join(d, 'out', 'video.mp4')));
+  assert.ok(fs.existsSync(path.join(d, 'finish', 'video.mp4')));
 });
 
 /* ---- defect #4: --net must reach scene renders (per-scene argv, batch pass-through) ---- */
 test('plan --net: seek scene steps carry --net, the batch passes it through, nothing silently unrecorded', t => {
   if (!can) return t.skip('ffmpeg and chromium needed');
   const d = fresh(NET_FIXTURE); // multi-scene project is crafted like the batch test
-  const tl = JSON.parse(fs.readFileSync(path.join(d, 'timeline.json'), 'utf8'));
-  const good = fs.readFileSync(path.join(d, 'index.html'), 'utf8');
+  const tl = JSON.parse(fs.readFileSync(path.join(d, 'plan/json/timeline.json'), 'utf8'));
+  const good = fs.readFileSync(path.join(d, 'scenes', 'index.html'), 'utf8');
   for (const id of ['s1', 's2']) {
     const dir = path.join(d, 'scenes', id);
     fs.mkdirSync(dir, { recursive: true });
@@ -175,7 +176,7 @@ test('plan --net: seek scene steps carry --net, the batch passes it through, not
   }
   tl.scenes = ['s1', 's2'].map(id => ({ id, page: `scenes/${id}/index.html`, duration: 2 }));
   tl.backend = 'seek';
-  fs.writeFileSync(path.join(d, 'timeline.json'), JSON.stringify(tl, null, 2) + '\n');
+  fs.writeFileSync(path.join(d, 'plan/json/timeline.json'), JSON.stringify(tl, null, 2) + '\n');
   const p = plan(d, 'master', ['--net', 'replay']);
   assert.equal(p.net, 'replay');
   const batch = p.steps.find(s => s.id === 'scene:batch:master');

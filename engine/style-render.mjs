@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Style pack render (S7, Q7): style/{MOTION,brand}.json -> style/MOTION.md.
+// Style pack render (S7, Q7): plan/style/{MOTION,brand}.json -> plan/style/MOTION.md.
 //   node engine/style-render.mjs <project-dir>
 // One-way JSON -> markdown; humans read MD, the linter reads JSON only. Hand edits
 // to MOTION.md are lost on the next render. Deterministic: no timestamps, no paths.
@@ -18,17 +18,17 @@ const table = (head, rows) => `| ${head.join(' | ')} |\n|${head.map(() => '---')
 
 export function renderMotion(dir) {
   const p = path.resolve(dir);
-  const styleDir = path.join(p, 'style');
+  const styleDir = path.join(p, 'plan', 'style');
   const motion = read(path.join(styleDir, 'MOTION.json'));
   const brand = read(path.join(styleDir, 'brand.json'));
   const tone = motion.tone ?? CELLS.default;
   const cell = CELLS.cells[tone] ?? {};
   const merged = { ...cell, ...(motion.tone_overrides ?? {}) };
-  const tl = fs.existsSync(path.join(p, 'timeline.json')) ? read(path.join(p, 'timeline.json')) : {};
+  const tl = fs.existsSync(path.join(p, 'plan/json/timeline.json')) ? read(path.join(p, 'plan/json/timeline.json')) : {};
   const name = tl.project ?? path.basename(p);
   const L = [];
   L.push(`# MOTION — ${name}`, '');
-  L.push('> GENERATED from `style/MOTION.json` + `style/brand.json` by `astalene style render`.');
+  L.push('> GENERATED from `plan/style/MOTION.json` + `plan/style/brand.json` by `astalene style render`.');
   L.push('> Edit the JSON, not this file. The style linter reads JSON only.', '');
   L.push(`Tone cell: **${tone}**${tone === 'custom' ? ' (custom: values come from `tone_overrides`)' : ''}.`, '');
 
@@ -82,7 +82,7 @@ export function renderMotion(dir) {
 function main() {
   const dir = process.argv.slice(2).find(a => !a.startsWith('--'));
   if (!dir) { console.error('style-render: usage: style-render.mjs <project-dir>'); return 2; }
-  const styleDir = path.join(path.resolve(dir), 'style');
+  const styleDir = path.join(path.resolve(dir), 'plan', 'style');
   for (const f of ['MOTION.json', 'brand.json']) if (!fs.existsSync(path.join(styleDir, f))) {
     console.error(`style-render: missing style/${f} (run: astalene new <slug>)`); return 1;
   }

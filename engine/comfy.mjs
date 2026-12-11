@@ -26,7 +26,7 @@ const api = async (endpoint, p, opts) => {
 };
 
 const irOf = dir => {
-  const p = path.resolve(dir, 'timeline.json');
+  const p = path.resolve(dir, 'plan/json/timeline.json');
   if (!fs.existsSync(p)) { console.error(`comfy: no timeline.json in ${dir}`); process.exit(2); }
   return JSON.parse(fs.readFileSync(p, 'utf8'));
 };
@@ -129,6 +129,15 @@ if (cmd === 'doctor') {
   if (cmd === 'queue') {
     const pend = G.items.filter(i => i.status === 'pending');
     if (!pend.length) { console.log('comfy: nothing pending'); process.exit(0); }
+    // v5: generation is an ASSET-LOOP stage gated on the brief (a draft of
+    // pre-production drives what to generate) - reviewed for real at the look gate.
+    {
+      let events = [];
+      try { events = JSON.parse(fs.readFileSync(path.resolve(dir, 'plan/json/gates.log.jsonl'), 'utf8')); }
+      catch { /* no ledger yet */ }
+      const brief = events.filter(e => e.event === 'approve' && e.stage === 'brief').at(-1);
+      if (!brief) die(`queue: brief is not approved - generation needs a draft of pre-production to drive it (astalene gates ${dirArg} request brief)`, 2);
+    }
     for (const it of pend) {
       const ep = it.endpoint ?? G.endpoint ?? ENDPOINT;
       const wf = fill(wfTemplate(it.workflow), it);
@@ -137,7 +146,7 @@ if (cmd === 'doctor') {
       it.prompt_id = j.prompt_id; it.status = 'queued';
       console.log(`comfy: queued ${it.id} -> ${j.prompt_id} (seed ${it.seed})`);
     }
-    fs.writeFileSync(path.resolve(dir, 'timeline.json'), JSON.stringify(tl, null, 2) + '\n');
+    fs.writeFileSync(path.resolve(dir, 'plan/json/timeline.json'), JSON.stringify(tl, null, 2) + '\n');
   }
 
   if (cmd === 'status') {
@@ -157,7 +166,7 @@ if (cmd === 'doctor') {
         changed++;
       } else if (h.status?.status_str === 'error') { it.status = 'failed'; changed++; }
     }
-    fs.writeFileSync(path.resolve(dir, 'timeline.json'), JSON.stringify(tl, null, 2) + '\n');
+    fs.writeFileSync(path.resolve(dir, 'plan/json/timeline.json'), JSON.stringify(tl, null, 2) + '\n');
     console.log(`comfy: ${G.items.filter(i => i.status === 'done').length}/${G.items.length} done${changed ? `, ${changed} updated` : ''}`);
   }
 
@@ -181,7 +190,7 @@ if (cmd === 'doctor') {
         console.log(`comfy: ${dest} (${(fs.statSync(dest).size / 1024).toFixed(0)} KB, ${it.kind ?? 'media'})`);
       }
     }
-    fs.writeFileSync(path.resolve(dir, 'timeline.json'), JSON.stringify(tl, null, 2) + '\n');
+    fs.writeFileSync(path.resolve(dir, 'plan/json/timeline.json'), JSON.stringify(tl, null, 2) + '\n');
   }
 }
 

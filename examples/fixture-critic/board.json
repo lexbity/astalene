@@ -1,9 +1,0 @@
-{
-  "generated_from": "board.xlsx",
-  "note": "GENERATED fixture plan - 3 sections, final section is a named hold for frozen-run exemption",
-  "sections": [
-    { "id": "s1", "in": 0, "out": 2, "text": "hook", "intent": "cold open", "motion": [], "refs": [] },
-    { "id": "s2", "in": 2, "out": 6, "text": "middle", "intent": "moving beat", "motion": [], "refs": [] },
-    { "id": "s3", "in": 6, "out": 8, "text": "end card", "intent": "hold: CTA end", "motion": [], "refs": [] }
-  ]
-}

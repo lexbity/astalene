@@ -24,7 +24,7 @@ ledger entry `kind: image|video|audio`.
 
 ## Rules (non-negotiable)
 
-1. **Gated**: generation runs only after the look gate (`astalene gates require look`).
+1. **Gated**: generation runs only after the brief gate (`astalene gates require brief`) — a draft of pre-production drives what to generate; the look gate reviews it for real.
    Generated assets are production inputs, and what to generate is a look decision.
 2. **Ledgered in the IR**: every asset is a `generation.items[]` entry (workflow, prompt,
    seed, out, status). Prompts never live inside compositions — compositions reference the
@@ -86,7 +86,7 @@ approves); image/video generation unlocks at the look gate (the look governs ima
 
 Style continuity (video-factory's pattern, applied locally): reuse one seed family per
 project for visual consistency; judge generated stills against the approved look with a
-fresh-critic sheet before they enter a composition; failed judgments go back as prompt
+human-reviewed sheet before they enter a composition; failed reviews go back as prompt
 revisions with a NEW ledger entry (never edit a done entry silently).
 
 ## Gotchas ledger (ComfyUI-specific, earned on this machine)

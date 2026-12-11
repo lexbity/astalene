@@ -7,9 +7,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { assertEnvelope, hasCode, ROOT_DIR } from './helpers.mjs';
+const ensureLayout = d => { for (const sub of ['plan', 'plan/json', 'plan/style', 'plan/packets', 'finish', 'finish/json', 'bin', 'scenes']) fs.mkdirSync(path.join(d, sub), { recursive: true }); return d; };
 
 const BIN = path.join(ROOT_DIR, 'bin', 'astalene.mjs');
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'vc-brand-'));
+const tmp = () => ensureLayout(fs.mkdtempSync(path.join(os.tmpdir(), 'vc-brand-')));
 const run = (args) => spawnSync(process.execPath, [BIN, ...args], { encoding: 'utf8' });
 
 // one project per test: new scaffold (timeline.json + ASK ME style stubs)
@@ -55,11 +56,11 @@ test('style adopt: copies brand into the project, records hashes, lint is drift-
   const r = run(['style', project, 'adopt', '--brand', 'lex', '--ws', ws]);
   assert.equal(r.status, 0, r.stderr);
   // the copy is real content, not a link
-  const adopted = JSON.parse(fs.readFileSync(path.join(project, 'style', 'adopted.json'), 'utf8'));
+  const adopted = JSON.parse(fs.readFileSync(path.join(project, 'plan/style', 'adopted.json'), 'utf8'));
   assert.equal(adopted.brand, 'lex');
   assert.equal(adopted.source, 'workspace:lex');
   for (const [f, hash] of Object.entries(adopted.files)) {
-    assert.equal(sha(path.join(project, 'style', f)), hash, `style/${f} hash recorded correctly`);
+    assert.equal(sha(path.join(project, 'plan/style', f)), hash, `style/${f} hash recorded correctly`);
   }
   const lint = run(['style', project, 'lint', '--json']);
   const env = assertEnvelope(lint.stdout, 'adopted lint');
@@ -72,7 +73,7 @@ test('style adopt: hand-edited style after adoption fires style.brand-drift', ()
   assert.equal(run(['brand', 'init', ws, 'lex']).status, 0);
   const project = makeProject(dir);
   assert.equal(run(['style', project, 'adopt', '--brand', 'lex', '--ws', ws]).status, 0);
-  const motionPath = path.join(project, 'style', 'MOTION.json');
+  const motionPath = path.join(project, 'plan/style', 'MOTION.json');
   fs.writeFileSync(motionPath, fs.readFileSync(motionPath, 'utf8').replace(/"damping_min": [0-9.]+/, '"damping_min": 0.55'));
   const lint = run(['style', project, 'lint', '--json']);
   const env = assertEnvelope(lint.stdout, 'drift lint');
@@ -96,7 +97,7 @@ test('style adopt: waivers in project style are craft - refused without --force'
   const dir = tmp();
   const project = makeProject(dir);
   // give the project a waiver first (as if crafted in a previous loop)
-  const motionPath = path.join(project, 'style', 'MOTION.json');
+  const motionPath = path.join(project, 'plan/style', 'MOTION.json');
   const motion = JSON.parse(fs.readFileSync(motionPath, 'utf8'));
   motion.waivers = [{ rule: 'style.easing-families', reason: 'pilot keeps four ease families by design' }];
   fs.writeFileSync(motionPath, JSON.stringify(motion, null, 2) + '\n');

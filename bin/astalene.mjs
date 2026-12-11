@@ -11,7 +11,7 @@
 //   (human gate review = play out/draft.mp4 in any player; sheets are the agent's eyes)
 //   astalene probe <dir|file> [--expect ...]
 //   astalene sheet <file-or-dir>
-//   astalene gates <dir> <status|request|approve|reject|require|pick|verdict|migrate> [stage]
+//   astalene gates <dir> <status|request|approve|reject|require|pick|migrate> [stage]
 //                                            human gate ledger (append-only events + packets)
 //   astalene plan <dir>                  filmcraft assembly plan
 //   astalene qc <dir> [video.mp4]        post-assembly QC (probe + motion + sheet)
@@ -21,7 +21,6 @@
 //   astalene assemble <dir> plan|check [--dry-run] [--json]  filmcraft plan/evidence (S9)
 //   astalene edit <dir> resolve|check [--json]               word-anchored trims (S9)
 //   astalene cues <dir> resolve|verify|check           cue contract (S3)
-//   astalene critic <dir> <stage>           fresh-critic evidence (S4)
 //   astalene migrate <dir>              IR 0.3->0.4 (idempotent)
 //   astalene setup [--dry-run] [--only]  automatic layer: npm ci, chromium, numpy
 //                                            (system packages stay advisory - see doctor)
@@ -50,7 +49,7 @@ const hf = (args, opts = {}) => {
 };
 
 const [cmd, target, ...rest] = process.argv.slice(2);
-const tl = dir => { const p = path.resolve(dir, 'timeline.json'); return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : null; };
+const tl = dir => { const p = path.resolve(dir, 'plan/json/timeline.json'); return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : null; };
 const backendOf = dir => tl(dir)?.backend ?? 'hyperframes';
 const pageOf = dir => path.join(path.resolve(dir), tl(dir)?.source?.page ?? 'index.html');
 
@@ -85,7 +84,7 @@ const lockMs = () => {
   return Number.isFinite(n) && n >= 0 ? n : 120000;
 };
 function cuesSummary(dir, t) {
-  const p = path.join(dir, t.audio?.cues_ref ?? 'cues.json');
+  const p = path.join(dir, t.audio?.cues_ref ?? 'plan/json/cues.json');
   if (!fs.existsSync(p)) return null;
   const doc = JSON.parse(fs.readFileSync(p, 'utf8'));
   const results = doc.enrichment?.verify?.results ?? [];
@@ -102,25 +101,18 @@ function adoptionFindings(dir, t) {
   const out = [];
   if (+t.version < 0.4) out.push(F.finding('status.adoption-ir', 'info',
     `IR is ${t.version} - v0.4 cues/style features need migrate`, 'run: astalene migrate <dir>'));
-  const cp = path.join(dir, t.audio?.cues_ref ?? 'cues.json');
+  const cp = path.join(dir, t.audio?.cues_ref ?? 'plan/json/cues.json');
   if (!fs.existsSync(cp) && (t.audio?.sfx?.length ?? 0) > 0)
     out.push(F.finding('status.adoption-cues', 'info',
-      `no ${t.audio?.cues_ref ?? 'cues.json'} while ${t.audio.sfx.length} audio cue(s) are declared`,
+      `no ${t.audio?.cues_ref ?? 'plan/json/cues.json'} while ${t.audio.sfx.length} audio cue(s) are declared`,
       'run: astalene board <dir> to generate cues.json from the sound sheet'));
-  const pd = path.join(dir, 'packets');
-  if (fs.existsSync(pd)) {
-    const lacking = fs.readdirSync(pd).filter(d => /^(look|final)-\d+$/.test(d)
-      && !fs.existsSync(path.join(pd, d, 'evidence.json')));
-    if (lacking.length) out.push(F.finding('status.adoption-evidence', 'info',
-      `${lacking.length} look/final packet(s) have no evidence.json`, 'run the critic protocol before re-requesting'));
-  }
   return out;
 }
 function statusTools(dir) {
   const tools = [];
-  const bx = path.join(dir, 'board.xlsx');
+  const bx = path.join(dir, 'plan/board.xlsx');
   if (fs.existsSync(bx)) tools.push({ name: 'board-import', args: [bx, dir, '--check'] });
-  const video = ['out/video.mp4', 'out/draft.mp4'].map(p => path.join(dir, p)).find(fs.existsSync);
+  const video = ['finish/video.mp4', 'bin/draft.mp4'].map(p => path.join(dir, p)).find(fs.existsSync);
   if (video) {
     tools.push({ name: 'probe', args: [video] });
     tools.push({ name: 'qc-motion', args: [video] });
@@ -130,26 +122,14 @@ function statusTools(dir) {
   return tools;
 }
 /* ---- S10: consolidated view sections (read-only, no MCP, no writes) ---- */
-function criticStatus(dir, stage) {
-  const p = path.join(dir, 'out', `critic-evidence.${stage}.json`);
-  if (!fs.existsSync(p)) return { stage, state: 'missing' };
-  let env;
-  try { env = JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return { stage, state: 'invalid' }; }
-  if (!F.validateEnvelope(env).ok) return { stage, state: 'invalid' };
-  const cur = G.evidenceInputs(dir, stage);
-  const same = env.inputs?.master_sha256 === cur.master_sha256
-    && env.inputs?.board_sha256 === cur.board_sha256
-    && F.canonicalJson(env.inputs?.pages ?? []) === F.canonicalJson(cur.pages);
-  return { stage, state: same ? 'fresh' : 'stale' };
-}
 function assemblyStatus(dir) {
-  const rp = path.join(dir, 'out', 'assemble-report.json');
+  const rp = path.join(dir, 'finish/json', 'assemble-report.json');
   if (!fs.existsSync(rp)) return { state: 'missing' };
   const r = JSON.parse(fs.readFileSync(rp, 'utf8'));
   return { state: 'present', verdict: r.verdict ?? 'red', steps: (r.steps ?? []).length };
 }
 function netStatus(dir) {
-  const root = path.join(dir, 'net');
+  const root = path.join(dir, 'bin', 'net');
   if (!fs.existsSync(root)) return { records: 0, incomplete: 0 };
   let records = 0, incomplete = 0;
   for (const d of fs.readdirSync(root)) {
@@ -199,7 +179,7 @@ switch (cmd) {
   case 'board': {
     // spreadsheet -> board.json. Usage: astalene board <project-dir> [file.xlsx|csv]
     if (!target) die('board <project-dir> [board.xlsx|board.csv]');
-    const file = rest.find(a => !a.startsWith('--')) ?? path.join(target, 'board.xlsx');
+    const file = rest.find(a => !a.startsWith('--')) ?? path.join(target, 'plan/board.xlsx');
     if (!fs.existsSync(file)) die(`board: no spreadsheet at ${file} (edit board.xlsx in Excel/LibreOffice, or pass a path)`);
     run('board-import.mjs', [file, target, ...rest.filter(a => a.startsWith('--'))]);
     break;
@@ -232,14 +212,6 @@ switch (cmd) {
     if (['resolve', 'verify'].includes(sub))
       await G.withLock(path.resolve(target), `cues ${sub}`, async () => { process.exitCode = runCode('cues.mjs', args); }, { timeoutMs: lockMs() });
     else process.exit(runCode('cues.mjs', args));
-    break;
-  }
-  case 'critic': {
-    if (!target || !rest[0] || rest[0].startsWith('--')) die('critic <project-dir> <stage> [--master f] [--json] [--force]');
-    const args = [target, ...rest];
-    await G.withLock(path.resolve(target), `critic ${rest[0]}`, async () => {
-      process.exitCode = runCode('critic.mjs', args);
-    }, { timeoutMs: lockMs() });
     break;
   }
   case 'assemble': {
@@ -296,6 +268,8 @@ switch (cmd) {
   case 'migrate': {
     if (!target) die('migrate <project-dir>');
     await G.withLock(path.resolve(target), 'migrate', async () => {
+      const moved = G.migrateLayout(path.resolve(target));
+      if (moved.length) console.log(`migrate: layout -> ${moved.join(', ')}`);
       const clean = rest.filter((a, i) => a !== '--lock-timeout' && rest[i - 1] !== '--lock-timeout');
       process.exitCode = runCode('cues.mjs', [target, 'migrate', '--ir', ...clean]);
     }, { timeoutMs: lockMs() });
@@ -304,7 +278,7 @@ switch (cmd) {
   case 'status': {
     if (!target) die('status <project-dir> [--json]');
     const dir = path.resolve(target);
-    const tlPath = path.join(dir, 'timeline.json');
+    const tlPath = path.join(dir, 'plan/json/timeline.json');
     if (!fs.existsSync(tlPath)) die(`status: no timeline.json in ${target}`);
     const t = JSON.parse(fs.readFileSync(tlPath, 'utf8'));
     const project = t.project ?? path.basename(dir);
@@ -316,12 +290,9 @@ switch (cmd) {
       `${s}: ${st[s].state === 'request' ? `staged ${st[s].packet} - awaiting human` : st[s].state}${st[s].approvedAt ? ' ' + st[s].approvedAt : ''}`,
       'see: astalene gates <dir> status', { at: s, evidence: {
         state: st[s].state, packet: st[s].packet, by: st[s].by, origin: st[s].origin,
-        verdict: st[s].lastVerdict?.decision ?? null,
-        verdict_override: st[s].verdictOverride?.note ?? null,
       } }));
-    // S10/FR-13 fixed section order: gates -> cues -> critic -> style -> assembly
+    // S10/FR-13 fixed section order: gates -> cues -> style -> assembly
     // -> net -> packs -> adoption. All sections are data in --json envelopes.
-    const critic = ['look', 'final'].map(s => criticStatus(dir, s));
     const styleF = collectFindings(dir, [{ name: 'style-lint', args: [dir] }]);
     const style = { errors: styleF.filter(f => f.severity === 'error').length,
       warns: styleF.filter(f => f.severity === 'warn').length,
@@ -335,9 +306,6 @@ switch (cmd) {
       ...(cues ? [F.finding('status.cues', 'info',
         `cues: ${cues.n} cues · ${cues.verified} verified · ${cues.miss} miss · ${cues.manual} manual`,
         'run: astalene cues <dir> verify for acoustic cue offsets', { evidence: { ...cues } })] : []),
-      ...critic.map(c => F.finding('status.critic', c.state === 'stale' ? 'warn' : 'info',
-        `critic ${c.stage}: ${c.state}`, c.state === 'fresh' ? 'none needed' : `run: astalene critic ${dir} ${c.stage}`,
-        { at: c.stage, evidence: c })),
       F.finding('status.style', 'info', `style: ${style.errors} error(s), ${style.warns} warn(s), ${style.waived} waived`,
         'run: astalene style <dir> lint --json', { evidence: style }),
       F.finding('status.assembly', 'info',
@@ -356,19 +324,18 @@ switch (cmd) {
     ];
     if (rest.includes('--json')) {
       F.emit('status', project, [...sectionFindings, ...findings], { json: true,
-        extra: { sections: { gates: gateFindings.length, cues: cues ? 1 : 0, critic,
+        extra: { sections: { gates: gateFindings.length, cues: cues ? 1 : 0,
           style, assembly, net, pack: { name: pack, status: packDoc?.status ?? null, rubric: packRubric.length } } } });
       process.exitCode = F.exitCode(findings);
       break;
     }
-    console.log(`status: ${project} — ledger ${events.length ? 'gates.log.jsonl' : '(empty, all pending)'}`);
+    console.log(`status: ${project} — ledger ${events.length ? 'plan/json/gates.log.jsonl' : '(empty, all pending)'}`);
     const mark = { approve: '✓', reject: '✗', request: '▸', pending: '·' };
     for (const s of G.STAGES) {
       const g = st[s];
       const bits = [
         g.state === 'request' ? `staged ${g.packet} - awaiting human` : g.state,
         g.approvedAt ?? '', g.by ? `${g.by}·${g.origin}` : '',
-        `verdict:${g.lastVerdict?.decision ?? '–'}`, g.verdictOverride ? '⚠ override' : '',
         g.pick ? `pick=${g.pick}` : '', (g.last?.note ?? '').slice(0, 60),
       ].filter(Boolean);
       console.log(`  ${mark[g.state] ?? '·'} ${s.padEnd(8)} ${bits.join('  ')}`);
@@ -377,7 +344,6 @@ switch (cmd) {
       console.log(`  ⭑ gen-pick ${p.batch}: picked ${[].concat(p.picked ?? []).join(', ')} [${p.origin}]`);
     if (cues) console.log(`  cues: ${cues.n} cues · ${cues.verified} verified · ${cues.miss} miss · ${cues.manual} manual (${cues.grid})`);
     else console.log('  cues: none');
-    for (const c of critic) console.log(`  critic: ${c.stage} ${c.state}`);
     console.log(`  style: ${style.errors} error(s), ${style.warns} warn(s), ${style.waived} waived`);
     console.log(`  assembly: ${assembly.state === 'missing' ? 'no report' : `${assembly.verdict} (${assembly.steps} steps)`}`);
     console.log(`  net: ${net.records} record(s), ${net.incomplete} incomplete`);
@@ -394,7 +360,7 @@ switch (cmd) {
     if (!target) die('qc <project-dir> [video.mp4]');
     const tq = tl(target) ?? die(`qc: no timeline.json in ${target}`);
     const fq = tq.format ?? {};
-    const v = path.resolve(target, rest[0] ?? (tq.outputs?.find(o => o.kind === 'mp4')?.path ?? 'out/video.mp4'));
+    const v = path.resolve(target, rest[0] ?? (tq.outputs?.find(o => o.kind === 'mp4')?.path ?? 'finish/video.mp4'));
     const hasAudio = !!tq.audio?.mix && fs.existsSync(path.resolve(target, tq.audio.mix));
     const p = spawnSync('node', [path.join(ENGINE, 'probe.mjs'), v, '--expect',
       `width:${fq.width ?? 1920},height:${fq.height ?? 1080},fps:${fq.fps ?? 30},faststart:yes${hasAudio ? ',audio:yes,lufs:-14' : ''}`], { stdio: 'inherit' });
@@ -410,7 +376,7 @@ switch (cmd) {
     // and executes NOTHING; execution walks exactly those steps and logs them.
     if (!target) die(`${cmd} <project-dir>`);
     const dir = path.resolve(target);
-    if (!fs.existsSync(path.join(dir, 'timeline.json'))) die(`${cmd}: no timeline.json in ${target}`);
+    if (!fs.existsSync(path.join(dir, 'plan/json/timeline.json'))) die(`${cmd}: no timeline.json in ${target}`);
     const mode = cmd === 'draft' ? 'draft' : 'master';
     const netMode = flagVal('net', rest.includes('--record') ? 'record' : rest.includes('--replay') ? 'replay' : 'off');
     const plan = buildPlan(dir, mode, { netMode });
@@ -431,5 +397,5 @@ switch (cmd) {
     break;
   }
   default:
-    die(`unknown command "${cmd ?? ''}" - new | lint | check | stills | draft | master | probe | sheet | qc | gates | plan | board | status | cues | critic | style | compile | assemble | edit | migrate | setup | workspace | agents | doctor`); // gates subcommands: status|request|approve|reject|require|pick|verdict|migrate
+    die(`unknown command "${cmd ?? ''}" - new | lint | check | stills | draft | master | probe | sheet | qc | gates | plan | board | status | cues | style | compile | assemble | edit | migrate | setup | workspace | agents | doctor`); // gates subcommands: status|request|approve|reject|require|pick|migrate
 }

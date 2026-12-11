@@ -31,7 +31,7 @@ function usage() {
   console.log(`style lint <project-dir> [--json] [--help]`);
   console.log('House rules (structure only; taste stays with the human / fresh critic):');
   for (const r of HOUSE.rules) console.log(`  ${r.severity.padEnd(5)} ${r.code.padEnd(26)} ${r.check}`);
-  console.log('\nPrecision policy (Q8): line-based regex static scans of timeline.json, style/*.json');
+  console.log('\nPrecision policy (Q8): line-based regex static scans of timeline.json, plan/style/*.json');
   console.log('and root/scene page source. Computed easing strings built at runtime are a');
   console.log('known false negative; the determinism prover is the semantic backstop.');
   console.log('Waivers: style/MOTION.json waivers[] = {rule, reason>=8 chars}. A waived finding');
@@ -54,7 +54,7 @@ function stringsIn(value, at, out = []) {
 }
 function pagesOf(dir, tl) {
   const out = [];
-  const root = path.join(dir, tl?.source?.page ?? 'index.html');
+  const root = path.join(dir, tl?.source?.page ?? 'scenes/index.html');
   if (fs.existsSync(root)) out.push(root);
   const scenes = path.join(dir, 'scenes');
   if (fs.existsSync(scenes)) for (const d of fs.readdirSync(scenes).sort()) {
@@ -92,7 +92,7 @@ function mergeTone(motion) {
 function askMe(findings, style) {
   for (const [name, doc] of Object.entries(style.docs)) {
     for (const [at, s] of stringsIn(doc, name))
-      if (/^\s*ASK ME(\s|:|$)/.test(s)) findings.push(make('style.ask-me-open', `${name}${at.slice(name.length)} is still "${s}"`, { at: `style/${at}` }));
+      if (/^\s*ASK ME(\s|:|$)/.test(s)) findings.push(make('style.ask-me-open', `${name}${at.slice(name.length)} is still "${s}"`, { at: `plan/style/${at}` }));
   }
 }
 function schemas(findings, style) {
@@ -104,10 +104,10 @@ function schemas(findings, style) {
       .filter(e => !(/\/waivers\/\d+\/reason$/.test(e.instancePath) && e.keyword === 'minLength'))
       .map(e => `${e.instancePath || '/'} ${e.message}`);
     if (errors.length) findings.push(make('style.schema', `style/${name} violates its schema: ${errors.join('; ')}`,
-      { at: `style/${name}`, evidence: { errors } }));
+      { at: `plan/style/${name}`, evidence: { errors } }));
   }
   for (const [name, x] of Object.entries(style.reads)) if (x.error && !x.missing)
-    findings.push(make('style.schema', `style/${name} is not valid JSON: ${x.error}`, { at: `style/${name}` }));
+    findings.push(make('style.schema', `style/${name} is not valid JSON: ${x.error}`, { at: `plan/style/${name}` }));
 }
 function toneKeys(findings, motion, merged) {
   for (const k of merged.unknown) findings.push(make('style.tone-unknown-key',
@@ -180,7 +180,7 @@ function easingFamilies(findings, dir, sources, declared) {
   const decl = (declared ?? []).filter(x => FAMILY[x]);
   if (used.size <= 2 && [...used].every(f => decl.includes(f))) return;
   findings.push(make('style.easing-families', `pages use ${used.size} easing families (${[...used].sort().join(', ')}) vs declared ${decl.join(', ') || 'none'}`,
-    { at: rel(dir, path.join(dir, 'index.html')), evidence: { used: [...used].sort(), declared: decl } }));
+    { at: rel(dir, path.join(dir, 'scenes', 'index.html')), evidence: { used: [...used].sort(), declared: decl } }));
 }
 function leftTopText(findings, sources) {
   for (const [file, text] of sources) {
@@ -203,7 +203,7 @@ function bannedDefaults(findings, sources, style) {
     if (typeof s === 'string' && s && s !== 'ASK ME')
       tokens.push({ rule: 'style.project-default', match: s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), where: ['page', 'brand'], fix: FIX['style.banned-default'] });
   const files = [...sources.map(([f, text]) => [f, text, 'page'])];
-  if (style.brand) files.push(['style/brand.json', style.reads['brand.json']?.raw ?? '', 'brand']);
+  if (style.brand) files.push(['plan/style/brand.json', style.reads['brand.json']?.raw ?? '', 'brand']);
   for (const [file, text, where] of files) for (const t of tokens) {
     if (!t.where.includes(where)) continue;
     let re;
@@ -215,15 +215,15 @@ function bannedDefaults(findings, sources, style) {
   }
 }
 function holdBudget(findings, dir) {
-  const xlsx = path.join(dir, 'board.xlsx');
-  if (!fs.existsSync(xlsx) || !fs.existsSync(path.join(dir, 'board.json'))) return;
+  const xlsx = path.join(dir, 'plan/board.xlsx');
+  if (!fs.existsSync(xlsx) || !fs.existsSync(path.join(dir, 'plan/json/board.json'))) return;
   // single source: re-emit board-import's ceiling warning, never recompute the arithmetic
   const r = spawnSync(process.execPath, [path.join(ENGINE, 'board-import.mjs'), xlsx, dir, '--check', '--json'],
     { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
   let env;
   try { env = JSON.parse(r.stdout); } catch { return; }
   for (const f of (env?.findings ?? []).filter(x => x.code === 'board.ceiling'))
-    findings.push(make('style.hold-budget', f.message, { at: f.at ?? 'board.xlsx', evidence: { source: 'board-import' } }));
+    findings.push(make('style.hold-budget', f.message, { at: f.at ?? 'plan/board.xlsx', evidence: { source: 'board-import' } }));
 }
 
 /* ---- waivers: named, machine-listed, downgraded to info, never silent ---- */
@@ -240,10 +240,10 @@ function applyWaivers(findings, applied) {
 
 export function lintStyle(dir) {
   const p = path.resolve(dir);
-  const tlPath = path.join(p, 'timeline.json');
+  const tlPath = path.join(p, 'plan/json/timeline.json');
   const tl = fs.existsSync(tlPath) ? JSON.parse(fs.readFileSync(tlPath, 'utf8')) : {};
   const readStyle = name => {
-    const f = path.join(p, 'style', name);
+    const f = path.join(p, 'plan', 'style', name);
     return fs.existsSync(f) ? readJson(f) : { missing: true };
   };
   const reads = { 'MOTION.json': readStyle('MOTION.json'), 'brand.json': readStyle('brand.json') };
@@ -284,12 +284,12 @@ export function lintStyle(dir) {
 
   // brand library provenance: adopted.json pins the hashes the human adopted;
   // drift between those hashes and the live files is a warn, never silent.
-  const adoptedPath = path.join(p, 'style', 'adopted.json');
+  const adoptedPath = path.join(p, 'plan', 'style', 'adopted.json');
   if (fs.existsSync(adoptedPath)) {
     try {
       const adopted = JSON.parse(fs.readFileSync(adoptedPath, 'utf8'));
       for (const [f, hash] of Object.entries(adopted.files ?? {})) {
-        const fp = path.join(p, 'style', f);
+        const fp = path.join(p, 'plan', 'style', f);
         const cur = fs.existsSync(fp) ? sha256File(fp) : null;
         if (cur !== hash) waived.findings.push(make('style.brand-drift',
           `style/${f} drifted from adopted brand "${adopted.brand}" (${String(hash).slice(0, 12)}…)`,
@@ -308,7 +308,7 @@ function main() {
   const argv = process.argv.slice(2);
   if (argv.includes('--help')) { usage(); return 0; }
   const dir = argv.find(a => !a.startsWith('--'));
-  if (!dir || !fs.existsSync(path.join(path.resolve(dir), 'timeline.json'))) {
+  if (!dir || !fs.existsSync(path.join(path.resolve(dir), 'plan/json/timeline.json'))) {
     console.error(`style-lint: usage: style-lint.mjs <project-dir> [--json] [--help] (no timeline.json in ${dir ?? '.'})`);
     return 2;
   }

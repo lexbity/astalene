@@ -35,9 +35,17 @@ export function canonicalUrl(raw) {
 export const recordKey = (method, url, body = Buffer.alloc(0)) =>
   sha256(`${method}\n${canonicalUrl(url).url}\n${sha256(Buffer.from(body).subarray(0, 4096))}`);
 
-export function netContext(mode, projectDir, pageSha, { strict = true } = {}) {
+export function netContext(mode, pageDir, pageSha, { strict = true } = {}) {
   if (mode === 'off' || !mode) return null;
-  const dir = path.join(projectDir, 'net', pageSha);
+  // records are project infrastructure: walk up from the page dir to the project
+  // root (a `plan/` directory marks it), then park them in bin/net/
+  let project = pageDir;
+  for (let i = 0; i < 3 && !fs.existsSync(path.join(project, 'plan')); i++) {
+    const up = path.dirname(project);
+    if (up === project) break;
+    project = up;
+  }
+  const dir = path.join(project, 'bin', 'net', pageSha);
   const ctx = { mode, dir, pageSha, strict, misses: [], redactions: 0, tooLarge: [], nonBody: [],
     total: 0, count: 0, keys: new Set(), pending: [], error: null, capExceeded: false,
     t0: Date.now() }; // miss timestamps are run-relative seconds, not wallclock

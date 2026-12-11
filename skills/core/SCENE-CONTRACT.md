@@ -47,5 +47,5 @@ paths are a documented false-negative (same precision policy as `style lint`).
 ```
 board approved -> astalene compile <dir> -> author scenes/<id>/index.html
   -> astalene check / astalene lint -> scene-build -> per-scene sheet review
-  -> combined look packet -> fresh critic -> verdict -> approve
+  -> combined look packet -> the human reviews and approves
 ```

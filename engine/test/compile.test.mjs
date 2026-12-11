@@ -10,12 +10,13 @@ import os from 'node:os';
 import path from 'node:path';
 import * as XLSXns from 'xlsx';
 import { assertEnvelope, hasCode, codesOf, ROOT_DIR } from './helpers.mjs';
+const ensureLayout = d => { for (const sub of ['plan', 'plan/json', 'plan/style', 'plan/packets', 'finish', 'finish/json', 'bin', 'scenes']) fs.mkdirSync(path.join(d, sub), { recursive: true }); return d; };
 
 const XLSX = XLSXns.default ?? XLSXns;
 const BIN = path.join(ROOT_DIR, 'bin', 'astalene.mjs');
 const ENGINE = path.join(ROOT_DIR, 'engine');
 const FIXTURE = path.join(ROOT_DIR, 'examples', 'fixture-compile');
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'vc-compile-'));
+const tmp = () => ensureLayout(fs.mkdtempSync(path.join(os.tmpdir(), 'vc-compile-')));
 const fresh = () => { const d = tmp(); fs.cpSync(FIXTURE, d, { recursive: true }); return d; };
 const run = (d, flags = []) => spawnSync(process.execPath, [BIN, 'compile', d, ...flags],
   { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
@@ -41,15 +42,15 @@ const ROWS = [
 const writeBoard = (d, rows) => {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'board');
-  XLSX.writeFile(wb, path.join(d, 'board.xlsx'));
-  const r = spawnSync(process.execPath, [path.join(ENGINE, 'board-import.mjs'), path.join(d, 'board.xlsx'), d],
+  XLSX.writeFile(wb, path.join(d, 'plan/board.xlsx'));
+  const r = spawnSync(process.execPath, [path.join(ENGINE, 'board-import.mjs'), path.join(d, 'plan/board.xlsx'), d],
     { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
 };
 // overlap boards are refused by board-import (doctrine), so compile's own
 // arithmetic is tested against a hand-written board.json fixture.
-const writeBoardJson = (d, sections) => put(path.join(d, 'board.json'), {
-  generated_from: 'board.xlsx', note: 'GENERATED (test fixture)', sections,
+const writeBoardJson = (d, sections) => put(path.join(d, 'plan/json/board.json'), {
+  generated_from: 'plan/board.xlsx', note: 'GENERATED (test fixture)', sections,
 });
 
 test('FR-9 happy path: 4 scaffolds + manifest + IR scenes[], board_sha256 pinned', () => {
@@ -68,15 +69,15 @@ test('FR-9 happy path: 4 scaffolds + manifest + IR scenes[], board_sha256 pinned
     assert.match(page, new RegExp(`<!-- ${id}: SCAFFOLD`));
     assert.match(page, /window\.DURATION = /);
   }
-  const m = read(path.join(d, 'sections-manifest.json'));
-  assert.equal(m.board_sha256, hash(path.join(d, 'board.json')));
+  const m = read(path.join(d, 'plan/json/sections-manifest.json'));
+  assert.equal(m.board_sha256, hash(path.join(d, 'plan/json/board.json')));
   assert.equal(m.fps, 30);
   assert.deepEqual(m.sections.map(s => s.id), ['s1', 's2', 's3', 's4']);
   assert.deepEqual(m.sections[1].motion, ['highlight sweep']); // verbatim from board.json
-  const scenes = read(path.join(d, 'timeline.json')).scenes;
+  const scenes = read(path.join(d, 'plan/json/timeline.json')).scenes;
   assert.deepEqual(scenes.map(s => s.id), ['s1', 's2', 's3', 's4']);
   assert.deepEqual(scenes[1], { id: 's2', page: 'scenes/s2/index.html', duration: 3,
-    path: 'out/scenes/s2.mp4', reason: 'hold: hero moment', transition: { type: 'cut' } });
+    path: 'scenes/s2/render.mp4', reason: 'hold: hero moment', transition: { type: 'cut' } });
   assert.equal(scenes[2].duration, 3.5);
 });
 
@@ -114,7 +115,7 @@ test('--verify detects drift; --dry-run writes nothing and prints the planned tr
   assert.deepEqual(snapshot(d), before);
 
   assert.equal(run(d, ['--verify', '--json']).status, 0);
-  const mPath = path.join(d, 'sections-manifest.json');
+  const mPath = path.join(d, 'plan/json/sections-manifest.json');
   const m = read(mPath); m.sections[0].text = 'DRIFTED TEXT'; put(mPath, m);
   const drifted = run(d, ['--verify', '--json']);
   assert.equal(drifted.status, 1);
@@ -170,13 +171,13 @@ test('stale chain: re-imported board without recompile refuses scene-build with 
   assert.equal(run(d, ['--json']).status, 0);
   const rows = ROWS.map(r => r.map(v => String(v) === 'hook line' ? 'CHANGED HOOK' : v));
   writeBoard(d, rows);
-  assert.notEqual(read(path.join(d, 'sections-manifest.json')).board_sha256, hash(path.join(d, 'board.json')));
+  assert.notEqual(read(path.join(d, 'plan/json/sections-manifest.json')).board_sha256, hash(path.join(d, 'plan/json/board.json')));
   const r = spawnSync(process.execPath, [path.join(ENGINE, 'scene-build.mjs'), d, 'draft', '--json'],
     { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
   assert.equal(r.status, 1);
   const env = assertEnvelope(r.stdout, 'stale manifest');
   assert.equal(hasCode(env, 'compile.stale-manifest', 'error'), true);
-  assert.equal(fs.existsSync(path.join(d, 'out', 'scenes')), false, 'no render may start on a stale manifest');
+  assert.equal(fs.existsSync(path.join(d, 'finish', 'scenes')), false, 'no render may start on a stale manifest');
 });
 
 test('dispatcher usage error is honest', () => {

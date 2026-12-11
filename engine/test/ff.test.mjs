@@ -11,8 +11,8 @@ import { ROOT_DIR } from './helpers.mjs';
 
 const hasFF = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' }).status === 0
   && spawnSync('ffprobe', ['-version'], { encoding: 'utf8' }).status === 0;
-const fixture = path.join(ROOT_DIR, 'examples/fixture/out/video.mp4');
-const fixtureAudio = path.join(ROOT_DIR, 'examples/fixture/out/video-audio.mp4');
+const fixture = path.join(ROOT_DIR, 'examples/fixture/finish/video.mp4');
+const fixtureAudio = path.join(ROOT_DIR, 'examples/fixture/finish/video-audio.mp4');
 
 test('sh: returns code, combined out, stdout and stderr', () => {
   const r = sh(process.execPath, ['-e', 'process.stdout.write("out"); process.stderr.write("err")']);

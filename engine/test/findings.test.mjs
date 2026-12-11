@@ -71,6 +71,6 @@ test('emit: --json and text render the SAME finding list; text carries [code] an
 });
 
 test('projectFromPath: walks up to the nearest timeline.json project name', () => {
-  assert.equal(projectFromPath(path.join(ROOT_DIR, 'examples/fixture/out/video.mp4')), 'fixture');
+  assert.equal(projectFromPath(path.join(ROOT_DIR, 'examples/fixture/finish/video.mp4')), 'fixture');
   assert.equal(projectFromPath(path.join(ROOT_DIR, 'examples/fixture-hf/out/video.mp4')), 'fixture-hf');
 });

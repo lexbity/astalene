@@ -12,7 +12,7 @@ import { assertEnvelope, hasCode, ROOT_DIR } from './helpers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CHECK = path.join(HERE, '..', 'check.mjs');
-const fixture = path.join(ROOT_DIR, 'examples/fixture/index.html');
+const fixture = path.join(ROOT_DIR, 'examples/fixture/scenes/index.html');
 const chrome = [process.env.AST_CHROME, '/usr/sbin/chromium', '/usr/bin/chromium'].find(p => p && fs.existsSync(p));
 const run = args => spawnSync(process.execPath, [CHECK, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 
@@ -30,7 +30,8 @@ test('check --json on the fixture: no errors, check.order info, valid envelope',
 test('check --json catches a wall-clock call as check.source-nondeterministic', t => {
   if (!chrome) return t.skip('chromium not available');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vc-check-json-'));
-  const page = path.join(dir, 'index.html');
+  fs.mkdirSync(path.join(dir, 'scenes'), { recursive: true });
+  const page = path.join(dir, 'scenes', 'index.html');
   fs.writeFileSync(page, `<!doctype html><html><body><div id="stage"></div><script>
 window.DURATION = 1; window.FPS = 30;
 window.seek = t => { document.getElementById('stage').textContent = String(Math.random()); };
@@ -44,7 +45,7 @@ test('check human text still prints the prover OK / order lines', t => {
   if (!chrome) return t.skip('chromium not available');
   const r = run([fixture]);
   assert.equal(r.status, 0, r.stderr + r.stdout);
-  assert.match(r.stdout, /check examples\/fixture\/index\.html \(seed 7\)/);
+  assert.match(r.stdout, /check examples\/fixture\/scenes\/index\.html \(seed 7\)/);
   assert.match(r.stdout, /probes identical across 5 render orders/);
   assert.match(r.stdout, /deterministic: pure seek\(t\)/);
   assert.match(r.stdout, /^OK$/m);
