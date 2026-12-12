@@ -1,0 +1,9 @@
+{
+  "name": "captions",
+  "status": "draft",
+  "pilots": [],
+  "description": "Caption craft: reading speed, line limits, timing floors, safe zones, split quality, glyph safety, burn-vs-sidecar.",
+  "rubric_source": "skills/create/captions/EVALS.md",
+  "notes": "Doctrine present; rubric fires into gate packets; proven needs a pilot film through the full gated loop.",
+  "updated": "2026-12-12"
+}

@@ -155,7 +155,7 @@ fi
 
 # --- S10: pack status data + rubric plumbing + docs parity ---
 n=$(ls skills/create/*/STATUS.json 2>/dev/null | wc -l)
-[ "$n" -ge 9 ] && ok "nine genre-pack STATUS.json files present ($n)" || bad "genre-pack status files missing ($n)"
+[ "$n" -ge 11 ] && ok "eleven genre-pack STATUS.json files present ($n)" || bad "genre-pack status files missing ($n)"
 if test -f schemas/pack-status.schema.json && test -f skills/create/explainer/EVALS.md && test -f skills/create/vertical/EVALS.md; then
   ok "pack status schema + explainer/vertical rubrics present"
 else

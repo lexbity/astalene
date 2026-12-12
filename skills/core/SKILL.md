@@ -176,7 +176,8 @@ python3 engine/synth-music.py --out audio.wav --bpm 96 --bars 8 --key Am --style
   ±1 LU) — the master path runs it automatically; drafts may use the single-pass mux.
 - Master target is **-14 LUFS / TP -1.5 / LRA 11** (probe verifies).
 - SFX at measured onsets, not guesses (beat grid: beats = `t * bpm / 60`).
-- VO/TTS (later phase): word timings feed `M.track` cues so text lands on words.
+- VO (later phase): record real narration (no TTS in-process); word timings via
+  `engine/transcribe.py` or filmcraft `sequence.transcribe` feed `M.track` cues so text lands on words.
 
 ## filmcraft handoff (delivery path b)
 

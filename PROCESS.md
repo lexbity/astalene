@@ -164,7 +164,8 @@ the .fcproj — filmcraft is the multi-asset preview surface and the finishing t
 - **animation fundamentals** — `skills/create/animation-fundamentals` (twelve principles
   as engineering rules + easing vocabulary + shot composition)
 - **data-viz** — `skills/create/dataviz` + block starter set (assets/blocks/STARTER.md)
-- **explainer** — planned: local TTS + word timings → M.track cues (explainroo patterns, MIT)
+- **explainer** — planned: recorded VO + local-STT word timings (`engine/transcribe.py`) →
+  M.track cues (explainroo patterns, MIT; narration is real speech — the platform has no TTS)
 - **edit (footage)** — backend `assembly` for programmatic concat; **filmcraft editing**
   (`skills/backends/filmcraft`) for human-scale cuts: trim/ripple/roll, transitions,
   audio rides, multicam, color, QC loop, loudness-targeted export + interchange.
@@ -175,6 +176,10 @@ the .fcproj — filmcraft is the multi-asset preview surface and the finishing t
   `skills/backends/soundcraft`)
 - **attention pacing** — `skills/create/attention-pacing` (board-first rhythm planning,
   neural adaptation, directed attention, genre signal, platform economics)
+- **captions** — `skills/create/captions` (reading speed, line limits, timing floors,
+  safe zones, split quality, glyph safety, burn-vs-sidecar)
+- **color grading** — `skills/create/color-grading` (grade-as-emphasis,
+  correct→match→look, look-library adoption, intensity by genre, log handling)
 
 ## Local generation (ComfyUI — all media types)
 
@@ -228,7 +233,7 @@ agents: coding-agent support matrix (config/agents.mjs registry: zcode, claude-c
 doctor: check ids + statuses + per-distro fixes (--json = the machine contract; setup
         auto-fixes the node/python layer only - system packages stay advisory)
 engine/: seek-render.mjs  stills.mjs  contact-sheet.mjs  probe.mjs  check.mjs  qc-motion.mjs
-         onsets.py  comfy.mjs  gates.mjs  gates-lib.mjs  board-import.mjs  assemble-plan.mjs
+         onsets.py  transcribe.py (local whisper STT -> words.json; recorded VO)  comfy.mjs  gates.mjs  gates-lib.mjs  board-import.mjs  assemble-plan.mjs
          init.mjs  setup.mjs  workspace.mjs  agents.mjs  brand.mjs  style-adopt.mjs
          style-stubs.mjs  edit-resolve.mjs  filmcraft-assemble.mjs  compile.mjs  net.mjs
          synth-music.py  mix-audio.py  motion-kit.js
@@ -249,7 +254,8 @@ scene.* compile.* assemble.* edit.* pack.* pick.* lock.* ledger.*`
 Genre packs declare `skills/create/<pack>/STATUS.json` (proven/pilot/draft); `EVALS.md`
 `### rubric` checkboxes flow into packets as `rubric.*` checklist items (kind `rubric`).
 `scripts/docs-parity.sh` checks the verb/code surface (NFR-12). Explicit absences:
-no dashboards, no engine-side ASR/TTS, no agent-judge protocol (removed in v5 — the
+no dashboards, no engine-side TTS (narration is real speech; transcription is local
+ASR via `engine/transcribe.py` or filmcraft `sequence.transcribe`), no agent-judge protocol (removed in v5 — the
 human is the judge; machine QC instruments are findings, not verdicts),
 no multi-host locking, no automated dip-based music selection, no transition
 generation, no color-management expansion (no ACES/HDR engine rendering; grading

@@ -51,6 +51,32 @@ Pops/impacts at type-on moments AND at detected bed onsets — they should coinc
 (`engine/onsets.py`). Risers end exactly at hard cuts or hero reveals. Ambience sits
 −18 to −24 LUFS under the mix; effects peak ≤ −8 dBTP. Master: −14 LUFS.
 
+## Music usage doctrine (selection, transitions, running dry)
+
+Choosing and placing music is a different craft from composing it. The rules that
+decide whether a bed helps or hurts:
+
+- **The conveyance rule**: music must carry something the picture does not already
+  say — subtext, tone, expectation. A cue that duplicates the on-screen mood is
+  noise with a melody. Before adding music, name what it conveys that the visuals
+  don't; if you can't, run dry.
+- **Transitional music is a segue, not a bed**: short (≤ 20–30 s), placed to tell
+  the brain a switch is coming — chapter changes, act turns, topic shifts. It
+  provides context and momentum, then gets out of the way.
+- **When to run dry**: dense dialogue and information-heavy stretches (a constant
+  bed makes honest content feel like an ad); after a hard emotional beat (let the
+  room tone hold it — sound-design's designed silence); before a drop (the silence
+  IS the build-up). Dry sections make the next cue land harder.
+- **Music-led genres are the exception**: weddings, travel, montage, music video —
+  there the music IS the structure (cuts on beats and phrases, `audio.sync: beat`).
+  The conveyance rule still applies: the track must say what the footage can't.
+- **End on resolution**: a bed ends on a resolved bar, never mid-phrase —
+  `music_fit.py` bar-editing and the button ending exist for exactly this;
+  soundcraft rides handle it when the cut demands it.
+- **Audience memory beats taste**: pick the track your VIEWER already resonates
+  with (the style they hear in their head for this genre), not the one you
+  personally like — same semiotics rule as sound-design.
+
 ## The cue list — sound design is pre-production 
 
 Sound design and music are specified AT THE BOARD, synced to the footage — never a

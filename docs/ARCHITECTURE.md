@@ -206,4 +206,4 @@ It writes a plan; the agent executes the plan over MCP and writes an observed re
 - Long videos scale through `scenes[]`: per-scene intermediates, then assembly in filmcraft.
 - Render time is dominated by Chromium frame capture and ffmpeg encoding, not by the CLI.
 - The coarse project lock serializes gate mutations; adjust it with `--lock-timeout`.
-- Explicit absences: no dashboards, no engine-side ASR/TTS, no transition generation, no color-management expansion.
+- Explicit absences: no dashboards, no engine-side TTS (recorded narration; local ASR via engine/transcribe.py), no transition generation, no color-management expansion.
