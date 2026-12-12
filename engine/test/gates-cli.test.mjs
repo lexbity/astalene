@@ -15,15 +15,9 @@ import * as G from '../gates-lib.mjs';
 
 const XLSX = XLSXns.default ?? XLSXns;
 const ENGINE = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(ENGINE, '..', '..');
 const GATES = path.join(ENGINE, '..', 'gates.mjs');
-const BIN = path.join(ROOT, 'bin', 'astalene.mjs');
 const IMPORT = path.join(ENGINE, '..', 'board-import.mjs');
 const run = (dir, ...args) => spawnSync(process.execPath, [GATES, dir, ...args], { encoding: 'utf8' });
-// verdicts are non-tty in tests: --attest is the honest agent path
-const verdict = (dir, s, packet, decision, extra = []) =>
-  run(dir, 'verdict', s, '--packet', packet, decision === 'ship' ? '--ship' : '--rework',
-    '--attest', 'fresh critic judged the packet', ...extra);
 
 // a minimal but *real* v0.3 project: filled brief, two concepts, matched board pair
 function makeProject() {
@@ -272,24 +266,7 @@ test('gen-pick: ComfyUI candidate picks enter the ledger with provenance', () =>
 /* ---- S2: approve coupling, lock, durability ---- */
 
 // a project ready for `request look`, with fresh critic evidence but no packet yet
-function lookInputs() {
-  const d = makeProject();
-  assert.equal(run(d, 'request', 'brief').status, 0);
-  assert.equal(run(d, 'approve', 'brief', '--attest', 'yes').status, 0);
-  assert.equal(run(d, 'request', 'concept').status, 0);
-  assert.equal(run(d, 'approve', 'concept', '--attest', 'picked A', '--pick', 'a-terminal').status, 0);
-  assert.equal(run(d, 'request', 'board').status, 0);
-  assert.equal(run(d, 'approve', 'board', '--attest', 'board ok').status, 0);
-  fs.writeFileSync(path.join(d, 'finish', 'draft.mp4'), 'synthetic draft');
-  return d;
-}
-function lookReady() {
-  const d = lookInputs();
-  assert.equal(run(d, 'request', 'look').status, 0);
-  return d;
-}
 const ledger = d => fs.readFileSync(path.join(d, 'plan/json/gates.log.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
-const packet = (d, name) => JSON.parse(fs.readFileSync(path.join(d, 'plan/packets', name, 'packet.json'), 'utf8'));
 
 
 

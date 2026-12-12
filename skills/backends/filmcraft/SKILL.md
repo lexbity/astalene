@@ -68,10 +68,23 @@ music ducking: keyframed volume on the music clip under VO (or do the mix in
 `synth-music.py`/`mix-audio.py` and keep the NLE mix simple). Masters: `mix-audio.py`
 two-pass −14 LUFS.
 
-### Color
-Sequence working space: `sequence.colorSettings {workingSpace: rec709|rec2100-pq|...}` ·
-`lut.import` + per-clip LUTs · `lumetri.exportCube` to round-trip a grade. Our pipeline
-tag: BT.709 in, BT.709 out — probe.mjs asserts the tag on exports.
+### Color → Finishing (the order never changes)
+Correct first, match second, look last — on the footage, never on captions/graphics.
+1. **Working space**: `sequence.colorSettings {workingSpace: rec709|rec2100-pq|...}`.
+   Our delivery contract is BT.709 in, BT.709 out — probe.mjs asserts the tag on exports.
+   There is no engine-side colour management and none is needed: the NLE is the colour
+   surface.
+2. **Correct per clip** (exposure/WB via Lumetri params; `sequence_inspect` shows effect
+   values), then **match shots** to a hero clip, comparing stills from `render_preview`.
+3. **Look**: adopt a look from the library (`astalene look list|build|adopt` — the .cube
+   lands inside the project with a pinned hash), apply with `lut.import {path}` on the
+   clips it should tint. Intensity is baked at build time (`astalene look build
+   --intensity`), not dialed in the NLE, so the look stays reproducible. Genre starting
+   points: corporate/interview 0.4–0.6 intensity, social/brand 0.7–0.85, music video up
+   to 1.0. `lumetri.exportCube` round-trips a hand-tuned grade back out.
+4. **Verify the grade like every other change**: grab before/after stills at the same
+   timestamps, probe the export (BT.709 tag + loudness), and take the look through the
+   gate — a grade change after the look gate means re-render, re-sheet, re-approve.
 
 ### QC + review (the loop)
 After every structural edit: `sequence_inspect` (durations/overlaps/gaps) →

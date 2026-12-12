@@ -1,99 +1,111 @@
 # Contributing
 
-**Audience:** developers sending changes to astalene
-**Purpose:** get you from clone to a mergeable pull request without breaking the gates
-**Prerequisites:** Node.js ≥22, git, and a GitHub account for issues and pull requests
+**Audience:** developers sending changes to astalene.
+**Purpose:** set up a dev environment, follow the house style, and pass the review gates.
+**Prerequisites:** Node.js ≥22, npm, git; ffmpeg and Chromium for the full test suite.
 
-## Before you start
-
-- Read [`../AGENTS.md`](../AGENTS.md) for repository conventions.
-- Skim [`ARCHITECTURE.md`](ARCHITECTURE.md) so you know which component owns what.
-- For anything non-trivial, open an issue first and describe the problem, not only the patch.
-
-## Development setup
+## Dev setup
 
 ```bash
 git clone https://github.com/lexbity/astalene.git
 cd astalene
-npm i
-node config/env-doctor.mjs
-node bin/astalene.mjs setup
+npm ci                       # exact lockfile install
+node config/env-doctor.mjs   # required checks should be green
 npm test
+npm run lint
 ```
 
-The doctor is the dependency graph. Fix `miss` and `fail` rows before blaming the tests. `[ASSUMED]` Linux is the supported development target; macOS and Windows paths exist in the doctor but are not release-tested.
+Use `npm i` when you intentionally change dependencies; use `npm ci` otherwise.
 
 ## Branching and commits
 
-`[ASSUMED]` Trunk-based development: `main` stays releasable, larger changes live on short-lived feature branches, and merges land through a pull request. The repository currently has one long-running branch (`processcleanup`) alongside `main`, so feature branches are the practiced exception, not the rule.
+- `main` is the trunk. Create a short-lived branch per change and open a pull request. [ASSUMED]
+- Write commit messages in Conventional Commits form, for example `fix(gates): refuse approve without a staged packet`. [ASSUMED]
+- Keep one logical change per pull request.
 
-Commit messages in the history are short, lowercase, imperative summaries with a semicolon when they touch several things:
-
-```text
-compile: board -> scaffolds, manifest and IR merge by id
-```
-
-No commit convention is enforced yet. `[TODO: decide whether to adopt Conventional Commits]` Until then, keep one logical change per commit and explain *why* in the body when the reason is not obvious.
+The project follows SemVer for releases and Keep a Changelog for history.
+Add user-visible changes under `Unreleased` in [CHANGELOG.md](../CHANGELOG.md).
 
 ## Code style
 
-- ESLint carries bug-class rules only. There is no prettier and no stylistic lint.
-- Match the surrounding code: dense, hand-formatted, no padded tables in source.
-- Comments explain WHY, in one or two terse lines. Do not narrate what the code says.
-- Everything is ESM (`.mjs` or `"type": "module"`). Do not add CommonJS.
-- Runtime dependencies are pinned exactly. Adding one needs a reason and a schema or fixture that proves it is needed.
-- Generated files are never hand-edited: `board.json`, `cues.json`, `sections-manifest.json`, `gates.log.jsonl`, `packets/`, `net/`, `out/`.
+The house style is dense and hand-formatted. Match the surrounding code.
+
+- No prettier and no stylistic lint. ESLint enforces bug-class rules only (`eslint.config.js`).
+- Comments explain why, tersely. Do not narrate what the code already says.
+- Generated and vendored trees are lint-ignored: `projects/`, `dist/`, `artifacts/`, `docs/`, `**/vendor/**`, and `*.html` compositions.
+
+Run:
+
+```bash
+npm run lint
+```
+
+## Contracts that must not break
+
+| Contract | Rule |
+|---|---|
+| Doctor JSON (`config/env-doctor.mjs --json`) | Additive fields only; never rename an id |
+| Findings envelope (`schemas/findings.schema.json`) | Every instrument emits it on `--json`; exit 1 iff an `error` finding |
+| Timeline IR (`schemas/timeline.schema.json`) | Additive changes only; readers accept older versions |
+| Gate ledger events | Append-only; unknown valid events are ignored, corrupt lines fail loud |
+| MCP boundary | The engine never calls an MCP server; the agent executes |
 
 ## Adding an engine command
 
-A new command touches four surfaces, all four or none:
+A new command needs all four of these, or none (from `AGENTS.md`):
 
-1. A `case` in `bin/astalene.mjs`.
-2. A header comment line in the dispatcher describing the usage.
-3. A test under `engine/test/`.
-4. An entry in the command surface of [`../PROCESS.md`](../PROCESS.md).
+1. A dispatcher case in `bin/astalene.mjs`.
+2. A header comment line describing the command.
+3. A test in `engine/test/`.
+4. A command-surface entry in `PROCESS.md`.
 
-Also update [`CLI.md`](CLI.md) when the public surface changes. `scripts/docs-parity.sh` enforces that every verb appears in `README.md` or `PROCESS.md`, so removing a verb from both breaks CI.
+`scripts/docs-parity.sh` fails CI when a CLI verb is missing from `README.md` and `PROCESS.md`.
+
+## System-layer fixes
+
+Environment fixes are advisory: the doctor prints the command and the human runs it.
+Only the Node and Python layers may be automated in `engine/setup.mjs`.
+Never call `sudo` from a script.
 
 ## Pull request checklist
 
+Before you request review:
+
 - [ ] `npm test` passes.
 - [ ] `npm run lint` passes.
-- [ ] `bash scripts/gates.sh` passes (structural invariants).
-- [ ] `bash scripts/docs-parity.sh` passes (verbs, finding namespaces, explicit absences).
-- [ ] `node config/env-doctor.mjs` is green, or the PR documents the environment change.
-- [ ] Behavior changes carry a test; bug fixes carry a test that failed before the fix.
-- [ ] New or changed commands update `PROCESS.md`, and `CLI.md` when the surface changed.
-- [ ] No generated artifact is hand-edited.
-- [ ] No absolute host paths leak into plans or generated files.
-- [ ] Commits are scoped and the PR description says what changed and why.
+- [ ] `bash scripts/gates.sh` passes.
+- [ ] `bash scripts/docs-parity.sh` passes.
+- [ ] `node config/env-doctor.mjs --json` is green on required checks (or the gaps are explained).
+- [ ] New behavior has tests (see [TESTING.md](TESTING.md)).
+- [ ] User-visible changes update the docs and `CHANGELOG.md`.
+- [ ] A new CLI command updates `PROCESS.md` (and `README.md` when it belongs there).
 
 ## CI gates
 
-| Lane | Runs | Node |
+CI runs two lanes on every push and pull request (`.github/workflows/ci.yml`):
+
+| Lane | Node | What it runs |
 |---|---|---|
-| `lint-test` | `npm ci`, `npm run lint`, `npm test`, `bash scripts/gates.sh`, `bash scripts/docs-parity.sh` | 22 and 26 |
-| `smoke` | Chromium install, doctor on a clean machine, determinism prover, hyperframes lint, stills, draft render + probe + sheet, fixture-hf draft + probe, fixture sha256 baselines, gate dispatcher wiring | 26 |
+| `lint-test` | 22 and 26 | `npm run lint`, `npm test`, `scripts/gates.sh`, `scripts/docs-parity.sh` |
+| `smoke` | 26 | Doctor on a clean machine, determinism prover, hyperframes lint, stills, a real render with probe and sheet, fixture baselines, gate dispatcher wiring |
 
-Masters are deliberately not rendered in CI: they take minutes and the project is local-first. The smoke lane is the cheap integration proof, not a quality gate. Details: [`TESTING.md`](TESTING.md).
+A pull request must pass both lanes.
 
-## Bug reports
+## Reporting bugs and requesting features
 
-Include:
+Open an issue at <https://github.com/lexbity/astalene/issues>.
+For a bug, include:
 
+- the exact command and the project shape (a fixture is ideal),
 - what you expected and what happened,
-- the exact command,
-- the output, or the findings envelope when the tool supports `--json`,
-- `node config/env-doctor.mjs --json` when the problem looks environmental,
-- your OS and Node version,
-- a minimal project or fixture when you can share one.
+- the finding codes or the JSON envelope output,
+- `node config/env-doctor.mjs --json` when the environment may matter,
+- your OS and Node.js version.
 
-## Feature requests
+Do not attach private media. Reduce the problem to a fixture first.
 
-Describe the creative or operational job you are trying to do. A concrete workflow ("cut a 60 s interview to a 30 s vertical short with captions") is more useful than a proposed flag name.
+For a feature request, describe the problem before the solution: what are you trying to make, and what blocks it?
 
-## License and contribution model
+## Community
 
-astalene is Apache-2.0. By submitting a contribution you license it under the same terms (Apache-2.0 §5). `[TODO: decide whether to require a DCO sign-off or a CLA]`
-
-A code of conduct is not published yet. `[TODO: add one before the project opens to outside contributors]`
+Participation is covered by [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md).

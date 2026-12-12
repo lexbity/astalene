@@ -173,7 +173,7 @@ export function buildPlan(projectDir, mode, { netMode = 'off' } = {}) {
         '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-shortest', '-movflags', '+faststart', out + '.a.mp4'] });
   }
   if (mode === 'master' && !multi && tl.backend !== 'assembly') {
-    const expect = `width:${fmt.width ?? 1920},height:${fmt.height ?? 1080},fps:${fps},dur:${fmt.duration ?? 16},faststart:yes${mix ? ',audio:yes,lufs:-14' : ''}`;
+    const expect = `width:${fmt.width ?? 1920},height:${fmt.height ?? 1080},fps:${fps},dur:${fmt.duration ?? 16},faststart:yes${mix ? ',audio:yes,lufs:-14±1' : ''}`;
     steps.push({ id: 'probe:master', tool: 'probe', cwd: dir, argv: [NODE, path.join(ENGINE, 'probe.mjs'), out, '--expect', expect], expect: { grammar: expect } });
     steps.push({ id: 'motion:master', tool: 'motion', cwd: dir, argv: [NODE, path.join(ENGINE, 'qc-motion.mjs'), out] });
   }

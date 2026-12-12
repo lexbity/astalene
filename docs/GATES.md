@@ -1,123 +1,117 @@
-# Review gates
+# Gates
 
-**Audience:** creators approving work, and agents requesting it
-**Purpose:** explain the human-gate protocol, the ledger, and the exact commands
-**Prerequisites:** a project with a `plan/timeline.json` ([`GETTING_STARTED.md`](GETTING_STARTED.md))
+**Audience:** creators approving work and agents preparing reviews.
+**Purpose:** how review, approval, and the append-only ledger work.
+**Prerequisites:** a project with `plan/json/timeline.json` (see [GETTING_STARTED.md](GETTING_STARTED.md)).
 
-## What a gate is
+## The five stages
 
-A **gate** is a checkpoint that must pass before the next production stage. A **human gate** needs a person's approval, recorded in the ledger. Automated pass/fail checks are **structural checks** (`lint`, `check`, `scripts/gates.sh`), not gates in this sense.
+| Stage | What the human judges | Pins recorded at approval |
+|---|---|---|
+| `brief` | Goal, audience, CTA | `plan/brief.md` |
+| `concept` | One mechanism, chosen from the drafted options | `plan/concepts.md` plus the structured pick |
+| `board` | The planning spreadsheet | `plan/board.xlsx` and `plan/json/board.json` |
+| `look` | The draft render and the composition that produced it | `bin/draft.mp4`, `scenes/index.html`, `plan/json/board.json` |
+| `final` | The delivered master | `finish/video.mp4` |
 
-The five stages, in order: `brief`, `concept`, `board`, `look`, `final`.
-
-A gate is an event, not a state. Nothing is overwritten: requests, rejections, re-approvals and generation picks all stay in the ledger, and current state is derived from the latest event per stage.
-
-The judge is the human. The platform's job is to make evidence cheap — packets carry machine findings (probe, motion QC, cue verification, assembly check) and doctrine prompts, never a machine verdict. The agent-judge protocol was removed in v5: a judge sketched by the same author as the work judges inside its own framing.
+A gate is an event, not a state.
+The request, reject, and re-approve trail is the authorship record, and derived state comes from replaying the ledger.
 
 ## The ledger
 
-`plan/gates.log.jsonl` holds one JSON event per line. Appends are `write → fsync → close`, and the CLI answers only after the file is closed, so the record survives a crash or `kill -9` right after a command returns.
+The ledger is `plan/json/gates.log.jsonl`, one JSON event per line, appended with fsync durability.
+Nothing is ever overwritten.
 
-| Event | Written by | Meaning |
-|---|---|---|
-| `request` | `gates request <stage>` | A packet was staged for review. |
-| `approve` | `gates approve <stage>` | The human approved a packet; its artifacts are pinned. |
-| `reject` | `gates reject <stage>` | The human sent it back with a note. |
-| `gen-pick` | `gates pick` | The human chose among generated candidates. |
+Event fields:
 
-Events carry `stage`, `at`, `by`, `origin`, `packet`, `pins`, `note`. Ledgers written before v4 may contain `verdict` events and `verdict_override` notes; those still parse (they color nothing) but no command writes them.
-
-A corrupt JSON line fails loudly as `ledger.corrupt-line` with its line number; repair it by hand, never skip it. Unknown but valid event kinds are ignored by the derived state.
-
-## Packets
-
-`gates request <stage>` builds `plan/packets/<stage>-NNN/`:
-
-- a contact sheet or stills of what is being reviewed,
-- a diff against the previous review,
-- the probe report (final),
-- a checklist of what the human must check, mixing derived findings with doctrine prompts,
-- `packet.json`, which hashes everything the packet names.
-
-Approving binds the packet. If a staged artifact or the packet changes afterwards, approval is refused.
-
-## Pins
-
-An approval binds **pins**: the exact artifact set for that stage, by sha256.
-
-| Stage | Pins |
+| Field | Meaning |
 |---|---|
-| `brief` | `plan/brief.md` |
-| `concept` | `plan/concepts.md` |
-| `board` | `plan/board.xlsx`, `plan/board.json` |
-| `look` | `finish/draft.mp4`, `index.html`, `plan/board.json` |
-| `final` | the IR-declared master (default `finish/video.mp4`) |
+| `event` | `request`, `approve`, `reject`, `gen-pick`, or `verdict` (legacy annotation) |
+| `stage` | The gate stage, for stage events |
+| `at` | Timestamp |
+| `by` | Actor name |
+| `origin` | `tty`, `agent-attested`, `migrated`, or another recorded provenance |
+| `packet`, `packet_hash` | The reviewed packet and its hash |
+| `pins` | Artifact roles, paths, and sha256 hashes bound by the approval |
+| `pick` | The concept slug chosen at the concept gate |
+| `batch`, `picked` | ComfyUI candidate batch and picked ids |
+| `note` | Human feedback or attestation text |
 
-`gates require <stage>` walks the whole upstream chain and re-verifies every pin. It also re-checks that `board.json` still matches `board.xlsx`. Editing the composition after look approval re-gates it, by design.
+Unknown valid events are ignored.
+A corrupt JSON line fails loud with `ledger.corrupt-line`; it is never skipped silently.
 
-## Approving
+## Review packets
 
-```mermaid
-stateDiagram-v2
-  [*] --> Pending
-  Pending --> Requested: gates request
-  Requested --> Rejected: gates reject
-  Rejected --> Requested: revise, then request again
-  Requested --> Approved: gates approve
-  Approved --> [*]
-```
+`astalene gates <dir> request <stage>` builds a packet at `plan/packets/<stage>-NNN/`.
+A packet carries:
 
-The packet prints a checklist — machine findings and doctrine prompts. Play the draft or master, glance the sheet, then approve in your own terminal. Reject with a note when it is wrong: the note is the feedback the next packet answers.
+- the review sheet,
+- a diff against the previous review,
+- the probe report,
+- a checklist of what the human must check.
+
+The checklist combines derived machine findings with doctrine prompts.
+It is evidence and reminders, never a machine verdict.
+
+Approval binds the packet.
+Tampering with staged artifacts or the packet refuses approval.
 
 ## Provenance
 
-Interactive acts run in the human's terminal and record `origin: tty`. Agents run non-interactively, so an agent may only **attest** what the human said:
+| Origin | How it is recorded |
+|---|---|
+| `tty` | The human runs `approve` or `reject` in their own terminal; a confirm prompt is shown |
+| `agent-attested` | An agent runs `--attest "what the human said"`; recorded second-hand and visible in status |
+| `migrated` | Imported from a legacy `timeline.json gates[]` ledger |
 
-```bash
-gates <dir> approve <stage> --packet <name> --attest "what the human said"
-```
-
-That records `origin: agent-attested`, second-hand and visible in `status`. Non-interactive approval without `--attest` is refused. `--by` or `AST_SESSION_ID` (falling back to `OPENCODE_SESSION_ID`, then the process id) names the actor.
-
-`tty` is evidence, not cryptography: it raises the cost of lying past the honest path.
-
-## Concurrency and durability
-
-All mutating gate operations (`request`, `approve`, `reject`, `pick`, `migrate`) hold `.astalene-lock/` in the project directory.
-
-- The lock is a `mkdir` atomic; `holder.json` records `{pid, cmd, at}`.
-- Waiters poll every 100 ms, up to `--lock-timeout` (default 120 s), then fail with `lock.busy` naming the holder.
-- A lock whose holder pid is dead and which is older than 60 s is stolen with a printed warning.
-- An orphaned lock directory with no holder record is stolen after 60 s.
-- Locks are advisory and local-filesystem only. There is no multi-host locking.
+An agent may only attest.
+A non-interactive approval without `--attest` is refused, so the dishonest path does not exist.
+Interactive tty evidence raises the cost of lying; it is not cryptography.
 
 ## Commands
 
-| Command | Flags | Purpose |
+| Command | Who runs it | What it does |
 |---|---|---|
-| `gates <dir> status` | | Derived state per stage, provenance, pick. |
-| `gates <dir> request <stage>` | | Stage a packet and print its checklist. |
-| `gates <dir> approve <stage>` | `--packet <name>`, `--pick <slug>`, `--note`, `--attest`, `--by` | The human act; pins the packet. |
-| `gates <dir> reject <stage>` | `--note "why"`, `--packet <name>`, `--attest` | Send it back with feedback. |
-| `gates <dir> require <stage>` | | Verify the upstream chain and every pin. |
-| `gates <dir> pick` | `--batch <id>`, `--picked <id1,id2>`, `--note` | Record the human's choice among generated candidates. |
-| `gates <dir> migrate` | | Convert a v1 `timeline.json` `gates[]` ledger, one shot. |
+| `gates <dir> status` | Anyone | Prints derived state and provenance |
+| `gates <dir> request <stage>` | Agent | Builds the packet and stages the request |
+| `gates <dir> approve <stage> [--packet <name>] [--pick <slug>] [--note "..."]` | Human | Records the approval; the concept gate requires `--pick` |
+| `gates <dir> reject <stage> --note "why" [--packet <name>]` | Human | Records feedback that drives the revision |
+| `gates <dir> require <stage>` | Agent or human | Walks the upstream chain and re-verifies pins |
+| `gates <dir> pick --batch <id> --picked <id1,id2> [--note "..."]` | Human | Records ComfyUI candidate picks |
+| `gates <dir> migrate` | Anyone | Imports a legacy `timeline.json gates[]` ledger |
 
-`concept` approval also requires `--pick <slug>`.
+Common flags:
 
-## Reading status
+| Flag | Meaning |
+|---|---|
+| `--packet <name>` | Target a specific staged packet |
+| `--pick <slug>` | The chosen concept (required for concept approval) |
+| `--note "..."` | Human feedback, stored on the event |
+| `--attest "..."` | The agent's record of what the human said |
+| `--by <name>` | Actor name |
+| `--lock-timeout <ms>` | Project lock wait, default 120000 |
 
-```text
-status: <project> — ledger plan/gates.log.jsonl
-  ✓ brief    approve  2026-01-01T00:00:00Z  you·tty
-  ▸ concept  staged concept-001 - awaiting human
-  · board    pending
-```
+## `require` and the chain
 
-`astalene status <dir>` adds cues, style, assembly, net, pack and adoption sections. `--json` returns the same data as findings.
+`astalene gates require <stage>` does three things:
 
-## Related
+1. Walks the whole upstream chain and refuses if an earlier stage is not approved.
+2. Re-verifies every pin: a changed artifact is drift and blocks.
+3. Re-checks that `board.json` matches `board.xlsx`.
 
-- [`CLI.md`](CLI.md) — the rest of the command surface.
-- [`../PROCESS.md`](../PROCESS.md) — where gates sit in the production spine.
-- [`../skills/core/SKILL.md`](../skills/core/SKILL.md) — the agent-side doctrine for gates.
+Board changes must re-run `astalene board` and re-gate.
+The look gate binds the composition as well as the draft, so composition drift re-gates the look.
+
+## Locking
+
+All mutating gate commands hold the coarse project lock in `.astalene-lock/`.
+
+- A busy lock reports `lock.busy`.
+- `--lock-timeout <ms>` sets the wait; the default is 120000.
+- A stale lock is stolen after the timeout.
+
+## Legacy projects
+
+Older projects kept gates in `timeline.json`.
+`astalene gates <dir> migrate` imports them into the event log and upgrades the timeline.
+The migration is one-shot; once `gates.log.jsonl` exists, the legacy array must be removed.

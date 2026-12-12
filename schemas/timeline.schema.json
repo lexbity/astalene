@@ -21,7 +21,27 @@
       "type": "object",
       "properties": {
         "working": { "const": "srgb" }, "output": { "const": "bt709" },
-        "loudness": { "type": "object", "properties": { "target": { "const": -14 }, "tp": { "const": -1.5 }, "lra": { "const": 11 } } }
+        "loudness": { "type": "object", "properties": { "target": { "const": -14 }, "tp": { "const": -1.5 }, "lra": { "const": 11 } } },
+        "look": {
+          "type": "object",
+          "description": "Additive: adopted look-library cube (astalene look adopt). The grade itself happens in filmcraft via lut.import; this pins which look the project approved.",
+          "required": ["name", "path", "sha256"],
+          "properties": {
+            "name": { "type": "string" },
+            "path": { "type": "string", "description": "cube path relative to project dir" },
+            "sha256": { "type": "string" },
+            "intensity": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        }
+      }
+    },
+    "pacing": {
+      "type": "object",
+      "description": "Additive: declared ASL band + interrupt cadence for this film (skills/create/attention-pacing). Declared here, checked at board-import and review; absent = doctrine defaults only, variance checks still run.",
+      "properties": {
+        "asl_min": { "type": "number", "exclusiveMinimum": 0 },
+        "asl_max": { "type": "number", "exclusiveMinimum": 0 },
+        "interrupt_s": { "type": "number", "exclusiveMinimum": 0 }
       }
     },
     "source": {

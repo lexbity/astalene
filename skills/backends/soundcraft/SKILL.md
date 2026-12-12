@@ -2,10 +2,11 @@
 name: astalene-soundcraft
 description: >
   Soundcraft backend doctrine: the local music/audio DAW driven over MCP
-  (sessions, audio import, mixing, bounce). Use for the cue-mix stage when a
-  project's audio needs real DAW work beyond synth-music.py/mix-audio.py - music
-  edits, SFX passes against the cue sheet, stems. Read with skills/core and
-  skills/create/music-direction.
+  (sessions, tracks/busses, automation, bounce). Use for the cue-mix stage
+  when a project's audio needs real DAW work beyond synth-music.py/mix-audio.py
+  - music edits, SFX + ambience passes against the cue sheet, stems, fader
+  rides. Read with skills/core, skills/create/music-direction and
+  skills/create/sound-design.
 ---
 
 # astalene × soundcraft (the audio DAW)
@@ -32,15 +33,59 @@ produces still masters through `engine/mix-audio.py` two-pass loudnorm to
 - **Verify like media.** Anything bounced goes through the same probe/loudness
   checks (review-video.mjs measures the film; cues verify checks offsets).
 
+## Session layout (the convention)
+
+48 kHz / 24-bit stereo session. Three stem groups, one aux bus per stem,
+everything routed through one master:
+
+- **DX** - dialogue/VO. The mix is dialogue-forward: DX is balanced to
+  conversational level FIRST; music and FX are mixed under it, never over.
+- **MX** - music bed(s): synth-music.py output, ComfyUI beds, licensed imports.
+- **FX** - SFX + ambience from the cue sheet (`kind: sfx` and `kind: ambience`).
+
+Name tracks after the cue they carry where one maps 1:1 (`sfx-act-turn`,
+`amb-rural`) so `cues verify` results trace back to the sheet.
+
+## The passes (run in this order)
+
+1. **Dialogue pass.** Import VO/takes onto DX; clean joins (strip silence,
+   short fades); ride to conversational level. No master-bus processing yet.
+2. **SFX + ambience pass.** Work FROM cues.json resolved frames (integer
+   frames, idempotent by input hash): every `sfx` cue lands at its resolved t;
+   every `ambience` cue is a continuous bed under the scene, not a one-shot.
+   Physicality picks the sound: on-screen size sets pitch and mass (big = low,
+   slow attack); easing sets the envelope (eased moves take swells/whooshes,
+   hard stops take impacts). Semiotics picks the variant: use the sound the
+   audience already hears in their head - the goal is that no one notices the
+   sound design (details: `skills/create/sound-design`).
+3. **Music + rides pass.** Bed under dialogue; duck with fader-automation
+   rides drawn at word boundaries (`audio/<scene>.words.json`), not static
+   volume chops. Music carries transitions: let it run through scene changes
+   or hand the exit to a reverb tail - never digital silence (see
+   sound-design: designed silence is filled).
+4. **Bounce.** Per-stem + full mix OUT to the project, 24-bit:
+   `audio/stems.dx.wav`, `audio/stems.mx.wav`, `audio/stems.fx.wav`, full mix
+   `audio/mix.wav`. Then mix-audio.py masters to −14 LUFS / TP −1.5 and probe
+   verifies ±1 LU. Save the session file into the project for reproducibility.
+
+## Loudness practice (why dialogue-forward matters)
+
+mix-audio.py measures the FULL programme (EBU R128 integrated), not
+dialogue-gated. A mix where music/SFX swamp dialogue hits the integrated
+number while the words disappear. Balance DX first, MX/FX under it, and the
+−14 integrated target lands with intelligible dialogue. Levels that hold:
+ambience −18 to −24 LUFS under the mix, SFX peaks ≤ −8 dBTP (music-direction
+table), music under dialogue 18–24 LU below DX.
+
 ## Session playbook (verify against the live surface first)
 
 Probe the running server's command list before scripting (`list_commands` /
-`parity`), then the shape is: `new_session` / `open_session` → `import_audio`
-(project audio/, SFX assets, generated stems) → session edits (track ops,
-`execute`/`batch` for scripted changes, `key`/`click`/`ui_set` only for UI
-features without a command) → `bounce_mix` (per-stem or full mix to `audio/`)
-→ `save_session` (keep the session file in the project for reproducibility)
-→ hand the bounce to the engine mix path.
+`parity`), then the shape is: `new_session` / `open_session` (48 kHz / 24-bit)
+→ `import_audio` (project audio/, SFX assets, generated stems) → session edits
+(track ops, automation lanes for rides, `execute`/`batch` for scripted changes,
+`key`/`click`/`ui_set` only for UI features without a command) → `bounce_mix`
+(stems + full mix to `audio/`) → `save_session` (keep the session in the
+project) → hand the bounce to the engine mix path.
 
 ## Pipeline placement
 
@@ -48,7 +93,7 @@ features without a command) → `bounce_mix` (per-stem or full mix to `audio/`)
 board GATE ✓ (audio_intent + cue sheet approved)
   → synth-music.py / ComfyUI audio (seed-pinned) - the DEFAULT bed path
   → soundcraft (OPTIONAL, when the cue sheet needs real edits: trims, rides,
-    stems) → bounce to audio/ → mix-audio.py two-pass → probe
+    SFX placement, stems) → bounce to audio/ → mix-audio.py two-pass → probe
 look GATE ✓ → master mux (filmcraft path unchanged)
 ```
 

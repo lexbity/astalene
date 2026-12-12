@@ -1,176 +1,209 @@
 # Architecture
 
-**Audience:** developers who need to understand or change astalene
-**Purpose:** show how the system is put together, what owns what data, and why the boundaries sit where they do
-**Prerequisites:** read [`../README.md`](../README.md); [`GETTING_STARTED.md`](GETTING_STARTED.md) to run it
+**Audience:** developers who want to understand how astalene is built.
+**Purpose:** the system structure, data model, integrations, and the decisions behind them.
+**Prerequisites:** read [README.md](../README.md); basic Node.js and ffmpeg familiarity helps.
 
-## System at a glance
-
-```mermaid
-flowchart LR
-  H["Human creator"] -->|edits| B["board.xlsx"]
-  H -->|approves| G["gates.log.jsonl"]
-  A["Coding agent"] -->|runs| C["astalene CLI"]
-  C --> E["engine scripts"]
-  E --> G
-  E --> P["plan-build"]
-  P --> S["scene-build"]
-  S --> R["Chromium capture"]
-  R --> F["ffmpeg"]
-  F --> O["mp4 output"]
-  E --> Q["QC instruments"]
-  Q --> O
-  E --> N["net record/replay"]
-  A -->|MCP| M["filmcraft / soundcraft / gridcraft"]
-  P -->|plan| M
-  M -->|report| E
-  E -->|queue / fetch| K["ComfyUI"]
-  T["Tauri manager"] --> C
-  X["release pipeline"] --> C
-```
-
-astalene is a local CLI platform, not a service. The dispatcher routes each verb to one engine script. The IR (`timeline.json`) carries authoring intent; the gate ledger (`gates.log.jsonl`) carries the process record. Chromium draws frames, ffmpeg muxes and measures media, and coding agents drive the craft apps over MCP. No runtime stage calls a cloud service.
+astalene is a local-first video creation platform built as a Node.js CLI.
+There is no server, no database, and no build step for the CLI: the project directory on disk is the state, and each engine script reads and writes files there.
+A Tauri desktop manager and a set of agent skill packs sit around the same CLI.
 
 ## Architectural style and why
 
-- **Local-first CLI.** The unit of work is a project directory on your filesystem. There is no server, database, or queue to operate.
-- **Thin dispatcher, small scripts.** `bin/astalene.mjs` routes; `engine/` holds one script per concern. A change stays inside one file group.
-- **Contracts over conventions.** JSON schemas in `schemas/` and the shared findings envelope make tool output machine-checkable. `scripts/gates.sh` pins structural invariants that ESLint cannot express.
-- **Append-only process record.** Approvals are events, never overwritten state. The reject/revision trail is the authorship record.
-- **Plan, then execute.** `plan-build.mjs` produces a Plan v3; the executor walks exactly those steps and logs each one. Dry runs and real runs share one code path.
-- **Doctrine as files.** `skills/` teaches agents the craft. The engine never embeds prompts or drives MCP itself.
+astalene is a **modular monolith CLI**: one dispatcher routes to one script per concern, and all state is files.
 
-The tradeoff: more small processes and file contracts than a monolith, in exchange for testability, a readable audit trail, and a swarm of agents that can work without a shared server.
+- The dispatcher (`bin/astalene.mjs`) is thin. It routes commands, owns concat and QC wiring, and collects status.
+- The engine (`engine/*.mjs`) holds the behavior. Each script owns one concern: render, probe, gates, board import, cues, compile, assembly plans, and so on.
+- The project directory is the database. Media, JSON, the IR, the ledger, and the review packets are ordinary files.
+- Why: local-first operation, reproducible renders, human-auditable approvals, and commands an agent can run.
+
+## System diagram
+
+```mermaid
+flowchart TB
+  human[Human] -->|approves gates, edits board| cli
+  agent[Coding agent] -->|runs commands| cli
+  agent -->|drives assembly| mcp[MCP craft servers<br/>filmcraft · soundcraft · gridcraft]
+
+  subgraph platform[astalene platform]
+    cli[CLI dispatcher<br/>bin/astalene.mjs]
+    doctor[Environment doctor<br/>config/env-doctor.mjs]
+    engine[Engine scripts<br/>engine/*.mjs]
+    skills[Agent skills<br/>skills/]
+    manager[Desktop manager<br/>manager/ Tauri v2]
+  end
+
+  cli --> engine
+  cli --> doctor
+  engine --> skills
+  engine --> project[(Project workspace<br/>plan/ · assets/ · scenes/ · bin/ · finish/)]
+  engine --> ffmpeg[ffmpeg / ffprobe]
+  engine --> chrome[Chromium<br/>playwright-core]
+  engine --> python[Python 3 + numpy]
+  engine --> comfy[ComfyUI<br/>optional]
+  project --> ledger[(Gate ledger<br/>plan/json/gates.log.jsonl)]
+```
 
 ## Components
 
 | Component | Responsibility | Depends on | Interface |
 |---|---|---|---|
-| `bin/astalene.mjs` | Route verbs, own concat and QC wiring, expose `--json` views | engine modules, `ff.mjs` | CLI |
-| `engine/` instruments | Render, probe, motion, sync, cues, style, compile, assemble, edit | ffmpeg, Chromium, schemas | CLI + findings envelope |
-| `engine/gates*.mjs` | Ledger appends, packets, pins, verdicts, locking | filesystem only | `astalene gates …` |
-| `engine/plan-build.mjs` | Plan v3 construction, execution, step log, scene path backfill | IR, gates, backend scripts | `plan`, `draft`, `master` |
-| `engine/scene-build.mjs` | Batch scene renders, per-scene findings, content-hash skip | plan steps, manifest | internal to plan execution |
-| `engine/net.mjs` | Record and replay page network traffic | Playwright routing | `check --record/--replay`, renders |
-| `config/agents.mjs` | Coding-agent and MCP-server registry | filesystem | `agents`, `workspace`, doctor, manager |
-| `config/env-doctor.mjs` | The dependency graph with per-distro fixes | system tools | `doctor`, CI, manager |
-| `skills/` | Agent doctrine: core, backends, genre packs, evals | nothing (Markdown) | read by agents |
-| `schemas/` | JSON contracts for IR, findings, cues, style, plans, reports, packs | nothing | validated by instruments and tests |
-| `manager/` | Tauri v2 desktop shell over the CLI | Rust, Tauri, the CLI | GUI |
-| `scripts/`, `packaging/` | Qualified archive, packages, AppImage, AUR | goreleaser, appimagetool | release pipeline |
+| `bin/astalene.mjs` | Route commands, wire concat and QC, collect status | Engine scripts, `gates-lib`, `findings`, `ff`, `plan-build` | `astalene <command>` |
+| `engine/` | One script per concern: render, probe, gates, board, cues, compile, assembly, setup, workspace, and more | Node built-ins, project files, external tools | Node modules and CLI flags |
+| `config/env-doctor.mjs` | The dependency graph: check ids, statuses, per-distro fixes | System tools, `config/agents.mjs` | Human table; `--json` machine contract |
+| `config/agents.mjs` | Coding-agent registry and MCP server discovery | Agent config files, environment | `astalene agents [--json]` |
+| `schemas/` | JSON Schemas for the IR, findings, cues, brand, motion language, assemble plan/report, pack status | None | JSON Schema draft 2020-12 |
+| `skills/` | Agent doctrine: core pipeline, backends, genre craft packs | `PROCESS.md`, `SCENE-CONTRACT.md` | `SKILL.md` files loaded by an agent |
+| `manager/` | Tauri v2 desktop manager | The CLI, `env-doctor` | Desktop UI |
+| `packaging/` + `scripts/` | Release, packaging, structural gates | CI, GoReleaser, appimagetool | Shell scripts |
+| `examples/` | Fixtures for tests and CI | The engine | Project-like directories |
+| `probes/` | Verified capability notes for external tools | None | Markdown |
 
-The render path and the process path meet in the project directory: renders write media under `out/`, and gate operations write the ledger and packets beside it.
+## Project data model
 
-## Data model
+Every project uses the same layout:
 
-### Entities
+```text
+projects/<slug>/
+├── plan/                 pre-production (authored): brief.md, concepts.md, board.xlsx,
+│   │                     style/ (brand + motion), packets/ (gate review bundles)
+│   └── json/             GENERATED: board.json, timeline.json (the IR),
+│                         gates.log.jsonl (the approval ledger), cues.json,
+│                         sections-manifest.json - never hand-edit these
+├── assets/               Loop-1 media: footage/, gen/ (ComfyUI), music/, sfx/
+├── scenes/               authored footage: the global page + soundtrack at the root,
+│                         and one <id>/ folder per scene (page, vendor/, audio, render.mp4)
+├── bin/                  machine scratch: drafts, sheets, stills, net records, caches
+└── finish/               DELIVERABLES: video.mp4, the filmcraft project, captions,
+                          json/ (assembly plan + report)
+```
+
+The human plans in the spreadsheet (`plan/board.xlsx`), never in JSON.
+`bin/` is safe to delete and regenerates; `assets/` and `finish/` hold the durable media.
 
 ```mermaid
 erDiagram
-  PROJECT ||--|| IR : declares
-  PROJECT ||--|| BOARD : "plans in"
-  BOARD ||--|| BOARD_JSON : "imports to"
-  PROJECT ||--o{ SCENE : "compiles to"
-  PROJECT ||--|| LEDGER : "records in"
-  LEDGER ||--o{ GATE_EVENT : contains
-  GATE_EVENT ||--o| PACKET : stages
-  PACKET ||--o{ PIN : binds
-  PACKET ||--o| VERDICT : "judged by"
-  PROJECT ||--o| CUES : generates
-  PROJECT ||--o{ OUTPUT : renders
-  IR ||--o{ SCENE : declares
+  PROJECT ||--|| PLAN : owns
+  PROJECT ||--|| ASSETS : owns
+  PROJECT ||--|| SCENES : owns
+  PROJECT ||--|| BIN : owns
+  PROJECT ||--|| FINISH : owns
+  PLAN ||--|| BOARD : "board.xlsx"
+  PLAN ||--|| IR : "json/timeline.json"
+  PLAN ||--|| LEDGER : "json/gates.log.jsonl"
+  PLAN ||--o{ PACKET : "packets/"
+  PLAN ||--o| CUES : "json/cues.json"
+  PLAN ||--o| MANIFEST : "json/sections-manifest.json"
+  LEDGER ||--o{ EVENT : records
+  EVENT ||--o{ PIN : binds
+  IR ||--o{ SCENE : "scenes[]"
+  FINISH ||--o| ASSEMBLE_PLAN : "json/assemble-plan.json"
+  FINISH ||--o| ASSEMBLE_REPORT : "json/assemble-report.json"
 ```
 
-The annotated project tree lives in [`CLI.md`](CLI.md#project-directory). The schema files are normative; `schemas/timeline.schema.json` describes the IR, and readers must accept older IR versions.
+## The IR
 
-### Who may write what
+`plan/json/timeline.json` is the timeline intermediate representation (IR), validated by `schemas/timeline.schema.json`.
+It is authoring intent; the approval ledger is process record, and since v0.3 the gates live outside the IR.
 
-| Artifact | Kind | Writer |
-|---|---|---|
-| `brief.md`, `concepts.md` | authored | you or your agent |
-| `board.xlsx` | human source | you (Excel or LibreOffice) |
-| `board.json` | generated | `astalene board` |
-| `timeline.json` | authoring intent | you or your agent |
-| `gates.log.jsonl` | append-only ledger | engine only |
-| `packets/` | generated review bundles | engine only |
-| `cues.json` | generated, then enriched | board import, cue stages |
-| `sections-manifest.json` | generated | `astalene compile` |
-| `scenes/<id>/index.html` | authored | your agent, under the scene contract |
-| `index.html` | authored composition | you or your agent |
-| `style/MOTION.json`, `style/brand.json` | canonical style | intake, then edits |
-| `audio.wav` | mixed master | audio scripts |
-| `out/`, `stills/`, `frames/` | generated media | render and QC stages |
+- Required fields: `version`, `project`, `format`, `source`.
+- `format` carries `width`, `height`, `fps`, `duration`, and an optional `aspect`.
+- `source.page` names the composition page; `source.contract` names the backend contract.
+- `scenes[]` supports three kinds: a composition scene (`id`, `page`, optional `backend`), an external asset scene (`id`, `asset`, optional `in`/`out`), and a pre-rendered intermediate (`id`, `path`).
+- `generation.items[]` describes local ComfyUI work: workflow template, prompt, seed, output, status.
+- `audio` describes the mix, music, voice-over, SFX, the master flag, and the v0.4 sync substrate (`beat`, `word`, `speech`, `none`).
 
-The rule behind the table: a generated file is never hand-edited, and a gate pin catches it if it is.
+The IR evolves additively.
+Readers must accept 0.3 and 0.4, and validators never hard-fail on an older version.
+`astalene migrate <dir>` upgrades a project idempotently.
+
+## Backends
+
+The IR `backend` field selects the render engine.
+The QC layer (gates, probe, sheets) is backend-agnostic.
+
+| Backend | Authoring | Structural gate | Draft | Master |
+|---|---|---|---|---|
+| `hyperframes` (default) | HTML + GSAP composition, registry blocks | `astalene lint` | draft render | `-q looks` |
+| `seek` | seek(t) page + motion kit | `astalene check` (determinism prover) | JPEG, no blur | subframes 4 + BT.709 |
+| `assembly` (Edit genre) | Existing assets cut to `scenes[]` | concat gate (duration tolerance) | concat crf23 | concat + mux + probe |
+
+## Gates and the ledger
+
+Pre-production is human-gated at five stages: `brief`, `concept`, `board`, `look`, `final`.
+
+- The ledger (`plan/json/gates.log.jsonl`) is append-only. Nothing is overwritten, so the reject and revision trail is the authorship record.
+- An approval binds **pins**: per-stage artifact sets, hashed. The look gate binds the draft and the composition that produced it.
+- A **packet** (`plan/packets/<stage>-NNN/`) carries the review material: sheet, diff against the previous review, probe report, and a checklist.
+- `astalene gates require <stage>` walks the upstream chain, re-verifies every pin, and re-checks `board.json` against `board.xlsx`.
+- Provenance is recorded honestly: an interactive approval is `tty`; an agent may only attest with `--attest`, recorded as `agent-attested`.
+- All gate mutations hold a coarse project lock (`.astalene-lock/`).
+
+[GATES.md](GATES.md) owns the full lifecycle.
 
 ## External integrations
 
-| Integration | Direction | Mechanism | If absent |
-|---|---|---|---|
-| Chromium | outbound, local | playwright-core launches a browser process | capture fails; doctor reports `chromium` |
-| ffmpeg / ffprobe | outbound, local | `engine/ff.mjs` spawns the binaries | render, probe and audio fail; doctor reports `ffmpeg` |
-| Python 3 | outbound, local | `ff.mjs` `py()` runs onsets, synth and mix scripts | audio and cue verification fail; doctor reports `python` |
-| ComfyUI | outbound, local HTTP | `engine/comfy.mjs` talks to `COMFY_URL` (default `http://127.0.0.1:8188`) | optional; generation stage unavailable |
-| filmcraft / soundcraft / gridcraft | agent-side MCP | the agent calls the tools; the engine only writes plans and checks reports | optional; assembly and board editing become manual |
-| Coding agents | config files | `workspace` writes native skill, instruction and MCP config per agent | you drive the CLI yourself |
-| GitHub Actions, goreleaser, appimagetool | release time | `scripts/release`, packaging configs | you release locally with the same scripts |
+| Integration | Used for | Configuration |
+|---|---|---|
+| ffmpeg / ffprobe | Render mux, probe, QC, contact sheets | On `PATH` |
+| Chromium | HTML frame capture | `AST_CHROME`, a system install, or the Playwright cache |
+| Python 3 + numpy | Music synthesis, mixing, onset detection | On `PATH`; numpy importable |
+| ComfyUI | Optional local image, video, and audio generation | `COMFY_URL` (default `http://127.0.0.1:8188`) |
+| filmcraft MCP | NLE assembly, preview, finishing export | `AST_FILMCRAFT_CMD` or `AST_FILMCRAFT_URL` |
+| soundcraft MCP | Audio mixing | `AST_SOUNDCRAFT_CMD` or `AST_SOUNDCRAFT_URL` |
+| gridcraft MCP | Board editing | `AST_GRIDCRAFT_CMD` or `AST_GRIDCRAFT_URL` |
 
-There is no cloud runtime dependency. Network access in the render path exists only for pages that already fetch remote assets, and those fetches can be recorded and replayed.
+The engine never calls an MCP server.
+It writes a plan; the agent executes the plan over MCP and writes an observed report, which the engine then validates.
 
 ## Decisions
 
-### ADR-1: Keep the runtime local-first
+### ADR-001: Local-first, with the filesystem as state
 
-**Context.** Creators work with large media files and agents that need fast iteration. Cloud rendering adds upload cost, privacy risk, and an operations surface.
+**Context.** Video work produces large media, needs repeatable renders, and must stay inspectable by a human.
+**Decision.** We decided to keep all state in the project directory and ship no server or database.
+**Consequences.** Every artifact is diffable and hashable; there is no multi-host locking; the disk layout is part of the contract.
 
-**Decision.** We decided every runtime stage runs on the operator's machine. ComfyUI is local HTTP; craft apps are local MCP servers; network fetches are recordable for replay.
+### ADR-002: The human is the judge
 
-**Consequences.** No server to operate and media stays private. Performance is bounded by the workstation, and installs must handle a real dependency graph (`doctor`).
+**Context.** An agent-judge protocol was tried in the pipeline and showed sycophancy risk in the meet-astalene pilot.
+**Decision.** We decided to remove the agent-judge protocol in v5. Agents draft; humans approve. Machines emit findings, never verdicts.
+**Consequences.** Approval requires a human or an explicit attestation; packets carry evidence and doctrine prompts, not a machine score.
 
-### ADR-2: Keep the gate ledger outside the IR
+### ADR-003: An append-only ledger outside the IR
 
-**Context.** Early projects stored approvals inside `timeline.json`. That mixed authoring intent with process history and made rejections invisible.
+**Context.** v0.2 kept gate state inside `timeline.json`, which mixed authoring intent with process record.
+**Decision.** We decided to move gates to `gates.log.jsonl` as append-only events, with review packets beside them.
+**Consequences.** The IR stays authoring intent; the ledger is durable and fsync-appendable; legacy projects migrate with `astalene gates <dir> migrate`.
 
-**Decision.** We decided the ledger is an append-only `gates.log.jsonl` of events, with packets and pins binding approvals to exact artifacts.
+### ADR-004: One IR, several backends
 
-**Consequences.** Rejections and re-approvals remain visible forever, and tampering with a packet refuses approval. The cost is a second file family to understand.
+**Context.** Different films need different authoring models: block-driven HTML, procedural code-drawn visuals, and cutting existing footage.
+**Decision.** We decided to keep one IR and route rendering by the `backend` field (`hyperframes`, `seek`, `assembly`).
+**Consequences.** The QC layer is shared; each backend supplies its own structural gate; multi-scene films use `scenes[]` on any backend.
 
-### ADR-3: One IR, swappable backends
+### ADR-005: Findings envelopes, instruments not judges
 
-**Context.** Different jobs need different authoring engines: block-based HTML motion, procedural drawing, and cutting existing footage.
+**Context.** Tools printed human text, and the status collector scraped stdout.
+**Decision.** We decided that every instrument emits the `schemas/findings.schema.json` envelope on `--json`, and the process exits 1 if and only if a finding has severity `error`.
+**Consequences.** Status and gates consume findings as data; human text is preserved with `[code]` tags; a schema regression fails the tests.
 
-**Decision.** We decided `timeline.json` carries a `backend` field (`hyperframes`, `seek`, `assembly`), and the QC layer stays backend-agnostic.
+### ADR-006: The engine never drives MCP
 
-**Consequences.** The gate, probe and sheet tooling works everywhere. Each backend still has its own authoring contract and gate (`lint`, `check`, concat).
+**Context.** The filmcraft editor is reachable over MCP, but the engine must stay a pure file-and-process tool.
+**Decision.** We decided that the engine writes assembly plans and validates reports, while the agent executes the steps.
+**Consequences.** `scripts/docs-parity.sh` enforces the boundary; there is no hidden process execution in assembly code.
 
-### ADR-4: One findings envelope for every instrument
+### ADR-007: Node ESM, no build step
 
-**Context.** Tools printed ad-hoc text, so `status` and `gates` scraped stdout.
+**Context.** The CLI must run from a checkout and from a packaged tree.
+**Decision.** We decided to ship plain ESM for Node.js ≥22 with no compile step.
+**Consequences.** The packaged archive vendors runtime dependencies; the launcher resolves the tree relative to itself.
 
-**Decision.** We decided every analysis instrument emits `{tool, project, at, findings[]}` on `--json`, with `{code, severity, message, fix}` per finding and exit 1 iff an error exists.
+## Scaling notes
 
-**Consequences.** Consumers treat tools as data, and CI can assert on codes. Human output must stay stable apart from `[code]` tags.
-
-### ADR-5: The engine plans NLE work; the agent executes it
-
-**Context.** filmcraft owns the multi-asset master and the finishing surface. The engine cannot safely drive an interactive NLE.
-
-**Decision.** We decided the engine writes an assembly plan and validates an assembly report. The agent runs the steps over MCP.
-
-**Consequences.** The boundary is testable and the engine stays deterministic. An agent must produce honest observed values in the report.
-
-### ADR-6: Pin exact versions and record upgrades
-
-**Context.** Rendering output depends on Chromium, fonts, ffmpeg and the hyperframes version.
-
-**Decision.** We decided runtime dependencies are pinned exactly, and every bump ships an upgrade record with fixture sha256 baselines keyed by an environment fingerprint.
-
-**Consequences.** Reproducibility is checkable and regressions are classified, not guessed. Bumps cost a ritual of renders and comparisons.
-
-## Scaling and limits
-
-- **Concurrency.** One operator, one host, local filesystem. Gate mutations take a `mkdir`-atomic `.astalene-lock/`; locks are advisory and do not span hosts.
-- **Rendering.** Scenes are independent by id, so scene builds batch across a project and skip unchanged inputs by content hash. `--range` limits a render to a section.
-- **Disk.** Release archives vendor runtime `node_modules`; project media dominates local usage. `out/`, `stills/`, `frames/` and `projects/` are gitignored.
-- **Cost hint.** `skills/core/SKILL.md` quotes roughly 2 minutes for a 16 s 1080p master with motion blur, against about 3 s for a still sheet. No formal benchmark exists.
-- **Known limits.** No dashboards or metrics pipeline, no engine-side ASR/TTS, no agent-judge protocol (removed in v5 - the human is the judge), no multi-host locking, and `xlsx` stays pinned at 0.18.5 with open advisories. `--fast` capture with the default workers is not byte-stable; see [`upgrades/UPGRADE-hyperframes.md`](upgrades/UPGRADE-hyperframes.md) §6.
+- Work is per project and single host. There is no multi-host locking (an explicit absence).
+- Long videos scale through `scenes[]`: per-scene intermediates, then assembly in filmcraft.
+- Render time is dominated by Chromium frame capture and ffmpeg encoding, not by the CLI.
+- The coarse project lock serializes gate mutations; adjust it with `--lock-timeout`.
+- Explicit absences: no dashboards, no engine-side ASR/TTS, no transition generation, no color-management expansion.

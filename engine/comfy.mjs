@@ -136,7 +136,7 @@ if (cmd === 'doctor') {
       try { events = JSON.parse(fs.readFileSync(path.resolve(dir, 'plan/json/gates.log.jsonl'), 'utf8')); }
       catch { /* no ledger yet */ }
       const brief = events.filter(e => e.event === 'approve' && e.stage === 'brief').at(-1);
-      if (!brief) die(`queue: brief is not approved - generation needs a draft of pre-production to drive it (astalene gates ${dirArg} request brief)`, 2);
+      if (!brief) die(`queue: brief is not approved - generation needs a draft of pre-production to drive it (astalene gates ${dir} request brief)`, 2);
     }
     for (const it of pend) {
       const ep = it.endpoint ?? G.endpoint ?? ENDPOINT;

@@ -5,8 +5,11 @@
 //   id, in, out, text, intent            required
 //   cut, motion, refs, vo                optional (motion/refs pipe-separated)
 // Doctrine validation: overlapping windows = error; gaps, reading-time budgets and the
-// 5s ceiling = warnings (from skills/core doctrine). Preserves non-section keys (look,
-// audio_intent...) if board.json already exists. Marks output as generated.
+// 5s ceiling = warnings (from skills/core doctrine). Pacing (S11, skills/create/
+// attention-pacing): a declared IR `pacing` band violated by the planned ASL = board.asl
+// warn; runs of >=6 near-identical section lengths = board.pacing-flat warn (mechanical
+// rhythm - the board IS the film's rhythm, so it is checked at planning time).
+// Preserves non-section keys (look, audio_intent...) if board.json already exists. Marks output as generated.
 // --check: validate + staleness check only (no write) - exit 0 if board.json matches
 // the spreadsheet, 1 if stale or invalid. Staleness uses canonicalJson (D8), never
 // JSON.stringify of parsed rows (key-order luck). Cues intent staleness is covered
@@ -80,6 +83,31 @@ export function main(argv = process.argv.slice(2)) {
     else if (next.in > cur.out + 1e-6)
       warn('board.gap', `gap: ${cur.out} → ${next.in} between ${cur.id} and ${next.id}`,
         `close the gap (${cur.id}.out = ${next.id}.in) or name the hold`, { at: String(cur.id), evidence: { cur: cur.id, next: next.id } });
+  }
+
+  // ---- pacing checks (S11 attention-pacing): the board IS the film's rhythm
+  if (out.length >= 2) {
+    const durs = out.map(s => s.out - s.in);
+    const mean = durs.reduce((a, b) => a + b, 0) / durs.length;
+    const tlPath = path.resolve(dir, 'plan/json/timeline.json');
+    let band = null;
+    try { band = JSON.parse(fs.readFileSync(tlPath, 'utf8'))?.pacing ?? null; } catch { /* unreadable IR is lint's problem */ }
+    if (band && Number.isFinite(band.asl_min) && Number.isFinite(band.asl_max) &&
+        (mean < band.asl_min || mean > band.asl_max))
+      warn('board.asl', `planned ASL ${mean.toFixed(2)}s outside the declared band [${band.asl_min}, ${band.asl_max}]`,
+        're-shape the board (merge/split sections) or adjust the IR pacing block to the genre\'s real band',
+        { evidence: { asl: +mean.toFixed(3), asl_min: band.asl_min, asl_max: band.asl_max, sections: durs.length } });
+    const FLAT = 0.1, RUN = 6;
+    for (let i = 0; i + RUN <= durs.length; i++) {
+      const w = durs.slice(i, i + RUN);
+      const wm = w.reduce((a, b) => a + b, 0) / RUN;
+      if (Math.max(...w) <= wm * (1 + FLAT) && Math.min(...w) >= wm * (1 - FLAT)) {
+        warn('board.pacing-flat', `sections ${out[i].id}… are near-identical in length (~${wm.toFixed(2)}s each) — mechanical rhythm`,
+          'vary section lengths deliberately (skills/create/attention-pacing): stretch the beat that matters, compress the rest',
+          { at: out[i].id, evidence: { run_mean: +wm.toFixed(3), sections: RUN } });
+        break; // one flat-rhythm warning per board
+      }
+    }
   }
 
   const project = path.basename(path.resolve(dir));

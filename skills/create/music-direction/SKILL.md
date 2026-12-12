@@ -51,11 +51,10 @@ Pops/impacts at type-on moments AND at detected bed onsets — they should coinc
 (`engine/onsets.py`). Risers end exactly at hard cuts or hero reveals. Ambience sits
 −18 to −24 LUFS under the mix; effects peak ≤ −8 dBTP. Master: −14 LUFS.
 
-## The cue list — sound design is pre-production (MKBHD method)
+## The cue list — sound design is pre-production 
 
 Sound design and music are specified AT THE BOARD, synced to the footage — never a
-template default bolted on at the end. The editing principles this encodes (from the
-MKBHD editing method): SFX synced to on-screen actions and transitions make cuts feel
+template default bolted on at the end. The editing principles this encodes : SFX synced to on-screen actions and transitions make cuts feel
 tactile; cuts land on the beat; music swells are timed to visual reveals; text/word
 reveals land on musical events.
 

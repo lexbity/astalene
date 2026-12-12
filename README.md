@@ -1,21 +1,28 @@
 # astalene
 
-Video creation a finger tap away. astalene is a local-first video creation platform: a coding agent does the authoring and rendering on your workstation, and you approve every stage that matters.
-
-**Prerequisites:** none to read; Node.js ≥22, ffmpeg, Chromium and Python 3 for the quick start
-
 ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)
 ![Node: >=22](https://img.shields.io/badge/node-%3E%3D22-green)
 
-You bring the brief and the taste. astalene brings the pipeline: gated pre-production, a deterministic HTML renderer, ffmpeg QC, and a handoff to the filmcraft editor. Everything runs on your machine, and every approval is recorded in an append-only ledger.
+**Audience:** anyone evaluating or using astalene.
+**Purpose:** what astalene is, what it gives you, and how to start.
+**Prerequisites:** none to read; Node.js ≥22, ffmpeg, Chromium, and Python 3 for the quick start.
+
+astalene is a local-first video creation platform: a coding agent authors and renders video on your workstation, and you approve every stage that matters.
+
+You bring the brief and the taste; astalene brings the pipeline.
+That pipeline is gated pre-production, a deterministic HTML renderer, ffmpeg QC, and a handoff to the filmcraft editor.
+Everything runs on your machine, and every approval is recorded in an append-only ledger.
 
 ## What you get
 
-- **You stay the author.** Five human gates (brief, concept, board, look, final) record what you approved. Hashes bind the exact artifacts you reviewed, so later edits cannot slip past you.
-- **Agents fill the gaps** One command emits an agent-ready workspace with skills, instructions, and MCP wiring for zcode, Claude Code, OpenCode, Codex CLI, and Mistral Vibe.
-- **Proof before delivery.** Determinism checks, contact sheets, probe expectations, motion analysis and cue verification come before the final gate — as machine findings, not verdicts. Judgment stays with you.
-- **Optional local generation.** ComfyUI supplies images, clips, and audio once a brief exists to drive it. Nothing is sent to a cloud service.
-- **Reusable brands.** A brand library keeps palette, type and motion language in one place; adopt one into a project and the style linter flags drift.
+- **You stay the author.** Five human gates (brief, concept, board, look, final) record what you approved.
+  Hashes bind the exact artifacts you reviewed, so later edits cannot slip past you.
+- **Agents fill the gaps.** One command emits an agent-ready workspace with skills, instructions, and MCP wiring for zcode, Claude Code, OpenCode, Codex CLI, and Mistral Vibe.
+- **Proof before delivery.** Determinism checks, contact sheets, probe expectations, motion analysis, and cue verification come before the final gate as machine findings, not verdicts.
+  Judgment stays with you.
+- **Optional local generation.** ComfyUI supplies images, clips, and audio once a brief exists to drive it.
+  Nothing is sent to a cloud service.
+- **Reusable brands.** A brand library keeps palette, type, and motion language in one place; adopt one into a project and the style linter flags drift.
 - **Two outputs.** A rendered `mp4` and a filmcraft `.fcproj` for finishing.
 
 ## Quick start
@@ -48,7 +55,9 @@ You bring the brief and the taste. astalene brings the pipeline: gated pre-produ
 
 5. Open `~/videos/my-ws` in your coding agent and say: "Read AGENTS.md and skills/core/SKILL.md, then start stage 0 (brief) for projects/promo."
 
-The agent follows [`PROCESS.md`](PROCESS.md): brief → concept → board → author → produce → deliver, stopping at each gate for you. Prefer to drive it yourself? Every step is a CLI command; see [`docs/CLI.md`](docs/CLI.md).
+The agent follows [`PROCESS.md`](PROCESS.md): brief → concept → board → author → produce → deliver, stopping at each gate for you.
+Prefer to drive it yourself?
+Every step is a CLI command; see [`docs/CLI.md`](docs/CLI.md).
 
 ## Prerequisites
 
@@ -62,7 +71,9 @@ The agent follows [`PROCESS.md`](PROCESS.md): brief → concept → board → au
 | filmcraft, soundcraft, gridcraft | optional NLE assembly, mixing, board editing | MCP servers wired by `workspace` |
 | Rust + Tauri v2 deps | desktop manager development | not needed for the CLI |
 
-`node config/env-doctor.mjs` prints the dependency graph with per-distro fix commands. `setup` may fix the Node and Python layer automatically; system packages stay advisory and are left for you to install. Packaged installs (deb, rpm, Arch, AppImage, AUR) are covered in [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md).
+`node config/env-doctor.mjs` prints the dependency graph with per-distro fix commands.
+`setup` may fix the Node and Python layer automatically; system packages stay advisory and are left for you to install.
+Packaged installs (deb, rpm, Arch, AppImage, AUR) are covered in [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md).
 
 ## Usage examples
 

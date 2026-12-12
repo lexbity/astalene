@@ -1,52 +1,34 @@
 # astalene documentation
 
-**Audience:** anyone using or working on astalene
-**Purpose:** index the doc set and give each audience a reading path
-**Prerequisites:** none
-
-## Reading paths
-
-**You want to make a video.**
-
-1. [`../README.md`](../README.md) — what astalene is and a five-step start.
-2. [`GETTING_STARTED.md`](GETTING_STARTED.md) — install, environment, first project.
-3. [`../PROCESS.md`](../PROCESS.md) — the production stages and where the gates sit.
-4. [`GATES.md`](GATES.md) — what you approve and how the ledger records it.
-
-**You want to work on the code.**
-
-1. [`CONTRIBUTING.md`](CONTRIBUTING.md) — dev setup, conventions, PR checklist.
-2. [`ARCHITECTURE.md`](ARCHITECTURE.md) — components, data model, decisions.
-3. [`TESTING.md`](TESTING.md) — suites, fixtures, how to run them.
-4. [`../AGENTS.md`](../AGENTS.md) — notes for coding agents working in this repo.
-
-**You want to ship a release.**
-
-1. [`RELEASING.md`](RELEASING.md) — qualified archive, packages, AppImage, AUR, npm.
+**Audience:** anyone using or contributing to astalene.
+**Purpose:** find the right document for your task.
+**Prerequisites:** none.
 
 ## Index
 
-| Doc | What it covers | Audience |
+| Document | What it covers | Audience |
 |---|---|---|
-| [`../README.md`](../README.md) | Pitch, features, quick start, prerequisites | creators |
-| [`GETTING_STARTED.md`](GETTING_STARTED.md) | Install channels, doctor and setup, environment variables, first project, troubleshooting | creators |
-| [`CLI.md`](CLI.md) | Every verb, flag, exit code, JSON envelope, and the project directory layout | creators, operators |
-| [`GATES.md`](GATES.md) | Human-gate protocol: ledger, packets, pins, provenance, locking | creators, reviewers |
-| [`../PROCESS.md`](../PROCESS.md) | The production spine, backends, craft packs, command surface | creators, agents |
-| [`ARCHITECTURE.md`](ARCHITECTURE.md) | System diagram, components, data model, integrations, ADRs, scaling | contributors |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Setup, branching, commit practice, lint style, PR and CI checklist | contributors |
-| [`TESTING.md`](TESTING.md) | Test levels, suites, fixtures, commands, coverage status | contributors |
-| [`RELEASING.md`](RELEASING.md) | Release pipeline, packaging, distribution channels | maintainers |
-| [`../AGENTS.md`](../AGENTS.md) | Repo conventions for coding agents | agents, contributors |
+| [GETTING_STARTED.md](GETTING_STARTED.md) | Install, environment variables, first project, troubleshooting | New users |
+| [CLI.md](CLI.md) | Command surface, flags, exit codes, JSON output | Users and agents |
+| [GATES.md](GATES.md) | Gate stages, ledger, packets, pins, attestation | Creators and agents |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Components, data model, integrations, decisions | Developers |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Dev setup, style, commit and PR conventions | Contributors |
+| [TESTING.md](TESTING.md) | Test suites, fixtures, structural gates | Contributors |
+| [DEPLOYMENT.md](DEPLOYMENT.md) | Release pipeline, packaging targets, rollback | Maintainers |
+| [../PROCESS.md](../PROCESS.md) | End-to-end production process | Everyone |
+| [../AGENTS.md](../AGENTS.md) | Contributor notes for coding agents | Agents |
+| [../CHANGELOG.md](../CHANGELOG.md) | Version history | Everyone |
+| [../CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) | Community standards | Everyone |
+
+## Reading paths
+
+- **New user:** [GETTING_STARTED.md](GETTING_STARTED.md) → [CLI.md](CLI.md) → [GATES.md](GATES.md) → [PROCESS.md](../PROCESS.md).
+- **Agent operator:** [PROCESS.md](../PROCESS.md) → [`skills/core/SKILL.md`](../skills/core/SKILL.md) → [GATES.md](GATES.md).
+- **Contributor:** [ARCHITECTURE.md](ARCHITECTURE.md) → [CONTRIBUTING.md](CONTRIBUTING.md) → [TESTING.md](TESTING.md).
+- **Release maintainer:** [DEPLOYMENT.md](DEPLOYMENT.md) → [CHANGELOG.md](../CHANGELOG.md).
 
 ## Conventions
 
-- Docs carry no version numbers. Releases are identified by git tags and GitHub releases.
-- Core terms are defined once in the index plan and used consistently: project, gate, ledger, packet, pin, backend, IR, board, scene, composition, finding, envelope, style pack, cue.
-- One sentence per line keeps diffs readable.
-- Commands run from the repository root unless a section says otherwise.
-- `docs/plans/` and `docs/upgrades/` hold working records, not onboarding material.
-
-## Reporting problems
-
-Use the GitHub issue tracker at <https://github.com/lexbity/astalene/issues>. Include the command you ran, its output, and `node config/env-doctor.mjs --json` when the problem looks environmental.
+- Every document is Markdown, lives in this repository, and links with relative paths.
+- A `[TODO: ...]` marker means the fact is not known yet; it is never a guess.
+- A `[ASSUMED]` marker means a convention was assumed, not verified from the code.

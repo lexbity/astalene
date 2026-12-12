@@ -134,3 +134,22 @@ test('Q16: word timings become the substrate onsets when a transcript exists', t
   assert.ok(sync);
   assert.equal(sync.evidence.substrate, 'speech');
 });
+
+/* ---- S11: designed silence - true digital-silence holes are sync.silence warns ---- */
+test('sync.silence warns on true digital-silence holes (sound-design doctrine)', t => {
+  if (!hasFF || !hasPy) return t.skip('ffmpeg/ffprobe and python3+numpy needed');
+  const silent = path.join(dir, 'silent.mp4');
+  const gen = spawnSync('ffmpeg', ['-y', '-loglevel', 'error',
+    '-f', 'lavfi', '-i', 'testsrc2=size=128x96:rate=30:d=4',
+    '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo:d=4', '-t', '4',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest',
+    '-movflags', '+faststart', silent], { encoding: 'utf8' });
+  assert.equal(gen.status, 0, `silent fixture failed: ${gen.stderr}`);
+  const r = run([silent, path.join(dir, 'review-silent'), '--json']);
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  const env = assertEnvelope(r.stdout, 'silent review');
+  const holes = env.findings.filter(f => f.code === 'sync.silence');
+  assert.ok(holes.length >= 1, 'expected at least one sync.silence warn on a silent master');
+  assert.ok(holes.every(f => f.severity === 'warn' && f.fix.length > 0));
+  assert.ok(holes[0].evidence.dur >= 1.5);
+});

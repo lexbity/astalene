@@ -1,155 +1,171 @@
-# Command-line interface
+# CLI
 
-**Audience:** creators and operators driving astalene directly
-**Purpose:** reference every verb, flag, exit code and machine-readable output shape
-**Prerequisites:** a working install ([`GETTING_STARTED.md`](GETTING_STARTED.md))
+**Audience:** users and agents driving astalene from a terminal.
+**Purpose:** the command surface, common flags, exit codes, and JSON output.
+**Prerequisites:** an installed CLI (see [GETTING_STARTED.md](GETTING_STARTED.md)).
 
 ## Invocation
 
+From a checkout:
+
 ```bash
-node bin/astalene.mjs <verb> [target] [options]
+node bin/astalene.mjs <command> [args]
 ```
 
-After `npm link` or a packaged install, the same surface is available as `astalene <verb> [target] [options]`.
+From a package:
 
-Most verbs take a project directory as the first argument. `new`, `workspace`, `setup`, `agents`, `doctor`, `brand` and `library` take other targets.
+```bash
+astalene <command> [args]
+```
 
-### Exit codes
+Most commands take a project directory as the first argument.
+The dispatcher is `bin/astalene.mjs`; each command routes to one engine script.
+
+## Command groups
+
+| Group | Commands | Purpose |
+|---|---|---|
+| Setup | `setup`, `doctor`, `agents` | Prepare and inspect the environment |
+| Workspace | `workspace`, `library`, `brand` | Create an agent workspace and manage media and brands |
+| Project | `new` (alias `init`), `migrate`, `status` | Scaffold, upgrade, and inspect a project |
+| Pre-production | `board`, `compile`, `style`, `look` | Import the spreadsheet, scaffold scenes, lint style, manage looks |
+| Gates | `gates` | Request, approve, reject, require, pick, and migrate approvals |
+| Authoring | `lint`, `check`, `stills`, `draft` | Structural gates and review renders |
+| QC | `probe`, `sheet`, `qc`, `cues` | Measure media, build contact sheets, verify cues |
+| Production | `master`, `plan` | Gated master render and the dry-run plan |
+| Assembly | `assemble`, `edit` | filmcraft plan/check and word-anchored trims |
+
+## Setup commands
+
+| Command | Usage | Notes |
+|---|---|---|
+| `setup` | `setup [--dry-run] [--only npm,chromium,numpy]` | Fixes the Node and Python layer only; never uses sudo |
+| `doctor` | `doctor [--json] [--comfy URL]` | Prints the dependency graph; exits 1 on required gaps |
+| `agents` | `agents [--json]` | Shows detected coding agents and craft MCP wiring |
+
+## Workspace commands
+
+| Command | Usage | Notes |
+|---|---|---|
+| `workspace` | `workspace <dir> [--agent id ...] [--filmcraft-cmd CMD] [--filmcraft-url URL] [--project slug] [--force]` | Emits skills, instructions, and MCP wiring; `--project` scaffolds a first project |
+| `library` | `library add <ws> <src> --kind footage\|audio\|motion [--use cut\|raw] [--role-hint a\|b]`, `library list\|show\|reingest\|tag\|resolve` | Media library; `cuts.json` is a receipt of what the material contains |
+| `brand` | `brand init <ws-dir> <name>`, `brand list [--ws <dir>]` | Brand library at `<ws>/brands/<name>/` |
+
+## Project commands
+
+| Command | Usage | Notes |
+|---|---|---|
+| `new` | `new <slug> [--backend hyperframes\|seek] [--aspect 16:9] [--fps 30] [--duration 16]` | Scaffolds `projects/<slug>`; `init` is an alias |
+| `migrate` | `migrate <dir>` | Upgrades the layout and the IR to 0.4; idempotent |
+| `status` | `status <dir> [--json]` | The daily gates plus findings ladder |
+
+`status` reports sections in a fixed order: gates, cues, style, assembly, net, packs, adoption.
+
+## Pre-production commands
+
+| Command | Usage | Notes |
+|---|---|---|
+| `board` | `board <dir> [board.xlsx\|board.csv]` | Imports the spreadsheet into `board.json` and validates doctrine |
+| `compile` | `compile <dir> [--verify] [--force] [--dry-run] [--json]` | Turns `board.json` into scene scaffolds and merges the IR |
+| `style` | `style <dir> lint\|render\|adopt [--json]` | House-rule lint, `MOTION.md` render, or brand adoption |
+| `look` | `look <list\|build\|adopt> [...]` | Look library; `look adopt <project> <name> [--from <file>] [--intensity 0..1]` |
+
+`compile --verify` re-computes the generated tree and reports drift.
+`compile --dry-run` prints the planned tree and the IR diff without writing.
+`style adopt <project> --brand <name> [--ws <dir>]` copies a brand into `style/` with provenance.
+
+## Gates
+
+```bash
+astalene gates <dir> <status|request|approve|reject|require|pick|migrate> [stage]
+```
+
+Stages are `brief`, `concept`, `board`, `look`, and `final`.
+The lifecycle, packet, pin, and attestation rules are in [GATES.md](GATES.md).
+
+## Authoring commands
+
+| Command | Usage | Backend | Notes |
+|---|---|---|---|
+| `lint` | `lint <dir>` | hyperframes | Structural gate; runs the hyperframes linter |
+| `check` | `check <dir>` | seek | Determinism prover |
+| `stills` | `stills <dir> [t1 t2-t3 ...]` | seek | Keyframe stills plus a sheet |
+| `draft` | `draft <dir> [--dry-run] [--json] [--net record\|replay\|off] [--record] [--replay]` | any | Review render plus motion sheet |
+
+`draft --dry-run` prints the plan and executes nothing.
+`--record` and `--replay` control the network record mode; `--net` sets it explicitly.
+
+## QC commands
+
+| Command | Usage | Notes |
+|---|---|---|
+| `probe` | `probe <dir\|file> [--expect width:1920,height:1080,fps:30,dur:16,faststart:yes]` | Codec, pixel format, fps, duration, faststart, loudness |
+| `sheet` | `sheet <file-or-dir> [--frames N]` | Contact sheet from a video |
+| `qc` | `qc <dir> [video.mp4]` | Post-assembly QC: probe with IR expectations, motion analysis, sheet |
+| `cues` | `cues <dir> resolve\|verify\|check [--json] [--force] [--dry-run]` | Resolve cue intents to frames, verify onsets against the master, check staleness |
+
+## Production commands
+
+| Command | Usage | Notes |
+|---|---|---|
+| `plan` | `plan <dir> [--mode draft\|master\|assemble] [--json] [--dry-run]` | Prints the Plan JSON and executes nothing |
+| `master` | `master <dir> [--dry-run] [--json] [--net record\|replay\|off]` | Gated master render, probe, and final sheet |
+
+`master` fails before spending anything when the gate chain would block.
+
+## Assembly commands
+
+| Command | Usage | Notes |
+|---|---|---|
+| `assemble` | `assemble <dir> plan\|check [--dry-run] [--json]` | Generates or validates the filmcraft assembly plan and report |
+| `edit` | `edit <dir> resolve\|check [--json] [--force]` | Resolves word-anchored trims into `edit-resolved.json` |
+
+The engine writes plans and validates reports.
+The agent executes the steps over filmcraft MCP.
+
+## Common flags
+
+| Flag | Meaning |
+|---|---|
+| `--json` | Emit one JSON document (a findings envelope where the command is an instrument) |
+| `--dry-run` | Print what would happen; execute nothing |
+| `--force` | Overwrite generated output that would otherwise be preserved |
+| `--lock-timeout <ms>` | How long a mutating command waits for the project lock (default 120000) |
+
+## Exit codes
 
 | Code | Meaning |
 |---|---|
-| `0` | Success. Instruments may still print `warn` or `info` findings. |
-| `1` | Failure: at least one `error` finding, a refused gate, a failed check, or required doctor gaps. |
-| `2` | Usage error: unknown verb, missing argument, or invalid flag value. |
+| 0 | Success |
+| 1 | A finding with severity `error`, a failed check, or required environment gaps |
+| 2 | Usage error (unknown command, missing argument, wrong backend) |
 
-Instruments follow one rule: exit `1` if and only if a finding has severity `error`.
-
-## Verbs
-
-| Verb | Usage | What it does |
-|---|---|---|
-| `new`, `init` | `new <slug> [--dir <dir>] [--backend hyperframes\|seek] [--genre <pack>] [--aspect 16:9] [--fps 30] [--duration 16]` | Scaffold a project: IR, page, board stub, style stubs. |
-| `board` | `board <project-dir> [board.xlsx\|board.csv]` | Import the spreadsheet into `board.json`, validate doctrine, write cue intent. |
-| `migrate` | `migrate <project-dir>` | Upgrade IR 0.3 → 0.4 idempotently. |
-| `lint` | `lint <project-dir>` | hyperframes structural gate. |
-| `check` | `check <project-dir>` | seek determinism prover (seek backend only). |
-| `stills` | `stills <project-dir> [t1 t2-t3 ...]` | Keyframe stills plus a sheet (seek backend only). |
-| `draft` | `draft <project-dir> [--dry-run] [--json] [--net record\|replay\|off]` | Draft render and motion sheet. |
-| `master` | `master <project-dir> [--dry-run] [--json] [--net record\|replay\|off]` | Master render, probe and final sheet. Refuses a blocked gate chain. |
-| `probe` | `probe <project-dir\|file> [--expect k:v,...] [--json]` | Media spec gate: codec, pixel format, color tags, fps, duration, faststart, loudness. |
-| `sheet` | `sheet <file-or-dir> [--frames n]` | Contact sheet from a video or stills directory. |
-| `qc` | `qc <project-dir> [video.mp4]` | Post-assembly QC: probe, motion density, sheet. |
-| `gates` | `gates <project-dir> <status\|request\|approve\|reject\|require\|pick\|migrate> [stage]` | Human-gate ledger. Full reference: [`GATES.md`](GATES.md). |
-| `plan` | `plan <project-dir> [--mode draft\|master\|assemble] [--json] [--net ...]` | Print Plan v3 and execute nothing. |
-| `status` | `status <project-dir> [--json]` | Consolidated ladder: gates, cues, style, assembly, net, pack, adoption. |
-| `cues` | `cues <project-dir> resolve\|verify\|check [--json] [--force] [--dry-run]` | Sound-cue contract. |
-| `style` | `style <project-dir> lint\|render\|adopt [--json]` | House rules, `MOTION.md` render, or brand adoption. |
-| `compile` | `compile <project-dir> [--verify] [--force] [--dry-run] [--json]` | Turn the board into scene scaffolds, a manifest and an IR merge. |
-| `assemble` | `assemble <project-dir> plan\|check [--dry-run] [--json]` | Write a filmcraft plan, or validate the assembly report against it. |
-| `edit` | `edit <project-dir> resolve\|check [--json] [--force]` | Resolve word-anchored trims from the edit sheet. |
-| `setup` | `setup [--dry-run] [--only …]` | Fix the Node and Python layer (npm dependencies, Chromium, numpy). |
-| `workspace` | `workspace <dir> [--agent <id> …] [--project <slug>] [--force] [--<server>-cmd/url …]` | Emit an agent-ready workspace. |
-| `agents` | `agents [--json]` | Coding-agent support matrix. |
-| `doctor` | `doctor [--json] [--comfy <url>] [--filmcraft-url <url>]` | Environment dependency graph. |
-| `brand` | `brand init <ws-dir> <name>` or `brand list [--ws <dir>]` | Brand library operations. |
-| `library` | `library add\|list\|show\|reingest\|tag\|resolve …` | Material library operations. |
-
-### Subcommand details
-
-**`cues`** — `resolve` turns anchors (`beat`, `onset`, `word`, `absolute`) into integer frames and is idempotent by input hash. `verify` measures acoustic onsets against the master and reports `cues.miss` with a frame-correction hint; its block binds to `master_sha256`. `check` compares intent only, cross-checks the IR grid, and enforces the asset-license rule. Mutating subcommands hold the project lock.
-
-**`style`** — `lint` reads `style/MOTION.json` and `style/brand.json` against the house rules and never executes project code. `render` writes `style/MOTION.md` one way for humans. `adopt` copies a brand from the library into the project with provenance.
-
-**`compile`** — `--verify` reports drift without writing; `--dry-run` prints the planned tree and IR diff as JSON. Recompile is idempotent and merges by scene id. Without `--force`, an agent-authored scene page is never clobbered.
-
-**`assemble`** — `plan` writes the v3 assembly plan; `check` validates `out/assemble-report.json` against it. The engine never drives MCP.
-
-**`edit`** — `resolve` reads the edit sheet and writes `edit-resolved.json`, pinning transcript hashes. `check` reports stale intent or transcripts. A missing word is an error, never a guessed frame.
-
-**`brand` / `library`** — Both operate on a workspace directory. Brand files live in `<ws>/brands/<name>/`; library items are ingested with measured metadata and annotated by humans.
-
-**`workspace`** — Creates `<dir>/AGENTS.md`, per-agent skill links and MCP config, `.astalene-workspace.json`, and optionally a first project. `--agent` is repeatable; the default is all registered agents. `--force` fills an existing directory but never overwrites doctrine. The platform path is recorded absolutely; nothing is vendored.
-
-**`plan` / `draft` / `master`** — All three share Plan v3. `--dry-run` prints exactly the steps a real run would execute. During execution, `AST_STEP_LOG` appends one JSON line per step: `{id, cmd, cwd, at, dur_ms, exit}`.
-
-## Backend routing
-
-| Backend | Authoring gate | Draft | Master |
-|---|---|---|---|
-| `hyperframes` (default) | `lint` | hyperframes draft quality | `-q looks` |
-| `seek` | `check` (determinism) + `stills` | JPEG capture, no blur | 4 subframes, BT.709 |
-| `assembly` | assembly plan and report | concat, crf 23 | concat, crf 18, BT.709 |
-
-The dispatcher refuses verbs on the wrong backend with a message naming the correct one. The QC layer (`probe`, `sheet`, `gates`) is backend-agnostic.
+Commands that wrap another tool (for example `lint` wrapping the hyperframes CLI) return that tool's exit code.
 
 ## JSON output
 
-Every analysis instrument emits the same envelope on `--json`, validated against `schemas/findings.schema.json`:
+Instruments emit the findings envelope defined by `schemas/findings.schema.json`:
 
 ```json
 {
   "tool": "probe",
-  "project": "fixture",
-  "at": "2026-01-01T00:00:00.000Z",
+  "project": "demo",
   "findings": [
     {
-      "code": "probe.faststart",
-      "severity": "error",
-      "message": "faststart: moov not before mdat",
-      "fix": "re-master with seek-render --subframes 4 (movflags +faststart)",
-      "evidence": { "moov_offset": 2211849 }
+      "code": "probe.moov-after-mdat",
+      "severity": "warn",
+      "message": "moov atom after mdat - faststart is missing",
+      "fix": "remux with -movflags +faststart",
+      "evidence": { "faststart": false }
     }
   ]
 }
 ```
 
-| Field | Required | Meaning |
-|---|---|---|
-| `tool` | yes | Instrument name. |
-| `findings` | yes | Array, possibly empty. |
-| `project` | when emitted by the CLI | Project name or file stem. |
-| `at` | when emitted by the CLI | ISO timestamp. |
-| `code` | per finding | `namespace.metric`. |
-| `severity` | per finding | `error`, `warn` or `info`. |
-| `message` | per finding | What is wrong, in plain words. |
-| `fix` | per finding | Required and non-empty for `warn` and `error`. |
-| `at`, `evidence` | optional | Locator and machine-readable proof. |
+- `code` is `namespace.metric` (for example `probe.*`, `board.*`, `cues.*`).
+- `severity` is `error`, `warn`, or `info`.
+- `fix` is always present and actionable.
+- Extra top-level fields are allowed so instruments can attach raw reports and input hashes.
 
-Finding namespaces: `probe`, `board`, `motion`, `check`, `sync`, `cues`, `style`, `status`, `plan`, `scene`, `compile`, `assemble`, `edit`, `pack`, `pick`, `lock`, `ledger`.
-
-Human output keeps its historical text, with a trailing `[code]` tag on warn and error lines.
-
-## Project directory
-
-```text
-projects/<slug>/
-├── plan/                    pre-production (authored): brief.md, concepts.md,
-│                            board.xlsx, style/ (brand + motion language),
-│                            packets/ (gate review bundles)
-│   └── json/                GENERATED: board.json, timeline.json (the IR),
-│                            gates.log.jsonl, cues.json, sections-manifest.json
-├── assets/                  Loop-1 media: footage/, gen/, music/, sfx/
-├── scenes/                  authored footage: index.html + audio.wav (global page
-│                            and soundtrack) + <id>/ folders — each with its page,
-│                            vendor/, the scene's own audio/sfx/media, render.mp4
-├── audio → scenes/audio.wav the global soundtrack (mix input)
-├── bin/                     machine folder — drafts, sheets, stills, net records,
-│                            vendor caches (safe to delete; regenerated)
-└── finish/                  DELIVERABLES: video.mp4 (+ v1/v2 marks), the filmcraft
-                             project, captions, json/ (assembly plan + report)
-```
-
-| Path | Safe to edit by hand? |
-|---|---|
-| `plan/brief.md`, `plan/concepts.md`, `plan/board.xlsx`, `plan/json/timeline.json`, `scenes/index.html`, `scenes/<id>/index.html`, `plan/style/*.json` | yes (the authored surface) |
-| `plan/json/board.json`, `plan/json/cues.json`, `plan/json/sections-manifest.json` | no (regenerated) |
-| `plan/json/gates.log.jsonl` | no (append-only ledger) |
-| `plan/packets/`, `bin/`, `finish/` | no (generated) |
-
-`projects/` is gitignored: project state is local working data, not repository content.
-
-## Related
-
-- [`GATES.md`](GATES.md) — the approval protocol behind `gates`.
-- [`../PROCESS.md`](../PROCESS.md) — when each verb belongs in the production spine.
-- [`ARCHITECTURE.md`](ARCHITECTURE.md) — how the pieces fit.
+The process exits 1 if and only if at least one finding has severity `error`.
+[PROCESS.md](../PROCESS.md) lists the finding-code namespaces.

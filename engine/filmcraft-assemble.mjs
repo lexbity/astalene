@@ -94,9 +94,14 @@ export function buildAssemblePlan(dir) {
     ...trims.map((tr, i) => ({ seq: 3 + i, tool: 'command_run', id: 'clip.setBoundaries',
       params: { clip: tr.clip, in_frames: tr.in_frames, out_frames: tr.out_frames },
       verify: { kind: 'sequence_inspect', expect: { duration_s: totalDur, tolerance_s: 0.05 } } })),
-    { seq: 3 + trims.length, tool: 'command_run', id: 'file.saveAs', params: { path: savePath },
+    // sidecar captions become a real filmcraft caption track (whitelisted since v3,
+    // never emitted until S11 - the agent should not hand-edit captions in the NLE)
+    ...(captions.length ? [{ seq: 3 + trims.length, tool: 'command_run', id: 'captions.import',
+      params: { path: captions[0].path },
+      verify: { kind: 'file_exists_nonempty', expect: { min_bytes: 20 } } }] : []),
+    { seq: 3 + trims.length + (captions.length ? 1 : 0), tool: 'command_run', id: 'file.saveAs', params: { path: savePath },
       verify: { kind: 'file_exists_nonempty', expect: { min_bytes: 2000 } } },
-    { seq: 4 + trims.length, tool: 'render_preview', params: { seconds: frames },
+    { seq: 4 + trims.length + (captions.length ? 1 : 0), tool: 'render_preview', params: { seconds: frames },
       verify: { kind: 'frames_rendered', expect: { count: frames.length } } },
   ];
   const plan = {

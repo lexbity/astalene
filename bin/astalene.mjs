@@ -17,6 +17,7 @@
 //   astalene qc <dir> [video.mp4]        post-assembly QC (probe + motion + sheet)
 //   astalene status <dir> [--json]       consolidated gates + findings ladder (S1 v1)
 //   astalene style <dir> lint|render     style pack: house rules / MOTION.md (S7)
+//   astalene look list|build|adopt       look library: .cube looks for filmcraft (S11)
 //   astalene compile <dir> [--verify] [--force] [--dry-run]   board -> scaffolds (S8)
 //   astalene assemble <dir> plan|check [--dry-run] [--json]  filmcraft plan/evidence (S9)
 //   astalene edit <dir> resolve|check [--json]               word-anchored trims (S9)
@@ -265,6 +266,23 @@ switch (cmd) {
     run('brand.mjs', [target, ...rest].filter(a => a !== undefined));
     break;
   }
+  case 'look': {
+    // S11 look library: list/build are pure generation; adopt mutates the IR
+    // (color.look pin), so it holds the coarse project lock like compile.
+    const args = [target, ...rest].filter(a => a !== undefined);
+    const sub = target;
+    if (!['list', 'build', 'adopt'].includes(sub ?? '')) die('usage: astalene look <list|build|adopt> [...] (see: astalene look list)');
+    if (sub === 'adopt') {
+      const proj = rest.find(a => !a.startsWith('--') && a !== sub);
+      if (!proj) die('look adopt <project> <name> [--from <file>] [--intensity 0..1] [--json]');
+      await G.withLock(path.resolve(proj), 'look-adopt', async () => {
+        process.exitCode = runCode('looks.mjs', args);
+      }, { timeoutMs: lockMs() });
+    } else {
+      run('looks.mjs', args);
+    }
+    break;
+  }
   case 'migrate': {
     if (!target) die('migrate <project-dir>');
     await G.withLock(path.resolve(target), 'migrate', async () => {
@@ -363,7 +381,7 @@ switch (cmd) {
     const v = path.resolve(target, rest[0] ?? (tq.outputs?.find(o => o.kind === 'mp4')?.path ?? 'finish/video.mp4'));
     const hasAudio = !!tq.audio?.mix && fs.existsSync(path.resolve(target, tq.audio.mix));
     const p = spawnSync('node', [path.join(ENGINE, 'probe.mjs'), v, '--expect',
-      `width:${fq.width ?? 1920},height:${fq.height ?? 1080},fps:${fq.fps ?? 30},faststart:yes${hasAudio ? ',audio:yes,lufs:-14' : ''}`], { stdio: 'inherit' });
+      `width:${fq.width ?? 1920},height:${fq.height ?? 1080},fps:${fq.fps ?? 30},faststart:yes${hasAudio ? ',audio:yes,lufs:-14±1' : ''}`], { stdio: 'inherit' });
     if (p.status) process.exit(p.status);
     const qm = spawnSync('node', [path.join(ENGINE, 'qc-motion.mjs'), v], { stdio: 'inherit' });
     if (qm.status) process.exit(qm.status);

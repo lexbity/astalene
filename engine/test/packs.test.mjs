@@ -14,7 +14,7 @@ const ensureLayout = d => { for (const sub of ['plan', 'plan/json', 'plan/style'
 const BIN = path.join(ROOT_DIR, 'bin', 'astalene.mjs');
 const ENGINE = path.join(ROOT_DIR, 'engine');
 const PACKS = ['motion-graphics', 'animation-fundamentals', 'dataviz', 'explainer',
-  'vertical', 'music-direction', 'filmcraft-editing'];
+  'vertical', 'music-direction', 'filmcraft-editing', 'sound-design', 'attention-pacing'];
 const tmp = () => ensureLayout(fs.mkdtempSync(path.join(os.tmpdir(), 'vc-packs-')));
 const run = (...args) => spawnSync(process.execPath, [BIN, ...args], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
 const read = p => JSON.parse(fs.readFileSync(p, 'utf8'));
@@ -34,7 +34,7 @@ test('rubricFor parses the REAL explainer/vertical EVALS checkboxes', () => {
   assert.equal(G.packOf({ genre: 'explainer', backend: 'seek' }), 'explainer');
 });
 
-test('all seven genre packs carry schema-valid STATUS.json data', () => {
+test('all nine genre packs carry schema-valid STATUS.json data', () => {
   const ajv = new Ajv2020({ allErrors: true, strict: false });
   const validate = ajv.compile(read(path.join(ROOT_DIR, 'schemas', 'pack-status.schema.json')));
   const files = fs.readdirSync(path.join(ROOT_DIR, 'skills', 'create'))

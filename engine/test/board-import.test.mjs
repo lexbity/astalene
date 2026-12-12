@@ -273,3 +273,35 @@ test('--check covers cues intent staleness via checkCues (no duplicated grammar)
   assert.equal(hasCode(assertEnvelope(c2.stdout, 'stale cues check'), 'cues.stale', 'error'), true);
 });
 
+
+test('pacing: mechanical rhythm (>=6 near-identical durations) warns board.pacing-flat', () => {
+  const dir = tmp();
+  const rows = Array.from({ length: 7 }, (_, i) => [`s${i + 1}`, i * 3, i * 3 + 3, `beat ${i + 1}`, '']);
+  const f = writeBoard(dir, rows);
+  const r = importBoard(f, dir, ['--json']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(hasCode(assertEnvelope(r.stdout, 'flat rhythm'), 'board.pacing-flat', 'warn'), true);
+  const text = importBoard(f, dir);
+  assert.match(text.stdout, /mechanical rhythm/);
+});
+
+test('pacing: declared IR band violation warns board.asl; in-band stays quiet', () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'plan/json/timeline.json'), JSON.stringify({
+    version: '0.4', project: 'pacing', backend: 'seek', pacing: { asl_min: 1, asl_max: 2 },
+    format: { width: 320, height: 180, fps: 30, duration: 9 }, source: { page: 'index.html', contract: 'seek' }, audio: {}, outputs: [],
+  }));
+  const rows = [['s1', 0, 3, 'hook', ''], ['s2', 3, 6, 'beat', ''], ['s3', 6, 9, 'payoff', '']];
+  const f = writeBoard(dir, rows);
+  const r = importBoard(f, dir, ['--json']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(hasCode(assertEnvelope(r.stdout, 'asl outside band'), 'board.asl', 'warn'), true);
+
+  // widen the band to cover the 3s ASL -> no board.asl
+  const tl = JSON.parse(fs.readFileSync(path.join(dir, 'plan/json/timeline.json'), 'utf8'));
+  tl.pacing = { asl_min: 2, asl_max: 4 };
+  fs.writeFileSync(path.join(dir, 'plan/json/timeline.json'), JSON.stringify(tl));
+  const r2 = importBoard(f, dir, ['--json']);
+  assert.equal(r2.status, 0, r2.stderr);
+  assert.equal(hasCode(assertEnvelope(r2.stdout, 'asl inside band'), 'board.asl'), false);
+});

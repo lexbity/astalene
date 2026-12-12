@@ -63,7 +63,7 @@ function greenReport(plan) {
   });
   return { plan_version: 3, plan_ir_hash: plan.ir_hash, steps,
     previews: plan.review_matrix.frames.map(t => ({ t, ok: true, path: `out/previews/${t}.png` })),
-    artifacts: [...plan.intermediates, ...(plan.audio ? [plan.audio] : [])]
+    artifacts: [...plan.intermediates, ...(plan.audio ? [plan.audio] : []), ...(plan.captions ?? [])]
       .filter(a => a.sha256).map(a => ({ path: a.path, sha256: a.sha256 })),
     verdict: 'green' };
 }
@@ -236,4 +236,23 @@ test('dispatcher usage errors are honest for assemble and edit', () => {
   const r = run(['assemble', FIXTURE, 'bogus']);
   assert.equal(r.status, 2);
   assert.match(r.stderr, /plan\|check/);
+});
+
+test('plan v3 emits captions.import when a sidecar exists (S11), seqs stay ordered', () => {
+  const d = projectWithFiles();
+  fs.writeFileSync(path.join(d, 'finish', 'captions.srt'), '1\n00:00:00,000 --> 00:00:02,000\nhello\n');
+  const plan = makePlan(d);
+  assert.ok((plan.captions ?? []).length === 1, 'plan should pin the caption sidecar');
+  const cap = plan.steps.find(s => s.id === 'captions.import');
+  assert.ok(cap, 'captions.import step missing from plan');
+  assert.equal(cap.tool, 'command_run');
+  assert.equal(cap.params.path, 'finish/captions.srt');
+  assert.equal(cap.verify.kind, 'file_exists_nonempty');
+  const seqs = plan.steps.map(s => s.seq);
+  assert.deepEqual(seqs, [...seqs].sort((a, b) => a - b), 'step seqs stay ordered');
+  const save = plan.steps.find(s => s.id === 'file.saveAs');
+  assert.equal(save.seq, cap.seq + 1, 'captions land before saveAs');
+  // report ⊨ plan stays green with the extra step
+  writeReport(d, greenReport(plan));
+  assert.equal(check(d).status, 0, check(d).stderr + check(d).stdout);
 });

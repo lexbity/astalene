@@ -1,28 +1,25 @@
 # Getting started
 
-**Audience:** video creators and operators installing astalene
-**Purpose:** take a fresh machine to a working first project, then tell you where to go next
-**Prerequisites:** a terminal, a workstation (Linux is the packaged platform), and about 10 minutes
+**Audience:** new users installing astalene.
+**Purpose:** get a working install, a first project, and a fix for common environment problems.
+**Prerequisites:** a Linux machine (packaged installs) or a checkout with Node.js ≥22.
 
-## 1. Prerequisites
+## Prerequisites
 
-| Tool | Version | Needed for |
-|---|---|---|
-| Node.js | ≥22 | the CLI and the engine (declared in `package.json` `engines`) |
-| npm | ships with Node | dependencies |
-| ffmpeg + ffprobe | any recent build with x264, libass, zoompan, xfade, loudnorm, tmix, tile, ebur128, prores_ks | render, mux, probe, QC |
-| Chromium | any recent build, or the Playwright-managed one | frame capture |
-| Python 3 | ≥3.9 | audio synthesis, onset detection |
-| numpy | any recent version | Python audio scripts |
-| ComfyUI | optional | local image, video and audio generation after the look gate |
-| filmcraft, soundcraft, gridcraft | optional | NLE assembly, mixing, spreadsheet editing through your agent |
-| Rust + Tauri v2 dependencies | optional | building the desktop manager |
+| Tool | Version | Needed for | Notes |
+|---|---|---|---|
+| Node.js | ≥22 | CLI, engine, manager build | declared in `package.json` `engines` |
+| ffmpeg + ffprobe | any recent build | render, mux, probe, QC | must be on `PATH` |
+| Chromium | any recent build | HTML frame capture | system Chromium, the Playwright build, or `AST_CHROME` |
+| Python | ≥3.9 | music synthesis, onset detection | plus numpy |
+| numpy | importable by Python | audio stages | `astalene setup` can install it |
+| ComfyUI | optional | local image, video, and audio generation | only after the look gate |
+| filmcraft, soundcraft, gridcraft | optional | NLE assembly, mixing, board editing | MCP servers wired by `workspace` |
+| Rust + Tauri v2 deps | optional | desktop manager development | not needed for the CLI |
 
-`[ASSUMED]` Linux is the packaged target. The environment doctor also carries macOS and Windows fix hints, but those paths are not release-tested.
+## Install
 
-## 2. Install
-
-### From source (always available)
+### From a source checkout
 
 ```bash
 git clone https://github.com/lexbity/astalene.git
@@ -30,133 +27,157 @@ cd astalene
 npm i
 ```
 
-You now have the CLI at `bin/astalene.mjs`. Run it as `node bin/astalene.mjs <command>` or install a convenience link:
+### From a package
+
+The release pipeline produces a `.deb`, an `.rpm`, an Arch package, an AppImage, an AUR recipe, and a qualified tarball.
+Packaged installs are built for Linux x86_64.
+The exact artifact names come from the release page; the commands below use placeholders.
 
 ```bash
-npm link
-astalene doctor
+# Debian / Ubuntu
+sudo apt install ./astalene_<version>_linux_amd64.deb
+
+# Fedora / RHEL
+sudo dnf install ./astalene-<version>.x86_64.rpm
+
+# Arch Linux
+sudo pacman -U astalene-<version>-1-x86_64.pkg.tar.zst
+
+# AppImage
+chmod +x astalene-<version>-x86_64.AppImage
+./astalene-<version>-x86_64.AppImage
+
+# Tarball
+tar xzf astalene-<version>-linux-x86_64.tar.gz
+./astalene-<version>-linux-x86_64/bin/astalene
 ```
 
-### Packaged installs
+[TODO: confirm the published artifact names and the AUR package name on the release page]
 
-The release pipeline builds deb, rpm, Arch, AppImage and AUR artifacts; install the one for your system from the GitHub releases page. The npm package is a separate channel `[TODO: confirm whether the npm package is published]`. [`RELEASING.md`](RELEASING.md) documents how each artifact is produced.
+## Environment setup
 
-### Desktop manager (optional)
+### 1. Check the environment
 
 ```bash
-cd manager
-cargo build --manifest-path src-tauri/Cargo.toml
-./src-tauri/target/debug/astalene-manager
+node config/env-doctor.mjs
 ```
 
-On Wayland, if WebKit logs GBM buffer allocation failures, launch with `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
+The doctor is the dependency graph.
+Each check has an id, a status, and a per-distro fix command:
 
-## 3. Check the environment, then set it up
+| Status | Meaning |
+|---|---|
+| `ok` | present and usable |
+| `warn` | optional tool absent |
+| `miss` | required tool absent |
+| `fail` | present but wrong (for example Node.js < 22) |
+| `skip` | not applicable here |
+
+`--json` prints the same graph as a machine contract; the CLI, CI, setup, and the desktop manager consume it.
+
+### 2. Fix the automatic layer
 
 ```bash
-node config/env-doctor.mjs        # human table with per-distro fix commands
-node bin/astalene.mjs setup       # fixes the Node/Python layer automatically
-node bin/astalene.mjs doctor --json
+node bin/astalene.mjs setup
 ```
 
-The doctor is the dependency graph, and its JSON shape is a machine contract (additive changes only). Each row has an id and one status:
+`setup` may run `npm ci`, install the Playwright-managed Chromium, and `pip install --user numpy`.
+Use `--dry-run` to see the commands first, or `--only npm,chromium,numpy` to limit the work.
 
-| Status | Meaning | What you do |
-|---|---|---|
-| `ok` | present and usable | nothing |
-| `warn` | optional tool absent | nothing, unless you need that stage |
-| `miss` | required tool absent | run the printed fix command |
-| `fail` | present but wrong (for example old Node, missing ffmpeg codecs) | run the printed fix command |
-| `skip` | not applicable here | nothing |
+System packages stay advisory: the doctor prints the command, and you run it yourself.
+`setup` never uses `sudo`.
 
-System-layer fixes are advisory: the doctor prints them and you run them. `setup` may touch only the Node and Python layer (npm dependencies, Chromium, numpy). It never runs sudo.
+### 3. Install system packages if the doctor asks
 
-Required check ids: `node`, `npm`, `ffmpeg`, `ffmpeg-features`, `ffprobe`, `chromium`, `playwright-core`, `hyperframes`, `fonts`, `python`, `numpy`. Optional ids: `comfy`, `freevideo`, `filmcraft`, `soundcraft`, `gridcraft`.
+The doctor prints the command for your distribution, for example:
 
-## 4. Environment variables
+```bash
+# Debian / Ubuntu
+sudo apt-get install -y ffmpeg chromium fonts-dejavu-core fonts-noto-cjk python3 python3-numpy
+```
 
-All are optional; defaults work on a normal install.
+The exact line depends on your distribution and is printed by the doctor.
 
-| Name | Default | Used by | Description |
+## Environment variables
+
+All variables are optional overrides.
+
+| Name | Required | Default | Description |
 |---|---|---|---|
-| `AST_CHROME` | system Chromium paths, then the Playwright cache | capture | path to a Chromium binary |
-| `COMFY_URL` | `http://127.0.0.1:8188` | ComfyUI stage | endpoint for local generation |
-| `COMFY_REFETCH` | unset | ComfyUI fetch | re-fetch outputs that were already fetched |
-| `AST_NO_NET` | unset | `check`, renders | `1` permits replay only, with zero outbound sockets |
-| `AST_STEP_LOG` | unset | plan execution, scene build | path for the JSONL step log |
-| `AST_FILMCRAFT_URL` | unset | doctor | probe a filmcraft MCP URL instead of a stdio command |
-| `AST_<SERVER>_CMD` / `AST_<SERVER>_URL` | discovered from agent configs | workspace, agents | wire filmcraft, soundcraft or gridcraft explicitly |
-| `AST_SESSION_ID` | `OPENCODE_SESSION_ID`, else the process id | gate provenance | identity recorded on approvals |
-| `AST_PLATFORM` | adopted config, then the repo | desktop manager | platform directory the manager drives |
-| `AST_BASELINE_RECORD` | unset | baseline test | write the current environment fingerprint to a file |
-| `CI_SLOW` | unset | tests | `1` waives wall-time assertions on slow machines |
+| `AST_CHROME` | No | auto-detected | Path to a Chromium binary; checked first by renders, stills, and the doctor |
+| `COMFY_URL` | No | `http://127.0.0.1:8188` | ComfyUI endpoint for generation and the doctor probe |
+| `COMFY_REFETCH` | No | unset | Set to any value to re-fetch generated artifacts even when the output path exists |
+| `AST_NO_NET` | No | unset | Set to `1` to refuse network record/off during renders; replay is still allowed |
+| `AST_STEP_LOG` | No | unset | Path for the durable step trace written while a plan executes |
+| `AST_FILMCRAFT_CMD` | No | discovered | stdio command for the filmcraft MCP server |
+| `AST_FILMCRAFT_URL` | No | discovered | URL for the filmcraft MCP server |
+| `AST_SOUNDCRAFT_CMD` | No | discovered | stdio command for the soundcraft MCP server |
+| `AST_SOUNDCRAFT_URL` | No | discovered | URL for the soundcraft MCP server |
+| `AST_GRIDCRAFT_CMD` | No | discovered | stdio command for the gridcraft MCP server |
+| `AST_GRIDCRAFT_URL` | No | discovered | URL for the gridcraft MCP server |
 
-Release-only variables (`AST_QUALIFIED_ARCHIVE`, `AST_QUALIFIED_DIR`, `NPM_TOKEN`, `NPM_PUBLISH`) belong to [`RELEASING.md`](RELEASING.md).
+The MCP variables follow one pattern: `AST_<ID>_CMD` or `AST_<ID>_URL`, where `<ID>` is the server id.
+They override what `workspace` discovers from your existing agent configs.
 
-## 5. First project
-
-The intended workflow is agent-operated. Create a workspace and a first project:
-
-```bash
-node bin/astalene.mjs workspace ~/videos/my-ws --project my-first-video
-```
-
-That command emits `AGENTS.md` doctrine, per-agent skill links and MCP config, a `.astalene-workspace.json` marker, and `projects/my-first-video/`. Then open `~/videos/my-ws` in your coding agent and send:
-
-> Read AGENTS.md and skills/core/SKILL.md, run doctor && setup, then start stage 0 (brief) for projects/my-first-video.
-
-The agent follows [`../PROCESS.md`](../PROCESS.md): brief → concept → board → author → produce → deliver, stopping at each human gate. You edit `board.xlsx` and approve packets; the agent does the rest.
-
-Prefer to drive it yourself? Create and inspect a project directly:
+## Your first project
 
 ```bash
-node bin/astalene.mjs new my-first-video
-node bin/astalene.mjs gates my-first-video status
+node bin/astalene.mjs new demo
 ```
 
-Project files and what each one is: [`CLI.md`](CLI.md#project-directory). Gate commands and the review protocol: [`GATES.md`](GATES.md).
+This scaffolds `projects/demo` with the standard layout.
+From there the pipeline is:
 
-## 6. Verify the install
+1. Write the brief and request the brief gate: `node bin/astalene.mjs gates demo request brief`.
+2. Approve it as the human: `node bin/astalene.mjs gates demo approve brief --note "..."`.
+3. Edit `projects/demo/plan/board.xlsx`, then import it: `node bin/astalene.mjs board demo`.
+4. Request and approve the board gate.
+5. Compile the board into scene scaffolds: `node bin/astalene.mjs compile demo`.
+6. Author the scenes, then render a draft: `node bin/astalene.mjs draft demo`.
+7. Open the look gate with the draft, approve it, then render the master: `node bin/astalene.mjs master demo`.
+8. Deliver: request the final gate.
 
-Run the pure suite first:
+[GATES.md](GATES.md) explains packets, pins, and what each approval records.
+[PROCESS.md](../PROCESS.md) is the full production map.
+
+## Agent workspace
+
+One command emits a workspace with skills, instructions, and MCP wiring:
 
 ```bash
-npm test
-npm run lint
-bash scripts/gates.sh
+node bin/astalene.mjs workspace ~/videos/my-ws --project promo
 ```
 
-Then a real render smoke test:
+Supported coding agents come from the registry in `config/agents.mjs`: zcode, Claude Code, OpenCode, Codex CLI, and Mistral Vibe.
+Check what is detected with:
 
 ```bash
-node engine/check.mjs examples/fixture/index.html
-node engine/seek-render.mjs examples/fixture/index.html /tmp/smoke.mp4 --fast --fps 30 --duration 6
-node engine/probe.mjs /tmp/smoke.mp4 --expect width:1920,height:1080,fps:30,dur:6,faststart:yes
+node bin/astalene.mjs agents
 ```
 
-A green probe and an `ok` doctor mean the toolchain is assembled.
+Open the workspace in your agent and point it at `AGENTS.md` and `skills/core/SKILL.md`.
 
-## 7. Troubleshooting
+## Verify the install
 
-| Symptom | Likely cause | Fix |
+```bash
+node config/env-doctor.mjs          # required checks green (warnings are optional tools)
+node bin/astalene.mjs gates examples/fixture status   # CLI + gate ledger work
+npm test                            # engine test suite
+```
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
 |---|---|---|
-| `MISS node` or a Node version error | Node older than 22 | install Node 22+; the doctor prints the distro command |
-| `MISS chromium` | no system browser and no Playwright cache | set `AST_CHROME`, or run `npx -y playwright install chromium` |
-| `MISS numpy` | pip refused on a distro-managed Python (PEP 668) | install the distro package named by the doctor |
-| `FAIL ffmpeg-features` | distro ffmpeg lacks a codec or filter | install a complete ffmpeg build |
-| `MISS fonts` | too few fonts, or no CJK face | install DejaVu and Noto CJK via the doctor command |
-| `warn comfy` | ComfyUI is not running | start it, or ignore it if you do not generate media |
-| `warn filmcraft` / `soundcraft` / `gridcraft` | agent-side MCP not discoverable | verify the `mcp__<server>` tools in your agent session, or pass `--<server>-cmd` to `workspace` |
-| hyperframes browser missing | the managed browser was never installed | `node_modules/.bin/hyperframes browser ensure` |
-| Draft renders differ between runs | known `--fast` multi-worker capture nondeterminism | use `--workers 1` for byte-stable drafts; see [`upgrades/UPGRADE-hyperframes.md`](upgrades/UPGRADE-hyperframes.md) §6 |
-| Manager webview shows GBM errors on Wayland | WebKit GPU buffer allocation | launch with `WEBKIT_DISABLE_DMABUF_RENDERER=1` |
-| Gate command reports `lock.busy` | another astalene process holds the project lock | wait, or rerun with a larger `--lock-timeout` |
-
-If a row does not help, include the command, its output, and `node config/env-doctor.mjs --json` in an issue.
-
-## 8. Next steps
-
-- [`../PROCESS.md`](../PROCESS.md) — the full production spine.
-- [`GATES.md`](GATES.md) — what you approve and how the ledger records it.
-- [`CLI.md`](CLI.md) — every command and flag.
-- [`../skills/core/SKILL.md`](../skills/core/SKILL.md) — the doctrine your agent loads first.
+| `node: command not found`, or the doctor reports Node.js `fail` | Node.js missing or older than 22 | install Node.js ≥22; on Debian/Ubuntu use the nodesource line the doctor prints |
+| Doctor reports `ffmpeg` / `ffprobe` `miss` | ffmpeg not installed | install ffmpeg with your package manager |
+| Render fails with no Chromium | Chromium not found | run `astalene setup`, or set `AST_CHROME` to a Chromium binary |
+| Doctor reports `fonts` `miss` | fewer than 100 fonts, or no fontconfig | install fontconfig plus DejaVu and Noto CJK fonts |
+| `numpy` not importable | numpy missing for the system Python | run `astalene setup`, or install the distro package |
+| `comfy` shows `warn` | ComfyUI is not running | optional; start ComfyUI or set `COMFY_URL` |
+| `lock.busy` | another astalene process holds the project lock | wait, or pass `--lock-timeout <ms>`; a stale lock is stolen after the timeout |
+| `ledger.corrupt-line` | a line in `gates.log.jsonl` is not valid JSON | repair or restore that line; the ledger fails loud by design |
+| `board: no spreadsheet at ...` | `plan/board.xlsx` is missing | edit the board in Excel or LibreOffice, or pass a spreadsheet path |
+| `check is the seek-backend gate` | ran `check` on a hyperframes project | use `astalene lint <dir>` instead |
+| `hyperframes CLI not installed` | npm dependencies are missing | run `npm i` |
+| `status: no timeline.json` | the project is not compiled yet | run `astalene board` and `astalene compile` first |

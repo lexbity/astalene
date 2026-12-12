@@ -9,7 +9,9 @@
 // none -> skipped with an info finding. Legacy films without a declared grid keep
 // the acoustic-onset fallback, explicitly marked (this is the exploratory surface).
 // Findings envelope on --json: sync.cut (cap 40), sync.cut-onset, sync.loudness,
-// sync.words-missing / sync.bpm-missing / sync.skipped / sync.substrate-default.
+// sync.silence (true digital-silence holes - designed silence is filled, see
+// skills/create/sound-design), sync.words-missing / sync.bpm-missing /
+// sync.skipped / sync.substrate-default.
 // Shelling + ffprobe/ebur128 live in ff.mjs (D5, single source).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -79,6 +81,18 @@ else {
     info('sync.loudness', `loudness: ${lufs} LUFS, LRA ${lra} | onsets: ${onsets.length}`,
       're-master with mix-audio.py two-pass loudnorm if LUFS is off target',
       { evidence: { i: lufs, lra, onsets: onsets.slice(0, 40) } });
+    // designed silence (S11 sound-design): true digital silence reads as broken -
+    // real rooms never stop sounding. -50dB threshold so room tone passes.
+    const sil = sh('ffmpeg', ['-nostats', '-i', file, '-af', 'silencedetect=noise=-50dB:d=1.5', '-f', 'null', '-']);
+    const starts = [...sil.out.matchAll(/silence_start: (-?[0-9.]+)/g)].map(m => +m[1]);
+    const holes = [...sil.out.matchAll(/silence_end: ([0-9.]+) \| silence_duration: ([0-9.]+)/g)]
+      .map((m, i) => ({ start: starts[i] ?? +m[1] - +m[2], end: +m[1], dur: +m[2] }));
+    if (holes.length) say(`silence: ${holes.length} digital-silence hole(s) ≥1.5s`);
+    for (const h of holes.slice(0, 10))
+      findings.push(finding('sync.silence', 'warn',
+        `true digital silence ${h.start.toFixed(2)}–${h.end.toFixed(2)}s (${h.dur.toFixed(2)}s)`,
+        'fill designed-silence holes: room tone, ambience bed or reverb tail (skills/create/sound-design)',
+        { at: h.start.toFixed(2), evidence: h }));
   }
 
   // ---- CUT-TO-ONSET ALIGNMENT against the DECLARED substrate (Q16) ----

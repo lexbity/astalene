@@ -170,6 +170,11 @@ the .fcproj — filmcraft is the multi-asset preview surface and the finishing t
   audio rides, multicam, color, QC loop, loudness-targeted export + interchange.
   Edit plans come from the spreadsheet (board.xlsx "edit" sheet: asset, in, out,
   transition, note) → scenes[]
+- **sound design** — `skills/create/sound-design` (physicality→sound, semiotics,
+  designed silence; cue-sheet-first SFX/ambience passes; pairs with
+  `skills/backends/soundcraft`)
+- **attention pacing** — `skills/create/attention-pacing` (board-first rhythm planning,
+  neural adaptation, directed attention, genre signal, platform economics)
 
 ## Local generation (ComfyUI — all media types)
 
@@ -190,13 +195,16 @@ See `skills/backends/comfyui`.
 ## Command surface
 
 ```
-astalene new|lint|check|stills|draft|master|probe|sheet|qc|gates|plan|board|status|cues|style|compile|assemble|edit|migrate|setup|workspace|agents|doctor|brand|library
+astalene new|lint|check|stills|draft|master|probe|sheet|qc|gates|plan|board|status|cues|style|look|compile|assemble|edit|migrate|setup|workspace|agents|doctor|brand|library
 gates subcommands: status|request|approve|reject|require|pick|migrate   (see README "Gates")
 cues:    cues <dir> resolve|verify|check [--json]           (S3 cue contract)
 style:   style <dir> lint|render|adopt [--json]             (S7: house-rules findings / MOTION.md render /
          adopt <project> --brand <name> [--ws <dir>]        brand library: copy brand into style/ + provenance)
 brand:   brand init <ws-dir> <name> | list [--ws <dir>]     (brand library: <ws>/brands/<name>/{brand,MOTION}.json;
          platform ships assets/brands/starter; style lint fires style.brand-drift vs adopted hashes)
+look:    look list|build|adopt [--json] [--intensity 0..1]  (S11 look library: deterministic skin-protected .cube
+         looks, engine/looks.py; adopt copies the cube into <project>/assets/looks/ and pins IR color.look
+         {name, path, sha256}; filmcraft applies it via lut.import - the look gate reviews pixels)
 compile: compile <dir> [--verify] [--force] [--dry-run] [--json]  (S8: board -> scene scaffolds + IR merge)
 assemble: assemble <dir> plan|check [--dry-run] [--json]        (S9: plan/report, engine never drives MCP)
 edit:    edit <dir> resolve|check [--json] [--force]            (S9: word-anchored trims; asset may be lib:<item>#cutNN)
@@ -225,13 +233,15 @@ engine/: seek-render.mjs  stills.mjs  contact-sheet.mjs  probe.mjs  check.mjs  q
          style-stubs.mjs  edit-resolve.mjs  filmcraft-assemble.mjs  compile.mjs  net.mjs
          synth-music.py  mix-audio.py  motion-kit.js
          findings.mjs (envelope/validate/canonicalJson)  ff.mjs (shared ffmpeg/ffprobe)
-         review-video.mjs (sync.* findings)
+         review-video.mjs (sync.* findings incl. sync.silence holes)
          cues.mjs (cue contract)  net.mjs (record/replay)  plan-build.mjs (Plan v3 + executor)
          scene-build.mjs (batch, consumes plan scene_steps, IR-clean)
          style-lint.mjs (house rules)  style-render.mjs (MOTION.md)  config/{tone-cells,house-rules}.json
          compile.mjs + templates/scene-{seek,hyperframes}.html (board -> scaffolds)
          filmcraft-assemble.mjs (Plan v3 + assemble check)  edit-resolve.mjs (word anchors)
+         looks.py + looks.mjs (S11 look library: .cube generation + project adoption)
          assemble-plan.mjs (deprecated read-only v2 shim)
+board-import validates board doctrine AND pacing (board.asl / board.pacing-flat, S11)
 status codes: `status.gate|status.cues|status.style|status.assembly|status.net|status.pack|status.adoption-*`
 in the fixed order gates → cues → style → assembly → net → packs → adoption.
 finding-code namespaces: `probe.* board.* motion.* check.* sync.* cues.* style.* status.* plan.*
@@ -242,7 +252,8 @@ Genre packs declare `skills/create/<pack>/STATUS.json` (proven/pilot/draft); `EV
 no dashboards, no engine-side ASR/TTS, no agent-judge protocol (removed in v5 — the
 human is the judge; machine QC instruments are findings, not verdicts),
 no multi-host locking, no automated dip-based music selection, no transition
-generation, no color-management expansion.
+generation, no color-management expansion (no ACES/HDR engine rendering; grading
+lives in filmcraft — the look library ships .cube looks TO the NLE, it does not grade).
 
 tests:  npm test   (engine/test/ — gates lifecycle, provenance, pins, board doctrine,
          findings envelopes, probe/qc-motion/check/review-video --json, status, ff API)

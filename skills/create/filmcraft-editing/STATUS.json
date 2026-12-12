@@ -2,8 +2,8 @@
   "name": "filmcraft-editing",
   "status": "draft",
   "pilots": [],
-  "description": "Human-scale edit over filmcraft MCP: trim/ripple/roll, transitions, audio rides, interchange.",
-  "rubric_source": "skills/backends/filmcraft/SKILL.md",
-  "notes": "Filmcraft capability probe in probes/filmcraft/NOTES.md.",
-  "updated": "2026-12-09"
+  "description": "Editorial selection for footage projects: keep/cut judgment, intentionality, show-don't-tell, shot sequences, utilization — above the filmcraft mechanics playbook.",
+  "rubric_source": "skills/create/filmcraft-editing/EVALS.md",
+  "notes": "Mechanics playbook lives in skills/backends/filmcraft/SKILL.md; filmcraft capability probe in probes/filmcraft/NOTES.md.",
+  "updated": "2026-12-12"
 }
