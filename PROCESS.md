@@ -49,7 +49,8 @@ Ledger: `plan/gates.log.jsonl` — **append-only events** (request → approve |
 is the authorship record. Approvals bind **pins** (per-stage artifact sets — the look gate
 binds the draft AND the composition that produced it) and reference a **packet**
 (`plan/packets/<stage>-NNN/`: sheet, diff vs previous review, probe report, checklist of
-what the human checked). `astalene gates require X` walks the whole upstream chain,
+what the human checked, primer.md — the stage teach primer from `skills/teach/gates/`).
+`astalene gates require X` walks the whole upstream chain,
 re-verifies every pin, and re-checks board.json ≡ board.xlsx. Provenance is recorded
 honestly: interactive approve = `tty`; agents may only `--attest "what the human said"`
 = `agent-attested` (second-hand, visible in status). Legacy root-layout or
@@ -202,6 +203,8 @@ See `skills/backends/comfyui`.
 ```
 astalene new|lint|check|stills|draft|master|probe|sheet|qc|gates|plan|board|status|cues|style|look|compile|assemble|edit|migrate|setup|workspace|agents|doctor|brand|library
 gates subcommands: status|request|approve|reject|require|pick|migrate   (see README "Gates")
+gate primers: request stages `skills/teach/gates/<stage>.md` into the packet (primer.md, hash-verified) and prints it in
+         the relay block — the human meets the craft jargon at the decision that uses it; absent file = no primer
 cues:    cues <dir> resolve|verify|check [--json]           (S3 cue contract)
 style:   style <dir> lint|render|adopt [--json]             (S7: house-rules findings / MOTION.md render /
          adopt <project> --brand <name> [--ws <dir>]        brand library: copy brand into style/ + provenance)

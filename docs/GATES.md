@@ -48,9 +48,12 @@ A packet carries:
 - the review sheet,
 - a diff against the previous review,
 - the probe report,
-- a checklist of what the human must check.
+- a checklist of what the human must check,
+- a teach primer (`primer.md`, copied from `skills/teach/gates/<stage>.md`): what this gate decides and what the checklist's craft terms mean.
 
 The checklist combines derived machine findings with doctrine prompts.
+The primer teaches the decision; it presents options and decodes jargon, never judges taste.
+The genre pack's rubric (if any) joins as checklist items.
 It is evidence and reminders, never a machine verdict.
 
 Approval binds the packet.

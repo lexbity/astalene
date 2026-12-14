@@ -100,6 +100,11 @@ test('fresh project: request brief stages a packet with checklist + pins', () =>
   assert.equal(pj.stage, 'brief');
   assert.ok(pj.pins.some(p => p.path === 'plan/brief.md' && /^[0-9a-f]{64}$/.test(p.hash)));
   assert.ok(pj.checklist.length > 0);
+  // the teach primer rides the packet (hash-verified artifact) and the relay block
+  assert.match(r.stdout, /what you are deciding/);
+  const primerEntry = (pj.contents ?? []).find(c => c.role === 'primer');
+  assert.ok(primerEntry, 'brief packet stages a primer artifact');
+  assert.equal(G.sha256File(path.join(dir, primerEntry.path)), primerEntry.hash);
   const log = fs.readFileSync(path.join(dir, 'plan/json/gates.log.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
   assert.equal(log[0].event, 'request');
 });

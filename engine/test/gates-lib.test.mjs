@@ -10,7 +10,7 @@ import path from 'node:path';
 import {
   sha256File, readLog, appendEvent, derive, chainGaps, prevPacket,
   buildPins, verifyPins, buildChecklist, doctrineFor,
-  briefGaps, briefDuration, conceptChoices, migrateLegacy,
+  briefGaps, briefDuration, conceptChoices, migrateLegacy, primerFor,
   pickDuplicate, pickKey,
   withLock, LOCK_DIR, cliError,
 } from '../gates-lib.mjs';
@@ -332,4 +332,14 @@ test('withLock: a FRESH orphaned dir still waits - the grace protects a live mkd
   await assert.rejects(
     () => withLock(dir, 'racer', async () => {}, { timeoutMs: 400 }),
     e => e.code === 'lock.busy');
+});
+
+test('primerFor: every stage ships a teach primer; unknown stages and absence fail soft', () => {
+  for (const s of ['brief', 'concept', 'board', 'look', 'final']) {
+    const p = primerFor(s);
+    assert.ok(typeof p === 'string' && p.length > 40, `${s} primer missing`);
+    assert.ok(!p.startsWith('---'), `${s} primer is plain packet text (no frontmatter)`);
+  }
+  assert.equal(primerFor('nonsense'), null);
+  assert.equal(primerFor('__proto__'), null);
 });

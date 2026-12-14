@@ -133,8 +133,11 @@ if (cmd === 'doctor') {
     // pre-production drives what to generate) - reviewed for real at the look gate.
     {
       let events = [];
-      try { events = JSON.parse(fs.readFileSync(path.resolve(dir, 'plan/json/gates.log.jsonl'), 'utf8')); }
-      catch { /* no ledger yet */ }
+      try {
+        // the ledger is JSONL - one event per line, append-only (never a whole-file JSON doc)
+        events = fs.readFileSync(path.resolve(dir, 'plan/json/gates.log.jsonl'), 'utf8')
+          .split('\n').filter(l => l.trim()).map(l => JSON.parse(l));
+      } catch (e) { if (e.code !== 'ENOENT') die(`queue: ledger unreadable: ${e.message}`); }
       const brief = events.filter(e => e.event === 'approve' && e.stage === 'brief').at(-1);
       if (!brief) die(`queue: brief is not approved - generation needs a draft of pre-production to drive it (astalene gates ${dir} request brief)`, 2);
     }
@@ -184,7 +187,9 @@ if (cmd === 'doctor') {
           const r = await api(ep, `/view?filename=${encodeURIComponent(name)}&subfolder=${encodeURIComponent(sub)}&type=output`);
           buf = Buffer.from(await r.arrayBuffer());
         } catch (e) { console.error(`comfy: skip ${it.id}/${name} - ${e.message.split('\n')[0]}`); continue; }
-        const dest = path.join(genDir, name); // filename already carries the item prefix
+        // Save*-prefixed names carry the item id; fork outputs are generic (video.mp4)
+        // and would collide across items - name those by item instead
+        const dest = path.join(genDir, name.includes(it.id) ? name : `${it.id}${path.extname(name)}`);
         fs.writeFileSync(dest, buf);
         it.out = path.relative(dir, dest);
         console.log(`comfy: ${dest} (${(fs.statSync(dest).size / 1024).toFixed(0)} KB, ${it.kind ?? 'media'})`);

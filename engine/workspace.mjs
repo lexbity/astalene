@@ -52,6 +52,7 @@ const skillDirs = [];
 for (const top of fs.readdirSync(path.join(ROOT, 'skills')).sort()) {
   const p = path.join(ROOT, 'skills', top);
   if (!fs.statSync(p).isDirectory()) continue;                       // EVALS.md etc.
+  if (top === 'teach') continue;    // primers + vendored references: engine-consumed text, not agent skills
   if (top === 'core') { skillDirs.push(['core', p]); continue; }
   for (const sub of fs.readdirSync(p).sort()) {
     const sp = path.join(p, sub);
@@ -105,6 +106,7 @@ skill system loads them; the canonical files live in the platform:
 - \`${ROOT}/skills/core/SKILL.md\` - backends, gates doctrine, QA order, audio floor
 - \`${ROOT}/skills/backends/\` - hyperframes (default), seek, comfyui (local generation, ports 8188/8189), filmcraft (video NLE), soundcraft (music/audio DAW), gridcraft (spreadsheets) - the craft MCP surfaces
 - \`${ROOT}/skills/create/\` - genre craft packs (motion-graphics, dataviz, animation-fundamentals, ...)
+- \`${ROOT}/skills/teach/\` - gate primers + vendored craft references (engine-consumed; not agent skills). If the brief lacks constraints, present \`${ROOT}/docs/CRAFT.md\` and decode jargon via \`${ROOT}/docs/GLOSSARY.md\`; teach by presenting options, never judge taste.
 
 ## Projects
 

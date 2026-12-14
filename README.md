@@ -3,28 +3,27 @@
 ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)
 ![Node: >=22](https://img.shields.io/badge/node-%3E%3D22-green)
 
-**Audience:** anyone evaluating or using astalene.
-**Purpose:** what astalene is, what it gives you, and how to start.
-**Prerequisites:** none to read; Node.js ≥22, ffmpeg, Chromium, and Python 3 for the quick start.
+Imagination is not a dice roll
 
-astalene is a local-first video creation platform: a coding agent authors and renders video on your workstation, and you approve every stage that matters.
+Why does every video tool want your taste
+reduced to a regenerate button?
 
-You bring the brief and the taste; astalene brings the pipeline.
-That pipeline is gated pre-production, a deterministic HTML renderer, ffmpeg QC, and a handoff to the filmcraft editor.
-Everything runs on your machine, and every approval is recorded in an append-only ledger.
+astalene — a local-first video harness, human-gated, agent-operated. It turns a spreadsheet plan into a finished, verified video on your machine. brief → board → film.
+You keep authorship; the agent does the tricky parts; ship the video on your thumbs up.
 
-## What you get
-
-- **You stay the author.** Five human gates (brief, concept, board, look, final) record what you approved.
-  Hashes bind the exact artifacts you reviewed, so later edits cannot slip past you.
-- **Agents fill the gaps.** One command emits an agent-ready workspace with skills, instructions, and MCP wiring for zcode, Claude Code, OpenCode, Codex CLI, and Mistral Vibe.
-- **Proof before delivery.** Determinism checks, contact sheets, probe expectations, motion analysis, and cue verification come before the final gate as machine findings, not verdicts.
-  Judgment stays with you.
-- **Optional local generation.** ComfyUI supplies images, clips, and audio once a brief exists to drive it.
-  Nothing is sent to a cloud service.
-- **Reusable brands.** A brand library keeps palette, type, and motion language in one place; adopt one into a project and the style linter flags drift.
-- **Two outputs.** A rendered `mp4` and a filmcraft `.fcproj` for finishing.
-
+- **Plan your expression.** The film's plan is a spreadsheet you edit — imagination
+  first, render second, avoid a prompt lottery. Timing, gaps, and pacing are checked when
+  you import it.
+- **Learn the multimedia craft as you go.** At every paused gate, astalene presents the options — genres, looks, sound, delivery — and decodes the jargon where
+  it's used: what −14 LUFS means, why faststart matters. It teaches by presenting,
+  never by judging taste, so your vocabulary — and with it your awarness — grows with every video made.
+- **Work like code review.** The agent drafts and renders you approve, or reject with a note for the next revision
+- **Change late without starting over.** every piece
+  is pinned and reproducible: your hits stay hits.
+- **All made on your machine.** Footage, generation, scoring, the edit, the master —
+  nothing is uploaded. Generation is seed-pinned, so any shot can be regenerated
+  exactly.
+  
 ## Quick start
 
 1. Clone and install.

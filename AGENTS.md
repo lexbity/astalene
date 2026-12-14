@@ -33,3 +33,6 @@ node bin/astalene.mjs doctor --json  # the contract; keep green
 - System-layer fixes are always advisory (doctor prints, the human runs); only node/python
   layers may be automated (`engine/setup.mjs`). Never sudo from a script.
 - The doctor's JSON shape is a contract: additive fields only, never rename an id.
+- The platform teaches while it gates: the option space lives in `docs/CRAFT.md`,
+  craft jargon decodes in `docs/GLOSSARY.md`, and agents present that surface at the
+  brief when the human doesn't know the options. Teach by presenting, never judge taste.

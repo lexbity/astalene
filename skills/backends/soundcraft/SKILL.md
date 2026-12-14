@@ -77,6 +77,14 @@ number while the words disappear. Balance DX first, MX/FX under it, and the
 ambience −18 to −24 LUFS under the mix, SFX peaks ≤ −8 dBTP (music-direction
 table), music under dialogue 18–24 LU below DX.
 
+The measured floor behind the ride: the audience needs DX ≥ 10 LU over music
+while it speaks (15 over ambience; non-experts prefer ~4 LU more — Torcoli et
+al., JAES 2019, cited in `skills/teach/references/delivery/mix-and-loudness.md`).
+The ride depth is only the means; the margin is the goal. Two cheap wins: keep
+bass under 100 Hz mono (phone speakers lose it anyway), and carve 1–4 kHz a few
+dB on the music while DX plays rather than ducking the whole track further.
+Depth: `skills/teach/references/delivery/mix-and-loudness.md`.
+
 ## Session playbook (verify against the live surface first)
 
 Probe the running server's command list before scripting (`list_commands` /

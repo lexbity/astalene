@@ -117,3 +117,15 @@ revisions with a NEW ledger entry (never edit a done entry silently).
    verbatim if the patch misses, so for expensive renders (video) verify the RUNNING
    graph carries the item prompt before waiting: GET /queue → find the entry dict →
    check the generator node's text starts with the item prompt.
+8. **FreeVideo normalizes unknown COMBO strings server-side**: an `overrides` value the
+   fork's enum doesn't recognize (e.g. `upscale_factor: "1"` when its table only has "2")
+   is silently replaced by the node default in the RUNNING graph — the /prompt POST still
+   200s and `fill()` output is correct. Always re-check the queued entry's pinned inputs
+   (same check as gotcha 7), not just the submit body.
+9. **FreeVideo keyframes go through FreeVideoMedia, not a LoadImage link**: connecting a
+   legacy IMAGE output straight into `FreeVideoGenerate.first` crashes at execute
+   (`Boolean value of Tensor with more than one value is ambiguous` — their `any((first,…))`
+   sees a bare tensor), and history records the error with EMPTY status_messages; the real
+   message is in the instance's comfy.log. The supported path: FreeVideoMedia node with
+   `assets` = JSON string of `[{"file":"<name in input dir>","role":"first"}]`, `media` out
+   → `FreeVideoGenerate.media`. Roles: first/last/middle/reference.

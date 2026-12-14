@@ -26,6 +26,13 @@ Export ≈ `file.exportMedia` (with `loudnessLufs` + caption burn-in), Exchange 
   differ in scale; captions ≤17 characters/second of speech.
 - **Structure beats duration**: cut on motion or beat, never mid-gesture; the last
   readable element finishes entering before the cut lands.
+- **Split edits and placement (numbers)**: J-cut = next shot's audio leads its picture;
+  L-cut = audio carries over the next picture. Dialogue split edits 4–12 frames; scene
+  sound bridges 1–2 s. Cut when the thought completes (1–2 frames before the blink),
+  audio joins in energy valleys (never mid-word); keep 0.10–0.15 s of breath before a
+  word and 0.05–0.08 s of decay after it. Cover jump cuts with B-roll ±0.5–1 s, a second
+  angle, or a ≥1.2× punch-in. A dialogue scene of only straight cuts is the "Dragnet"
+  tell. Depth: `skills/teach/references/editing/picture-editing.md`.
 - **QC is a checklist, not a vibe**: flash frames (single-frame anomalies at cuts), safe
   zones (title/action margins per platform), glyph coverage (captions fit + readable),
   loudness (−14 LUFS). filmcraft helps: `sequence.duplicateFrames`, `sequence.throughEdits`,

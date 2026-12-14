@@ -214,6 +214,16 @@ function buildRequest(events, st) {
   // S10/FR-12: genre-pack EVALS rubric lines join the packet as kind=rubric.
   // Skills are read-only inputs — the engine never writes into skills/.
   for (const r of G.rubricFor(G.packOf(tl))) checklist.push(r);
+  // Teaching primer (skills/teach/gates/<stage>.md): stages as a hash-verified
+  // packet artifact and prints inside the reminder block — the human meets the
+  // craft jargon at the decision that uses it. Absent primer stages nothing.
+  const primer = G.primerFor(stage);
+  if (primer) {
+    keep(() => {
+      fs.writeFileSync(path.join(pktDir, 'primer.md'), primer);
+      artifacts.push({ role: 'primer', path: `plan/packets/${name}/primer.md`, hash: G.sha256File(path.join(pktDir, 'primer.md')) });
+    });
+  }
   const packetJson = {
     tool: 'astalene-gates', stage, n, name, built_at: at(),
     contents: artifacts, checklist, pins,
@@ -227,6 +237,7 @@ function buildRequest(events, st) {
   console.log('\nForward to the human:');
   console.log('─'.repeat(64));
   console.log(`GATE ${stage} — packet ${name}`);
+  if (primer) console.log(`\n${primer.trimEnd()}\n`);
   packetJson.checklist.forEach((c, i) =>
     console.log(`  ${i + 1}. ${c.item.replace(/\n/g, '\n      ')}${c.kind === 'doctrine' ? '   [check]' : ''}`));
   console.log(`Approve in YOUR terminal:  astalene gates ${dirArg} approve ${stage} --packet ${name}${stage === 'concept' ? ' --pick <slug>' : ''}`);

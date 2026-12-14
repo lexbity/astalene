@@ -69,6 +69,10 @@ node engine/gates.mjs <project-dir> reject <stage> --note "why"   # feedback dri
 - Never run production past a missing gate. Presenting options with rendered stills
   beats prose — humans approve what they can see. Board changes re-run
   `astalene board` and **re-gate** (board pins cover xlsx AND the generated json).
+- If a brief lacks constraints because the human doesn't know the options, present
+  the design surface before drafting concepts (`docs/CRAFT.md`: genres, backends,
+  looks, audio, captions, delivery) and decode jargon via `docs/GLOSSARY.md`.
+  Teach by presenting options — never judge taste.
 - Legacy v1 projects (gates[] in timeline.json): `astalene gates <dir> migrate`.
 
 ## Project layout (every project, always)
@@ -171,7 +175,8 @@ risk). Your eyes are the gate.
 python3 engine/synth-music.py --out audio.wav --bpm 96 --bars 8 --key Am --style pulse --sfx "1.2:pop"
 ```
 
-- `--style`: pad (soft, demo-friendly), pulse (driving), ambient (no drums).
+- `--style`: pad (soft, demo-friendly), pulse (driving), ambient (no drums), piano (classic solo
+  piano; final bar resolves to the tonic; `--accents "t,t"` lands block chords for gate stamps).
 - Masters: `engine/mix-audio.py` **two-pass loudnorm** (measure → linear apply, verified
   ±1 LU) — the master path runs it automatically; drafts may use the single-pass mux.
 - Master target is **-14 LUFS / TP -1.5 / LRA 11** (probe verifies).

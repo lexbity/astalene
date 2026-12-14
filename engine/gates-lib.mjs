@@ -275,6 +275,16 @@ export function draftPackBanner(pack) {
     : null;
 }
 
+/* ---- teaching primers (skills/teach is READ-ONLY input) ---- */
+// skills/teach/gates/<stage>.md rides the packet and the console reminder so the
+// human meets the craft jargon at the decision that uses it. Absent = no primer
+// (fail soft, like rubrics). Keep primers short: they print inside the gate block.
+export const primerPath = stage => path.join(ROOT, 'skills', 'teach', 'gates', stage + '.md');
+export function primerFor(stage) {
+  if (!STAGES.includes(stage)) return null;
+  try { return fs.readFileSync(primerPath(stage), 'utf8'); } catch { return null; }
+}
+
 export const doctrineFor = stage => [...(DOCTRINE[stage] ?? [])];
 export const buildChecklist = (stage, findings = []) => [
   ...findings.map(f => (typeof f === 'string' ? { item: f, kind: 'derived' } : { kind: 'derived', ...f })),

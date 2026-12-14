@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "at": "2026-12-09",
+  "pin": "0.10.25",
+  "purpose": "S6 ritual step 1: fixture output sha256 baselines captured BEFORE the pin bump, on the reference environment below. Compare with baselines-0.10.28.json.",
+  "environment": {
+    "node": "v26.12.0",
+    "ffmpeg": "ffmpeg version n9.1 Copyright (c) 2000-2026 the FFmpeg developers",
+    "chromium_seek": "Chromium 158.0.8127.107 Arch Linux (/usr/sbin/chromium)",
+    "chromium_hyperframes": "Chrome 156.0.8078.47 (~/.cache/puppeteer/chrome/linux-156.0.8078.47/chrome-linux64/chrome)",
+    "fonts": 1906,
+    "os": "linux x86_64"
+  },
+  "renders": {
+    "fixture/seek-draft": {
+      "argv": ["node", "engine/seek-render.mjs", "<fixture>/index.html", "<fixture>/out/draft.mp4", "--fast", "--fps", "30", "--duration", "6"],
+      "sha256": "0af93c0b6a8193157d49e600966ea80f329f611fa3dd889cf3efbe51fa915372"
+    },
+    "fixture/seek-looks": {
+      "argv": ["node", "engine/seek-render.mjs", "<fixture>/index.html", "<fixture>/out/video.mp4", "--subframes", "4", "--fps", "30", "--duration", "6"],
+      "sha256": "825de391f5b557ecedd914b1a48235e8a06286ae4d2d7a9fadbd312fdf062b81"
+    },
+    "fixture-hf/hf-draft": {
+      "argv": ["hyperframes", "render", "-o", "out/draft.mp4", "-q", "draft", "--fps", "30"],
+      "sha256": "585fc7ede2dd26847ed7da94e4f881afc67009919ffd674f0e0b5e8213e4fb56"
+    },
+    "fixture-hf/hf-looks": {
+      "argv": ["hyperframes", "render", "-o", "out/video.mp4", "-q", "looks", "--fps", "30"],
+      "sha256": "4b10f606e31775f8d43f918d26d8b575609587387ee3af974ee1d4d0f9074b8f"
+    }
+  },
+  "lint": {
+    "command": "hyperframes lint (cwd examples/fixture-hf)",
+    "errors": 0,
+    "warnings": 2,
+    "codes": ["nested_structure_needs_subcomposition (s1)", "nested_structure_needs_subcomposition (s2)"]
+  },
+  "note": "fixture-hf/hf-looks equals the sha256 of the committed examples/fixture-hf/out/video.mp4, so the pre-bump render is reproducible on this host. Rendered into /tmp/opencode/hf-upgrade/pre (fixture copies), never into examples/."
+}

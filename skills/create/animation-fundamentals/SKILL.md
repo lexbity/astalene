@@ -42,6 +42,13 @@ Never linear for organic motion (linear = mechanical or camera). Springs cover m
 `power2/3/4.out` for UI, `expo.out` for snappy, `sine.inOut` for ambient loops. Falls,
 withdrawals ease IN. Our default presets embody this — deviating needs a reason.
 
+Spring feel is named by its damping ratio ζ = damping / (2·√(stiffness·mass)) — the
+physics behind tone cells' `damping_min`: ζ 1.0 never bounces · 0.7–0.85 premium/settled
+· 0.4–0.6 playful · <0.3 cartoon. Position and size may bounce; **opacity and colour
+never do** (clamp them). Exits run 40–50% shorter than their entrances; the next
+element starts when the previous one is 30–50% done (full sequential reads robotic,
+all-at-once reads cheap). Depth: `skills/teach/references/motion/motion-craft.md`.
+
 ## 7. Arc — motion curves, never straight lines through life
 Limbs, heads, cursor paths travel on arcs (`M.path` human-arc helper). Linear cross-fade
 of position reads robotic except for machines/UI slides.

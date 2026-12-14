@@ -67,3 +67,7 @@ The editor is at the end of the pipeline: upstream problems surface here. Name t
 upward — a bad-capture problem is a capture note, not an edit hack ("you can't edit
 your way around poor planning"). Fresh eyes are the cheapest fix: hand the packet to
 someone who didn't build it before the final gate.
+
+Depth (borrowed corpus, sourced + adapted): `skills/teach/references/editing/picture-editing.md`
+(Rule of Six, ASL bands, interview/doc workflow, multi-take selection, notes rounds, ethics)
+and `skills/teach/references/editing/cut-craft.md` (hook/pacing, measured joins, beat sync).

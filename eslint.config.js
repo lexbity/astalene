@@ -12,9 +12,10 @@ export default [
     // broad projects/** ignore is the real gate, these entries document it and
     // keep the boundary from widening silently if that ignore ever narrows;
     // target/dist/artifacts = cargo/tauri/goreleaser build output (generated and
-    // release-packaged copies of engine files must not be linted).
+    // release-packaged copies of engine files must not be linted);
+    // devdocs = gitignored local working state (reference repos, never shipped).
     ignores: ['node_modules/**', 'projects/**', 'projects/**/vendor/**', 'projects/**/out/**',
-      'docs/**', '**/vendor/**', '**/*.html', '**/target/**', 'dist/**', 'artifacts/**'],
+      'devdocs/**', 'docs/**', '**/vendor/**', '**/*.html', '**/target/**', 'dist/**', 'artifacts/**'],
   },
   js.configs.recommended,
   {

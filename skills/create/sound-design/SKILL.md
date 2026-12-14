@@ -60,11 +60,18 @@ True digital silence reads as broken — real rooms never stop sounding. Three f
 with zero holes is the floor, not the goal. The goal is holes filled so well the
 audience never thinks about sound at all.
 
-## 5. Levels (the floors that hold)
+## 5. Levels and density (the floors that hold)
 
 Ambience −18 to −24 LUFS under the mix · SFX peaks ≤ −8 dBTP · music under dialogue
 18–24 LU below DX · master −14 LUFS / TP −1.5 via mix-audio.py (±1 LU verified).
 One sound per idea; most of the film dry. If everything is emphasised, nothing is.
+
+Density by genre (SFX per minute, from the measured editing corpus —
+`skills/teach/references/editing/picture-editing.md` §8): none for documentary/ASMR/
+e-learning · low 3–6 for long-form · medium 10–15 for reels · high 20+ for gaming/kids/
+trailers. Every effect is motivated by on-screen motion — no decorative whooshes.
+Bass under 100 Hz stays mono; a thump that only lives under ~200 Hz vanishes on a phone
+speaker (add harmonics instead of level — `skills/teach/references/delivery/mix-and-loudness.md`).
 
 ## 6. Where each sound comes from (in order of preference)
 
