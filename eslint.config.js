@@ -40,8 +40,10 @@ export default [
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   {
-    // the manager's webview frontend runs in the Tauri webview - browser globals
+    // the manager's webview frontend runs in the Tauri webview - browser globals,
+    // plus the script-tag globals (editor bundle, inbox module) that esbuild/script
+    // order provide at runtime
     files: ['manager/ui/**/*.js'],
-    languageOptions: { globals: { ...globals.browser } },
+    languageOptions: { globals: { ...globals.browser, Inbox: 'readonly', AstEditor: 'readonly', __TAURI__: 'readonly' } },
   },
 ];

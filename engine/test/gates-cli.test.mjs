@@ -371,3 +371,40 @@ test('NFR-2: 100 sequential gate CLI ops on a 200-event ledger stay under 30 s',
 
 
 
+
+/* ---- manager channel: --via manager + AST_MANAGER_TOKEN (origin "manager") ---- */
+test('manager channel: matching token records origin manager; mismatch/absent refused', () => {
+  const dir = makeProject();
+  const xdg = fs.mkdtempSync(path.join(os.tmpdir(), 'vc-mgr-cfg-'));
+  fs.mkdirSync(path.join(xdg, 'astalene-manager'), { recursive: true });
+  fs.writeFileSync(path.join(xdg, 'astalene-manager', 'session-token.json'),
+    JSON.stringify({ token: 'sess-tok-abc', started: 'now' }));
+  const runEnv = (token, ...args) => spawnSync(process.execPath, [GATES, dir, ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, XDG_CONFIG_HOME: xdg, ...(token !== undefined ? { AST_MANAGER_TOKEN: token } : {}) },
+  });
+  assert.equal(runEnv(undefined, 'request', 'brief').status, 0);
+  // absent/mismatched token is refused - the dishonest path does not exist
+  const noToken = runEnv(undefined, 'approve', 'brief', '--via', 'manager');
+  assert.notEqual(noToken.status, 0);
+  assert.match(noToken.stderr, /manager channel refused/);
+  const badToken = runEnv('wrong', 'approve', 'brief', '--via', 'manager');
+  assert.notEqual(badToken.status, 0);
+  assert.match(badToken.stderr, /manager channel refused/);
+  // unknown --via origins are refused outright
+  assert.match(runEnv('sess-tok-abc', 'approve', 'brief', '--via', 'cloud').stderr, /unknown --via origin/);
+  // matching token approves: origin "manager", by "human", note rides the event
+  const ok = runEnv('sess-tok-abc', 'approve', 'brief', '--packet', 'brief-001', '--via', 'manager', '--note', 'clicked approve in the manager');
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.match(ok.stdout, /\[manager\]/);
+  const log = fs.readFileSync(path.join(dir, 'plan/json/gates.log.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  const approve = log.find(e => e.event === 'approve');
+  assert.equal(approve.origin, 'manager');
+  assert.equal(approve.by, 'human');
+  assert.equal(approve.note, 'clicked approve in the manager');
+  // reject through the channel too (note still required; the staged packet resolves)
+  const rej = runEnv('sess-tok-abc', 'reject', 'brief', '--packet', 'brief-001', '--via', 'manager', '--note', 'hook is weak');
+  assert.equal(rej.status, 0, rej.stderr);
+  const log2 = fs.readFileSync(path.join(dir, 'plan/json/gates.log.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  assert.equal(log2.find(e => e.event === 'reject').origin, 'manager');
+});

@@ -1,7 +1,8 @@
 # skills/teach/references — the borrowed depth layer
 
 What this tree is: vendored craft references, one domain per directory, harvested from
-MIT-licensed public skill repos under `devdocs/` (gitignored local working state). Each file
+MIT-licensed public skill repos (reviewed locally under gitignored `devdocs/` during the
+harvest; origins are identified by name + license in each file's header). Each file
 carries a `> **Source:**` header naming the origin repo, license, copyright, and exactly what
 was adapted. That is the attribution discipline — same pattern as
 `skills/create/music-direction/references/` (CC BY 4.0).

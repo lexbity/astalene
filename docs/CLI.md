@@ -81,6 +81,9 @@ astalene gates <dir> <status|request|approve|reject|require|pick|migrate> [stage
 ```
 
 Stages are `brief`, `concept`, `board`, `look`, and `final`.
+`request` stages a teach primer (`skills/teach/gates/<stage>.md`) into the packet.
+The desktop manager decides through the same command with `--via manager` and its
+launch-time session token (recorded as origin `manager`).
 The lifecycle, packet, pin, and attestation rules are in [GATES.md](GATES.md).
 
 ## Authoring commands

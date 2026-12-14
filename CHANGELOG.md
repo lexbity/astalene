@@ -13,14 +13,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Documentation set under `docs/`: getting started, CLI, gates, architecture, contributing, testing, and deployment.
+- Teaching layer: `docs/CRAFT.md` (the option space), `docs/GLOSSARY.md` (craft jargon decoded), gate primers riding review packets (`skills/teach/gates/`), and vendored craft references with per-file attribution (`skills/teach/references/`).
+- Desktop manager: per-project review inbox (inline reading and feedback editing, flags, search, bulk gen-pick, light/dark themes) deciding only through the CLI.
+- `gates approve|reject|pick --via manager`: the manager decision channel, recording origin `manager` (session-token gated, same evidence class as tty).
 
 ### Changed
 
-- [TODO: describe pending changes]
+- eslint ignores the gitignored `devdocs/` working tree; the manager UI build adds esbuild + CodeMirror 6 (bundled into `manager/ui/vendor/`).
+- Sound-craft doctrine numbers refreshed from the vendored corpus (filmcraft split edits, sound-design density, soundcraft loudness floor, animation spring ratios).
 
 ### Fixed
 
-- [TODO: describe pending fixes]
+- Manager UI crash that blanked the original interface (classic-script global collision); stale doc references to the removed legacy v2 assemble shim (`engine/assemble-plan.mjs`).
 
 ## [0.2.0]
 

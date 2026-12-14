@@ -6,7 +6,8 @@
 //   astalene gates <project-dir> status
 //   astalene gates <project-dir> request <stage>      # agent: build review packet + stage it
 //   astalene gates <project-dir> approve <stage> [--packet <name>] [--pick <slug>] [--note "..."]
-//       # THE human act - run it in YOUR terminal (tty -> confirm prompt + checklist)
+//       # THE human act - run it in YOUR terminal (tty -> confirm prompt + checklist),
+//       # or approve in the desktop manager (--via manager + AST_MANAGER_TOKEN -> origin "manager")
 //   astalene gates <project-dir> reject <stage> --note "why" [--packet <name>]
 //   astalene gates <project-dir> require <stage>      # chain + pins + board freshness
 //   astalene gates <project-dir> pick --batch <id> --picked <id1,id2> [--note]
@@ -32,7 +33,7 @@ const argv = process.argv.slice(2);
 const [dirArg, cmd, stage] = argv;
 const has = n => argv.includes('--' + n);
 const opt = (n, d = '') => { const i = argv.indexOf('--' + n); return i >= 0 ? argv[i + 1] : d; };
-const USAGE = `usage: gates.mjs <project-dir> <status|request|approve|reject|require|pick|migrate> [stage] [--packet name] [--pick slug] [--note "..."] [--attest "..."] [--by name] [--lock-timeout ms]`;
+const USAGE = `usage: gates.mjs <project-dir> <status|request|approve|reject|require|pick|migrate> [stage] [--packet name] [--pick slug] [--note "..."] [--attest "..."] [--via manager] [--by name] [--lock-timeout ms]`;
 // exceptions, not process.exit: withLock's finally MUST release even on refusal
 class CliError extends Error { constructor(code, message) { super(message); this.code = code; } }
 const die = (m, code = 1) => { throw new CliError(code, m); };
@@ -64,6 +65,15 @@ const confirm = async q => {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   try { return /^y(es)?$/i.test((await rl.question(q)).trim()); } finally { rl.close(); }
 };
+// Manager channel (origin "manager"): the desktop manager spawns this CLI with
+// AST_MANAGER_TOKEN matching its launch-time session token file (0600). Same
+// evidence class as tty — a same-user desktop session pressing an explicit
+// confirm is not crypto, it raises the cost of lying past honest.
+const managerToken = () => {
+  const base = process.env.XDG_CONFIG_HOME || path.join(process.env.HOME ?? '', '.config');
+  try { return JSON.parse(fs.readFileSync(path.join(base, 'astalene-manager', 'session-token.json'), 'utf8')).token ?? null; }
+  catch { return null; }
+};
 async function gateKeep(label, lines) {
   if (tty()) {
     console.log(label);
@@ -71,9 +81,17 @@ async function gateKeep(label, lines) {
     if (!(await confirm('Confirm? [y/N] '))) die('aborted - nothing recorded');
     return { origin: 'tty' };
   }
+  if (has('via')) {
+    if (opt('via') !== 'manager') die(`unknown --via origin "${opt('via')}" - only "manager"`);
+    const want = process.env.AST_MANAGER_TOKEN ?? '';
+    const have = managerToken();
+    if (!want || !have || want !== have)
+      die(`${label.split(' ')[0].toLowerCase()}: manager channel refused - AST_MANAGER_TOKEN missing or does not match the manager session (launch the desktop manager, or approve in your terminal)`);
+    return { origin: 'manager' };
+  }
   const att = (opt('attest') ?? '').trim();
   if (!att)
-    die(`${label.split(' ')[0].toLowerCase()}: non-interactive act refused - humans gate. Run this in YOUR terminal (tty), or attest honestly: --attest "what the human said"`);
+    die(`${label.split(' ')[0].toLowerCase()}: non-interactive act refused - humans gate. Run this in YOUR terminal (tty), approve in the desktop manager (--via manager), or attest honestly: --attest "what the human said"`);
   return { origin: 'agent-attested', attest: att };
 }
 

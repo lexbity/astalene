@@ -53,8 +53,8 @@ flowchart TB
 | `config/env-doctor.mjs` | The dependency graph: check ids, statuses, per-distro fixes | System tools, `config/agents.mjs` | Human table; `--json` machine contract |
 | `config/agents.mjs` | Coding-agent registry and MCP server discovery | Agent config files, environment | `astalene agents [--json]` |
 | `schemas/` | JSON Schemas for the IR, findings, cues, brand, motion language, assemble plan/report, pack status | None | JSON Schema draft 2020-12 |
-| `skills/` | Agent doctrine: core pipeline, backends, genre craft packs | `PROCESS.md`, `SCENE-CONTRACT.md` | `SKILL.md` files loaded by an agent |
-| `manager/` | Tauri v2 desktop manager | The CLI, `env-doctor` | Desktop UI |
+| `skills/` | Agent doctrine: core pipeline, backends, genre craft packs, plus the teach layer (gate primers, vendored craft references) | `PROCESS.md`, `SCENE-CONTRACT.md` | `SKILL.md` files loaded by an agent; `skills/teach/gates/*.md` consumed by `gates request` |
+| `manager/` | Tauri v2 desktop manager: environment setup, workspaces, brands, and the per-project review inbox — a thin shell that decides only through the CLI (`--via manager`) | The CLI, `env-doctor`, project ledger and packets (read-only) | Desktop UI |
 | `packaging/` + `scripts/` | Release, packaging, structural gates | CI, GoReleaser, appimagetool | Shell scripts |
 | `examples/` | Fixtures for tests and CI | The engine | Project-like directories |
 | `probes/` | Verified capability notes for external tools | None | Markdown |

@@ -52,7 +52,9 @@ binds the draft AND the composition that produced it) and reference a **packet**
 what the human checked, primer.md — the stage teach primer from `skills/teach/gates/`).
 `astalene gates require X` walks the whole upstream chain,
 re-verifies every pin, and re-checks board.json ≡ board.xlsx. Provenance is recorded
-honestly: interactive approve = `tty`; agents may only `--attest "what the human said"`
+honestly: interactive approve = `tty`; approve/reject in the desktop manager = `manager`
+(--via manager + launch-time session token; the confirm dialog echoes pins + checklist like
+the tty prompt); agents may only `--attest "what the human said"`
 = `agent-attested` (second-hand, visible in status). Legacy root-layout or
 `timeline.json gates[]` projects: `astalene migrate <dir>` (one-shot, idempotent).
 
@@ -124,7 +126,7 @@ and `gates request final` promotes those findings into the packet checklist.
 Word-anchored trims come from `board.xlsx#edit` via `astalene edit <dir> resolve`
 into generated `edit-resolved.json` (transcript sha256 pinned); a changed
 transcript is an error, never silent drift. Legacy v2 plans are read-only through
-`engine/assemble-plan.mjs` (`assemble.legacy-plan` info).
+no reader any more (the v2 shim was removed with the legacy cleanup) — regenerate with `astalene assemble <dir> plan`.
 
 ## Compile (stage 3.5, S8)
 
@@ -165,7 +167,7 @@ the .fcproj — filmcraft is the multi-asset preview surface and the finishing t
 - **animation fundamentals** — `skills/create/animation-fundamentals` (twelve principles
   as engineering rules + easing vocabulary + shot composition)
 - **data-viz** — `skills/create/dataviz` + block starter set (assets/blocks/STARTER.md)
-- **explainer** — planned: recorded VO + local-STT word timings (`engine/transcribe.py`) →
+- **explainer** — draft (doctrine + rubric): recorded VO + local-STT word timings (`engine/transcribe.py`) →
   M.track cues (explainroo patterns, MIT; narration is real speech — the platform has no TTS)
 - **edit (footage)** — backend `assembly` for programmatic concat; **filmcraft editing**
   (`skills/backends/filmcraft`) for human-scale cuts: trim/ripple/roll, transitions,
@@ -236,7 +238,7 @@ agents: coding-agent support matrix (config/agents.mjs registry: zcode, claude-c
 doctor: check ids + statuses + per-distro fixes (--json = the machine contract; setup
         auto-fixes the node/python layer only - system packages stay advisory)
 engine/: seek-render.mjs  stills.mjs  contact-sheet.mjs  probe.mjs  check.mjs  qc-motion.mjs
-         onsets.py  transcribe.py (local whisper STT -> words.json; recorded VO)  comfy.mjs  gates.mjs  gates-lib.mjs  board-import.mjs  assemble-plan.mjs
+         onsets.py  transcribe.py (local whisper STT -> words.json; recorded VO)  comfy.mjs  gates.mjs  gates-lib.mjs  board-import.mjs
          init.mjs  setup.mjs  workspace.mjs  agents.mjs  brand.mjs  style-adopt.mjs
          style-stubs.mjs  edit-resolve.mjs  filmcraft-assemble.mjs  compile.mjs  net.mjs
          synth-music.py  mix-audio.py  motion-kit.js
@@ -248,7 +250,6 @@ engine/: seek-render.mjs  stills.mjs  contact-sheet.mjs  probe.mjs  check.mjs  q
          compile.mjs + templates/scene-{seek,hyperframes}.html (board -> scaffolds)
          filmcraft-assemble.mjs (Plan v3 + assemble check)  edit-resolve.mjs (word anchors)
          looks.py + looks.mjs (S11 look library: .cube generation + project adoption)
-         assemble-plan.mjs (deprecated read-only v2 shim)
 board-import validates board doctrine AND pacing (board.asl / board.pacing-flat, S11)
 status codes: `status.gate|status.cues|status.style|status.assembly|status.net|status.pack|status.adoption-*`
 in the fixed order gates → cues → style → assembly → net → packs → adoption.

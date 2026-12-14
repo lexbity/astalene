@@ -64,12 +64,14 @@ Tampering with staged artifacts or the packet refuses approval.
 | Origin | How it is recorded |
 |---|---|
 | `tty` | The human runs `approve` or `reject` in their own terminal; a confirm prompt is shown |
+| `manager` | The human clicks approve/reject in the desktop manager, which spawns the CLI with `--via manager` and a launch-time session token (`AST_MANAGER_TOKEN` matched against a 0600 file in the manager config dir) |
 | `agent-attested` | An agent runs `--attest "what the human said"`; recorded second-hand and visible in status |
 | `migrated` | Imported from a legacy `timeline.json gates[]` ledger |
 
 An agent may only attest.
-A non-interactive approval without `--attest` is refused, so the dishonest path does not exist.
+A non-interactive approval without `--attest` or a valid manager session is refused, so the dishonest path does not exist.
 Interactive tty evidence raises the cost of lying; it is not cryptography.
+The manager channel is the same evidence class: a same-user desktop session pressing an explicit confirm dialog that echoes the pins and checklist, exactly as the tty prompt does.
 
 ## Commands
 
@@ -91,6 +93,7 @@ Common flags:
 | `--pick <slug>` | The chosen concept (required for concept approval) |
 | `--note "..."` | Human feedback, stored on the event |
 | `--attest "..."` | The agent's record of what the human said |
+| `--via manager` | The desktop manager's decision channel; requires `AST_MANAGER_TOKEN` to match the manager session |
 | `--by <name>` | Actor name |
 | `--lock-timeout <ms>` | Project lock wait, default 120000 |
 

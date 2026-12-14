@@ -7,14 +7,20 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <header>
+  <header class="topbar">
     <div class="brand">
-      <span class="logo">V</span>
+      <img class="logo" src="logo.png" alt="astalene" />
       <span class="title">Astalene <em>manager</em></span>
     </div>
-    <div id="platform-chip" class="chip hidden">
-      <span id="platform-version"></span>
-      <code id="platform-path"></code>
+    <div class="search">
+      <span class="search-ico">⌕</span>
+      <input id="global-search" type="text" placeholder="Search in ledger" spellcheck="false" />
+    </div>
+    <div class="topbar-right">
+      <span id="platform-chip" class="chip hidden" title="">
+        <span class="dot-ok">●</span><span id="platform-version"></span>
+      </span>
+      <button id="theme-toggle" class="iconbtn" title="toggle light / dark">◐</button>
     </div>
   </header>
 
@@ -31,122 +37,178 @@
   </section>
 
   <main id="content" class="hidden">
-    <nav>
-      <button class="tab active" data-tab="environment">Environment</button>
-      <button class="tab" data-tab="setup">Setup</button>
-      <button class="tab" data-tab="agents">Agents</button>
-      <button class="tab" data-tab="brand">Brand</button>
-      <button class="tab" data-tab="projects">Projects</button>
-    </nav>
+    <div class="shell">
+      <aside class="rail" id="rail">
+        <div class="rail-group">
+          <button class="rail-item active" data-view="inbox"><span class="ico">✉</span> Inbox <span class="count" id="rail-unread"></span></button>
+          <button class="rail-item" data-view="flagged"><span class="ico">★</span> Flagged</button>
+          <button class="rail-item" data-view="gates"><span class="ico">✓</span> Gates <span class="count" id="rail-gates"></span></button>
+          <button class="rail-item" data-view="gen"><span class="ico">✦</span> Generated</button>
+          <button class="rail-item" data-view="finding"><span class="ico">⚑</span> Findings</button>
+          <button class="rail-item" data-view="archive"><span class="ico">▣</span> Archive</button>
+        </div>
+        <div class="rail-label">Projects <button id="in-scan" title="scan workspace for projects">↻</button></div>
+        <div class="rail-group" id="in-projects">
+          <div class="rail-mini">scan a workspace folder to list its projects</div>
+        </div>
+        <div class="rail-label">Platform</div>
+        <div class="rail-group">
+          <button class="rail-item" data-view="tab-environment"><span class="ico">◧</span> Environment</button>
+          <button class="rail-item" data-view="tab-setup"><span class="ico">⚒</span> Setup</button>
+          <button class="rail-item" data-view="tab-agents"><span class="ico">⟩</span> Agents</button>
+          <button class="rail-item" data-view="tab-brand"><span class="ico">◆</span> Brand</button>
+          <button class="rail-item" data-view="tab-projects"><span class="ico">＋</span> New workspace</button>
+        </div>
+      </aside>
 
-    <!-- environment -->
-    <section id="tab-environment" class="panel tabpane">
-      <div class="row">
-        <button id="doctor-btn" class="primary">Run doctor</button>
-        <span class="muted">the dependency graph — checks, statuses, per-distro fixes</span>
-      </div>
-      <div id="doctor-summary" class="summary hidden"></div>
-      <table id="doctor-table" class="hidden">
-        <thead>
-          <tr><th>check</th><th>status</th><th>detail</th><th>fix (if any)</th></tr>
-        </thead>
-        <tbody id="doctor-body"></tbody>
-      </table>
-      <pre id="doctor-error" class="output error hidden"></pre>
-    </section>
+      <section class="mainpane">
+        <!-- mail: 2-pane, inline reading; the expanded card is also the feedback surface -->
+        <div id="view-mail" class="pane">
+          <div class="mail-toolbar">
+            <input id="in-ws" type="text" placeholder="workspace folder, e.g. ~/videos/my-films" spellcheck="false"
+              style="max-width: 280px; background: var(--panel); border: 1px solid var(--line); color: var(--ink); padding: 5px 10px; border-radius: 8px;" />
+            <span class="count" id="in-range"></span>
+          </div>
+          <div id="in-list" class="mail-list">
+            <div class="mail-empty muted">Pick a project in the left rail.</div>
+          </div>
+          <div id="bulkbar" class="bulkbar hidden">
+            <span id="bulk-n"></span>
+            <button id="bulk-pick" class="primary hidden">Record pick</button>
+            <button id="bulk-read" class="hidden">Mark read</button>
+            <button id="bulk-clear">Clear</button>
+          </div>
+        </div>
 
-    <!-- setup -->
-    <section id="tab-setup" class="panel tabpane hidden">
-      <p class="muted">Doctor approach: the node/python layer is fixed automatically
-        (npm ci, playwright chromium, pip numpy). System packages stay advisory —
-        the Environment tab prints the exact command for you to run.</p>
-      <div class="row">
-        <button id="setup-dry" >Preview (--dry-run)</button>
-        <button id="setup-run" class="primary">Apply automatic layer</button>
-        <span id="setup-busy" class="muted hidden">running — first runs can take minutes (npm ci)…</span>
-      </div>
-      <pre id="setup-output" class="output hidden"></pre>
-    </section>
+        <!-- environment -->
+        <div id="view-tab-environment" class="pane hidden"><section id="tab-environment" class="panel tabpane">
+          <div class="row">
+            <button id="doctor-btn" class="primary">Run doctor</button>
+            <span class="muted">the dependency graph — checks, statuses, per-distro fixes</span>
+          </div>
+          <div id="doctor-summary" class="summary hidden"></div>
+          <table id="doctor-table" class="hidden">
+            <thead>
+              <tr><th>check</th><th>status</th><th>detail</th><th>fix (if any)</th></tr>
+            </thead>
+            <tbody id="doctor-body"></tbody>
+          </table>
+          <pre id="doctor-error" class="output error hidden"></pre>
+        </section></div>
 
-    <!-- agents -->
-    <section id="tab-agents" class="panel tabpane hidden">
-      <div class="row">
-        <button id="agents-btn" class="primary">Scan agents</button>
-        <span class="muted">installed coding agents, and what a workspace wires for each</span>
-      </div>
-      <table id="agents-table" class="hidden">
-        <thead>
-          <tr><th>agent</th><th>installed</th><th>launch</th><th>skills</th><th>instructions</th><th>mcp wiring</th></tr>
-        </thead>
-        <tbody id="agents-body"></tbody>
-      </table>
-      <pre id="agents-error" class="output error hidden"></pre>
-    </section>
+        <!-- setup -->
+        <div id="view-tab-setup" class="pane hidden"><section id="tab-setup" class="panel tabpane">
+          <p class="muted">Doctor approach: the node/python layer is fixed automatically
+            (npm ci, playwright chromium, pip numpy). System packages stay advisory —
+            the Environment view prints the exact command for you to run.</p>
+          <div class="row">
+            <button id="setup-dry">Preview (--dry-run)</button>
+            <button id="setup-run" class="primary">Apply automatic layer</button>
+            <span id="setup-busy" class="muted hidden">running — first runs can take minutes (npm ci)…</span>
+          </div>
+          <pre id="setup-output" class="output hidden"></pre>
+        </section></div>
 
-    <!-- brand library -->
-    <section id="tab-brand" class="panel tabpane hidden">
-      <div class="row">
-        <button id="brand-btn" class="primary">Scan brands</button>
-        <span class="muted">the house look, as data — adopt into a project so style lint can detect drift</span>
-      </div>
-      <table id="brand-table" class="hidden">
-        <thead>
-          <tr><th>brand</th><th>source</th><th>state</th><th>path</th></tr>
-        </thead>
-        <tbody id="brand-body"></tbody>
-      </table>
-      <pre id="brand-error" class="output error hidden"></pre>
-      <h2>New brand stub</h2>
-      <div class="row">
-        <input id="brand-ws" type="text" placeholder="workspace folder (brands/ lives here)" spellcheck="false" />
-        <input id="brand-name" type="text" placeholder="brand name (a-z0-9-)" spellcheck="false" />
-        <button id="brand-init-btn">Init</button>
-      </div>
-      <h2>Adopt into a project</h2>
-      <p class="muted">Adoption copies the brand into <code>&lt;project&gt;/style/</code> and records
-        provenance — style lint then fires <code>style.brand-drift</code> when the files drift. The look gate still reviews pixels.</p>
-      <div class="row">
-        <input id="adopt-project" type="text" placeholder="project folder (with plan/json/timeline.json)" spellcheck="false" />
-        <input id="adopt-brand" type="text" placeholder="brand name" spellcheck="false" />
-        <input id="adopt-ws" type="text" placeholder="workspace folder (optional)" spellcheck="false" />
-        <button id="adopt-btn2" class="primary">Adopt</button>
-      </div>
-      <pre id="brand-output" class="output hidden"></pre>
-    </section>
+        <!-- agents -->
+        <div id="view-tab-agents" class="pane hidden"><section id="tab-agents" class="panel tabpane">
+          <div class="row">
+            <button id="agents-btn" class="primary">Scan agents</button>
+            <span class="muted">installed coding agents, and what a workspace wires for each</span>
+          </div>
+          <table id="agents-table" class="hidden">
+            <thead>
+              <tr><th>agent</th><th>installed</th><th>launch</th><th>skills</th><th>instructions</th><th>mcp wiring</th></tr>
+            </thead>
+            <tbody id="agents-body"></tbody>
+          </table>
+          <pre id="agents-error" class="output error hidden"></pre>
+        </section></div>
 
-    <!-- projects -->
-    <section id="tab-projects" class="panel tabpane hidden">
-      <h2>New agent-ready workspace</h2>
-      <p class="muted">Scaffolds AGENTS.md doctrine, wires the selected coding agents (skills links,
-        instruction files, craft MCP configs — filmcraft/soundcraft/gridcraft), records the platform path,
-        and can scaffold the first project.</p>
-      <div class="row" id="ws-agent-chips">
-        <span class="muted">agents:</span>
-        <label class="chipcheck"><input type="checkbox" id="agent-zcode" checked /> ZCode</label>
-        <label class="chipcheck"><input type="checkbox" id="agent-claude-code" checked /> Claude Code</label>
-        <label class="chipcheck"><input type="checkbox" id="agent-opencode" checked /> OpenCode</label>
-        <label class="chipcheck"><input type="checkbox" id="agent-codex" checked /> Codex</label>
-        <label class="chipcheck"><input type="checkbox" id="agent-mistral-vibe" checked /> Mistral Vibe</label>
-      </div>
-      <div class="row">
-        <input id="ws-path" type="text" placeholder="workspace folder, e.g. ~/videos/my-films" spellcheck="false" />
-        <input id="ws-slug" type="text" placeholder="first project slug (optional)" spellcheck="false" />
-      </div>
-      <div class="row">
-        <input id="ws-fc-cmd" type="text" placeholder='filmcraft stdio command (optional, e.g. "filmcraft-cli mcp")' spellcheck="false" />
-        <input id="ws-fc-url" type="text" placeholder="filmcraft MCP url (optional)" spellcheck="false" />
-        <input id="ws-sc-cmd" type="text" placeholder='soundcraft stdio command (optional)' spellcheck="false" />
-        <input id="ws-gc-cmd" type="text" placeholder='gridcraft stdio command (optional)' spellcheck="false" />
-        <button id="ws-btn" class="primary">Create</button>
-      </div>
-      <pre id="ws-output" class="output hidden"></pre>
-    </section>
+        <!-- brand library -->
+        <div id="view-tab-brand" class="pane hidden"><section id="tab-brand" class="panel tabpane">
+          <div class="row">
+            <button id="brand-btn" class="primary">Scan brands</button>
+            <span class="muted">the house look, as data — adopt into a project so style lint can detect drift</span>
+          </div>
+          <table id="brand-table" class="hidden">
+            <thead>
+              <tr><th>brand</th><th>source</th><th>state</th><th>path</th></tr>
+            </thead>
+            <tbody id="brand-body"></tbody>
+          </table>
+          <pre id="brand-error" class="output error hidden"></pre>
+          <h2>New brand stub</h2>
+          <div class="row">
+            <input id="brand-ws" type="text" placeholder="workspace folder (brands/ lives here)" spellcheck="false" />
+            <input id="brand-name" type="text" placeholder="brand name (a-z0-9-)" spellcheck="false" />
+            <button id="brand-init-btn">Init</button>
+          </div>
+          <h2>Adopt into a project</h2>
+          <p class="muted">Adoption copies the brand into <code>&lt;project&gt;/style/</code> and records
+            provenance — style lint then fires <code>style.brand-drift</code> when the files drift. The look gate still reviews pixels.</p>
+          <div class="row">
+            <input id="adopt-project" type="text" placeholder="project folder (with plan/json/timeline.json)" spellcheck="false" />
+            <input id="adopt-brand" type="text" placeholder="brand name" spellcheck="false" />
+            <input id="adopt-ws" type="text" placeholder="workspace folder (optional)" spellcheck="false" />
+            <button id="adopt-btn2" class="primary">Adopt</button>
+          </div>
+          <pre id="brand-output" class="output hidden"></pre>
+        </section></div>
+
+        <!-- new agent-ready workspace -->
+        <div id="view-tab-projects" class="pane hidden"><section id="tab-projects" class="panel tabpane">
+          <h2>New agent-ready workspace</h2>
+          <p class="muted">Scaffolds AGENTS.md doctrine, wires the selected coding agents (skills links,
+            instruction files, craft MCP configs — filmcraft/soundcraft/gridcraft), records the platform path,
+            and can scaffold the first project.</p>
+          <div class="row" id="ws-agent-chips">
+            <span class="muted">agents:</span>
+            <label class="chipcheck"><input type="checkbox" id="agent-zcode" checked /> ZCode</label>
+            <label class="chipcheck"><input type="checkbox" id="agent-claude-code" checked /> Claude Code</label>
+            <label class="chipcheck"><input type="checkbox" id="agent-opencode" checked /> OpenCode</label>
+            <label class="chipcheck"><input type="checkbox" id="agent-codex" checked /> Codex</label>
+            <label class="chipcheck"><input type="checkbox" id="agent-mistral-vibe" checked /> Mistral Vibe</label>
+          </div>
+          <div class="row">
+            <input id="ws-path" type="text" placeholder="workspace folder, e.g. ~/videos/my-films" spellcheck="false" />
+            <input id="ws-slug" type="text" placeholder="first project slug (optional)" spellcheck="false" />
+          </div>
+          <div class="row">
+            <input id="ws-fc-cmd" type="text" placeholder='filmcraft stdio command (optional, e.g. "filmcraft-cli mcp")' spellcheck="false" />
+            <input id="ws-fc-url" type="text" placeholder="filmcraft MCP url (optional)" spellcheck="false" />
+            <input id="ws-sc-cmd" type="text" placeholder='soundcraft stdio command (optional)' spellcheck="false" />
+            <input id="ws-gc-cmd" type="text" placeholder='gridcraft stdio command (optional)' spellcheck="false" />
+            <button id="ws-btn" class="primary">Create</button>
+          </div>
+          <pre id="ws-output" class="output hidden"></pre>
+        </section></div>
+      </section>
+    </div>
   </main>
 
   <footer>
     <span id="status" class="muted"></span>
   </footer>
 
+  <!-- approve confirm (echoes pins + checklist — parity with the tty prompt) -->
+  <div id="approve-modal" class="modal hidden">
+    <div class="modal-card">
+      <h3>Approve <span id="ap-stage" class="mono"></span>?</h3>
+      <p class="muted">You are approving exactly what was staged — the packet and its pins.
+        Your feedback rides the approval as its note.</p>
+      <div id="ap-note" class="pins muted"></div>
+      <div id="ap-pins" class="pins"></div>
+      <div id="ap-checklist" class="checklist"></div>
+      <label class="row confirm-row"><input type="checkbox" id="ap-confirmed" /> I checked the checklist</label>
+      <div class="row right">
+        <button id="ap-cancel">Cancel</button>
+        <button id="ap-send" class="primary" disabled>Approve</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="vendor/editor.bundle.js"></script>
+  <script src="inbox.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

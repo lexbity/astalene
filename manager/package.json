@@ -4,9 +4,12 @@
   "private": true,
   "description": "Desktop manager for the astalene platform (Tauri v2).",
   "scripts": {
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "build:editor": "esbuild ui/editor.js --bundle --format=iife --outfile=ui/vendor/editor.bundle.js"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2"
+    "@tauri-apps/cli": "^2",
+    "codemirror": "^6",
+    "esbuild": "^0.25"
   }
 }

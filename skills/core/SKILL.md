@@ -187,7 +187,7 @@ python3 engine/synth-music.py --out audio.wav --bpm 96 --bars 8 --key Am --style
 ## filmcraft handoff (delivery path b)
 
 1. `timeline.json` outputs include `{"kind":"filmcraft","path":"finish/<slug>.fcproj"}`
-2. `node engine/assemble-plan.mjs <project-dir>` → `assemble-plan.json`
+2. `astalene assemble <dir> plan` → `finish/json/assemble-plan.json` (v3; the agent executes its steps, `assemble <dir> check` verifies report ⊨ plan)
 3. Execute the plan over the filmcraft MCP tools, in seq order:
    `media_import` → `file.newSequence` (fromItems, sampleRate 48000) →
    `captions.import` → `file.saveAs` → `sequence_inspect` (verify) →

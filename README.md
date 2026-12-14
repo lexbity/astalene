@@ -16,10 +16,12 @@ You keep authorship; the agent does the tricky parts; ship the video on your thu
   you import it.
 - **Learn the multimedia craft as you go.** At every paused gate, astalene presents the options — genres, looks, sound, delivery — and decodes the jargon where
   it's used: what −14 LUFS means, why faststart matters. It teaches by presenting,
-  never by judging taste, so your vocabulary — and with it your awarness — grows with every video made.
+  never by judging taste, so your vocabulary — and with it your awareness — grows with every video made.
 - **Work like code review.** The agent drafts and renders you approve, or reject with a note for the next revision
 - **Change late without starting over.** every piece
   is pinned and reproducible: your hits stay hits.
+- **Keep a brand, reuse it.** The brand library holds palette, type, and motion
+  language in one place; adopt it into a project and the style linter flags drift.
 - **All made on your machine.** Footage, generation, scoring, the edit, the master —
   nothing is uploaded. Generation is seed-pinned, so any shot can be regenerated
   exactly.

@@ -6,6 +6,37 @@ const state = { platform: null, doctor: null };
 
 function status(msg) { $('status').textContent = msg; }
 
+/* ---- theme: light modeled on the UX draft, dark from the platform palette.
+   System preference by default; the toggle pins a choice in localStorage. ---- */
+function applyTheme(t) {
+  if (t) document.documentElement.dataset.theme = t;
+  else delete document.documentElement.dataset.theme;
+  localStorage.setItem('astalene-manager:theme', t ?? '');
+}
+function initTheme() {
+  const saved = localStorage.getItem('astalene-manager:theme');
+  if (saved) document.documentElement.dataset.theme = saved;
+  $('theme-toggle').addEventListener('click', () => {
+    const darkNow = document.documentElement.dataset.theme === 'dark'
+      || (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
+    applyTheme(darkNow ? 'light' : 'dark');
+  });
+}
+
+/* ---- rail: mail views drive Inbox; tab-* views show a platform pane ---- */
+function setView(view) {
+  for (const b of document.querySelectorAll('.rail-item')) b.classList.toggle('active', b.dataset.view === view);
+  const isPlatform = view.startsWith('tab-');
+  $('view-mail').classList.toggle('hidden', isPlatform);
+  for (const p of document.querySelectorAll('.mainpane [id^="view-tab-"]'))
+    p.classList.toggle('hidden', p.id !== `view-${view}`);
+  if (!isPlatform) Inbox.setView(view);
+}
+function initRail() {
+  for (const b of document.querySelectorAll('.rail-item[data-view]'))
+    b.addEventListener('click', () => setView(b.dataset.view));
+}
+
 function renderDoctor(doc) {
   state.doctor = doc;
   const body = $('doctor-body');
@@ -235,18 +266,12 @@ function renderPlatform(res) {
   $('content').classList.remove('hidden');
   chip.classList.remove('hidden');
   $('platform-version').textContent = `v${res.version ?? '?'}`;
-  $('platform-path').textContent = res.platform;
-  $('platform-path').title = `candidates probed: ${(res.candidates ?? []).join(', ')}`;
+  chip.title = `${res.platform}\ncandidates probed: ${(res.candidates ?? []).join(', ')}`;
 }
 
 async function init() {
-  // tabs
-  for (const tab of document.querySelectorAll('.tab')) {
-    tab.addEventListener('click', () => {
-      for (const t of document.querySelectorAll('.tab')) t.classList.toggle('active', t === tab);
-      for (const p of document.querySelectorAll('.tabpane')) p.classList.toggle('hidden', p.id !== `tab-${tab.dataset.tab}`);
-    });
-  }
+  initTheme();
+  initRail();
   $('doctor-btn').addEventListener('click', runDoctor);
   $('setup-dry').addEventListener('click', () => runSetup(true));
   $('setup-run').addEventListener('click', () => runSetup(false));
@@ -267,6 +292,7 @@ async function init() {
   });
 
   renderPlatform(await invoke('resolve_platform'));
+  Inbox.init(state.platform);
 }
 
 init();
