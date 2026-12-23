@@ -194,7 +194,9 @@ switch (cmd) {
   case 'lint': {
     if (!target) die('lint <project-dir>');
     if (!fs.existsSync(HF)) die('hyperframes CLI not installed (npm i -D hyperframes)');
-    process.exit(hf(['lint'], { cwd: path.resolve(target) }));
+    // hyperframes expects the composition dir (scenes/), as plan-build's lint
+    // step already does - linting the project root finds no index.html.
+    process.exit(hf(['lint'], { cwd: path.dirname(pageOf(target)) }));
     break;
   }
   case 'stills': {

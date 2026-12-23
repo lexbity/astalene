@@ -9,3 +9,5 @@ devdocs/
 dist/
 artifacts/
 manager/src-tauri/target/
+.opencode/
+opencode.json

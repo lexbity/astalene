@@ -86,8 +86,8 @@ CI runs two lanes on every push and pull request (`.github/workflows/ci.yml`):
 
 | Lane | Node | What it runs |
 |---|---|---|
-| `lint-test` | 22 and 26 | `npm run lint`, `npm test`, `scripts/gates.sh`, `scripts/docs-parity.sh` |
-| `smoke` | 26 | Doctor on a clean machine, determinism prover, hyperframes lint, stills, a real render with probe and sheet, fixture baselines, gate dispatcher wiring |
+| `lint-test` | 26.15.1 | `npm run lint`, `npm test`, `scripts/gates.sh`, `scripts/docs-parity.sh` |
+| `e2e` | 26.15.1 | Doctor on a clean machine, determinism prover, hyperframes lint, stills, real draft renders with probe and sheet, fixture baselines, gate dispatcher wiring |
 
 A pull request must pass both lanes.
 

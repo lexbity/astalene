@@ -21,7 +21,7 @@ Environment-dependent tests skip when the required tool is absent.
 ## Run the suite
 
 ```bash
-npm test                                    # node --test engine/test/
+npm test                                    # node --test "engine/test/*.test.mjs"
 node --test engine/test/gates-lib.test.mjs   # one file
 node --test --test-name-pattern="lock" engine/test/gates-cli.test.mjs
 ```
@@ -110,12 +110,13 @@ bash scripts/docs-parity.sh
 
 | Lane | Node | Commands |
 |---|---|---|
-| `lint-test` | 22, 26 | `npm run lint`, `npm test`, `scripts/gates.sh`, `scripts/docs-parity.sh` |
-| `smoke` | 26 | Doctor, determinism prover, hyperframes lint, stills, real render + probe + sheet, fixture baselines, gate dispatcher |
+| `lint-test` | 26.15.1 | `npm run lint`, `npm test`, `scripts/gates.sh`, `scripts/docs-parity.sh` |
+| `e2e` | 26.15.1 | Doctor, determinism prover, hyperframes lint, stills, real draft renders (seek + hyperframes) with probe + sheet, fixture baselines, gate dispatcher |
 
 The `lint-test` lane stays pure by design: no ffmpeg and no network assumptions.
-The `smoke` lane proves the toolchain assembles on a clean machine.
-Masters are not rendered in CI; the smoke render is the cheap integration proof.
+The `e2e` lane proves the toolchain assembles and renders on a clean machine; chromium
+comes from the project's own `playwright-core`, so browser and runtime never drift.
+Masters are not rendered in CI; the draft render is the cheap integration proof.
 
 ## Coverage
 

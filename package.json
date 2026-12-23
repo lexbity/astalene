@@ -19,7 +19,7 @@
     "doctor": "node config/env-doctor.mjs",
     "setup": "node engine/setup.mjs",
     "lint": "eslint .",
-    "test": "node --test engine/test/"
+    "test": "node --test \"engine/test/*.test.mjs\""
   },
   "files": [
     "bin",

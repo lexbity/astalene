@@ -44,7 +44,7 @@ function distro() {
 // per-distro system commands, by check id (linux family | darwin | win32)
 const SYS = {
   node: {
-    arch: 'sudo pacman -S nodejs npm', debian: 'curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt-get install -y nodejs',
+    arch: 'sudo pacman -S nodejs npm', debian: 'curl -fsSL https://deb.nodesource.com/setup_26.x | sudo -E bash - && sudo apt-get install -y nodejs',
     fedora: 'sudo dnf install nodejs npm', suse: 'sudo zypper install nodejs22', alpine: 'sudo apk add nodejs npm',
     darwin: 'brew install node', win32: 'winget install OpenJS.NodeJS.LTS',
     note: 'needs Node >= 22 (Debian/Ubuntu stable ship older - use the nodesource line)',

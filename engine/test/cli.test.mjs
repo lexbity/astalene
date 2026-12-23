@@ -26,6 +26,12 @@ test('usage errors exit 2 with guidance', () => {
   }
 });
 
+test('lint on a hyperframes project dir lints its scenes/ composition', () => {
+  const r = run('lint', 'examples/fixture-hf');
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.match(r.stdout + r.stderr, /0 error\(s\)/);
+});
+
 test('gates passthrough: status on a real fixture exits 0', () => {
   const r = run('gates', 'examples/fixture', 'status');
   assert.equal(r.status, 0, r.stderr);
