@@ -116,7 +116,11 @@ function statusTools(dir) {
   const video = ['finish/video.mp4', 'bin/draft.mp4'].map(p => path.join(dir, p)).find(fs.existsSync);
   if (video) {
     tools.push({ name: 'probe', args: [video] });
-    tools.push({ name: 'qc-motion', args: [video] });
+    // qc-motion needs a working ffmpeg decode chain; on a pure environment
+    // a missing ffmpeg/filter must not masquerade as a bad-video craft error.
+    if (sh('ffprobe', ['-version']).code === 0
+      && sh('ffmpeg', ['-hide_banner', '-filters']).out.includes('signalstats'))
+      tools.push({ name: 'qc-motion', args: [video] });
   }
   // style-lint is summarized separately (below): its ASK-ME errors are an
   // adoption gap on fresh projects, not a failure of the status command.

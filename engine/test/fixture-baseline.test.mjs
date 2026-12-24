@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { assertEnvelope, ROOT_DIR } from './helpers.mjs';
+import { chromePath } from '../chrome.mjs';
 const ensureLayout = d => { for (const sub of ['plan', 'plan/json', 'plan/style', 'plan/packets', 'finish', 'finish/json', 'bin', 'scenes']) fs.mkdirSync(path.join(d, sub), { recursive: true }); return d; };
 
 const ENGINE = path.join(ROOT_DIR, 'engine');
@@ -27,7 +28,7 @@ const sha = p => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('
 const sh = (cmd, args, opts = {}) => spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...opts });
 const firstLine = s => (s ?? '').trim().split('\n')[0] ?? '';
 const hasFF = sh('ffmpeg', ['-version']).status === 0 && sh('ffprobe', ['-version']).status === 0;
-const chrome = [process.env.AST_CHROME, '/usr/sbin/chromium', '/usr/bin/chromium'].find(p => p && fs.existsSync(p));
+const chrome = chromePath();
 const hfChrome = (() => {
   const base = path.join(os.homedir(), '.cache', 'puppeteer', 'chrome');
   if (!fs.existsSync(base)) return null;

@@ -18,6 +18,7 @@ import crypto from 'node:crypto';
 import { emit, exitCode, finding } from './findings.mjs';
 import { sourceHash } from './ff.mjs';
 import { installNet, netContext, netFindings } from './net.mjs';
+import { chromePath } from './chrome.mjs';
 
 const CODE = { source: 'check.source-nondeterministic', requests: 'check.request', frames: 'check.frames', order: 'check.order' };
 const FIX = {
@@ -102,7 +103,9 @@ async function main() {
   const origin = () => `http://127.0.0.1:${server.address().port}/`;
   const url = origin() + pageFile;
 
-  const browser = await chromium.launch({ executablePath: process.env.AST_CHROME ?? '/usr/sbin/chromium', headless: true });
+  const exe = chromePath();
+  if (!exe) { console.error('check: no launchable Chromium found (set AST_CHROME or run npx playwright-core install chromium)'); return 1; }
+  const browser = await chromium.launch({ executablePath: exe, headless: true });
   let probeViewport = null; // set once the film size is known; ALL probe pages share it
   async function open() {
     const p = await browser.newPage({ viewport: probeViewport ?? { width: 960, height: 540 }, deviceScaleFactor: 1 });

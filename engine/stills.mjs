@@ -7,6 +7,7 @@ import { chromium } from 'playwright-core';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { chromePath } from './chrome.mjs';
 
 const argv = process.argv.slice(2);
 const pos = argv.filter(a => !a.startsWith('--'));
@@ -14,13 +15,6 @@ const pageHtml = path.resolve(pos[0] ?? 'index.html');
 const outDir = path.resolve(pos[1] ?? 'stills');
 if (!fs.existsSync(pageHtml)) { console.error(`stills: no such page: ${pageHtml}`); process.exit(1); }
 fs.mkdirSync(outDir, { recursive: true });
-
-function chromePath() {
-  if (process.env.AST_CHROME) return process.env.AST_CHROME;
-  for (const p of ['/usr/sbin/chromium', '/usr/bin/chromium', '/usr/bin/chromium-browser',
-    '/usr/bin/google-chrome-stable', '/usr/bin/google-chrome']) if (fs.existsSync(p)) return p;
-  return '/usr/sbin/chromium';
-}
 
 const root = path.dirname(pageHtml), pageFile = path.basename(pageHtml);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff2': 'font/woff2' };

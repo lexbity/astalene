@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { discoverServer, MCP_SERVERS } from './agents.mjs';
+import { findChrome } from '../engine/chrome.mjs';
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const DISTRO = distro();
@@ -84,26 +85,8 @@ const sysFix = id => {
   return { layer: 'system', commands: [cmd], note: t.note };
 };
 
-// chromium resolution mirrors engine/seek-render.mjs chromePath(): AST_CHROME ->
-// system paths -> playwright cache; darwin/win candidates are forward-compat.
-const CHROME_PATHS = [
-  '/usr/sbin/chromium', '/usr/bin/chromium', '/usr/bin/chromium-browser',
-  '/usr/bin/google-chrome-stable', '/usr/bin/google-chrome', '/snap/bin/chromium',
-  '/Applications/Chromium.app/Contents/MacOS/Chromium',
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-  'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-  'C:\\Program Files\\Chromium\\Application\\chrome.exe',
-];
-function findChromium() {
-  if (process.env.AST_CHROME && exists(process.env.AST_CHROME)) return { path: process.env.AST_CHROME, via: 'AST_CHROME' };
-  const sys = CHROME_PATHS.find(exists);
-  if (sys) return { path: sys, via: 'system' };
-  const cache = path.join(process.env.HOME ?? process.env.LOCALAPPDATA ?? '', '.cache/ms-playwright');
-  if (exists(cache)) for (const d of fs.readdirSync(cache).reverse())
-    if (d.startsWith('chromium-')) { const x = path.join(cache, d, 'chrome-linux', 'chrome'); if (exists(x)) return { path: x, via: 'playwright' }; }
-  return null;
-}
+// chromium resolution is shared with the engine scripts (single source of truth)
+const findChromium = findChrome;
 
 const probeHttp = async (base, ms = 1500) => {
   try {
@@ -145,7 +128,7 @@ export async function runChecks(opts = {}) {
   add('chromium', true, chrome ? 'ok' : 'miss',
     chrome ? `${chrome.path} (${chrome.via})` : 'not found (set AST_CHROME or install)',
     chrome ? null : {
-      layer: 'node', commands: ['npx -y playwright install chromium'],
+      layer: 'node', commands: ['npx playwright-core install chromium'],
       alternatives: [sysFix('chromium')], note: 'setup can fetch a playwright-managed chromium; a system install also works',
     });
 

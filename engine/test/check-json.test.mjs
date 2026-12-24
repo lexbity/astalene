@@ -9,11 +9,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertEnvelope, hasCode, ROOT_DIR } from './helpers.mjs';
+import { chromePath } from '../chrome.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CHECK = path.join(HERE, '..', 'check.mjs');
 const fixture = path.join(ROOT_DIR, 'examples/fixture/scenes/index.html');
-const chrome = [process.env.AST_CHROME, '/usr/sbin/chromium', '/usr/bin/chromium'].find(p => p && fs.existsSync(p));
+const chrome = chromePath();
 const run = args => spawnSync(process.execPath, [CHECK, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 
 test('check --json on the fixture: no errors, check.order info, valid envelope', t => {

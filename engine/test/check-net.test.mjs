@@ -10,12 +10,13 @@ import path from 'node:path';
 import { canonicalUrl, recordKey } from '../net.mjs';
 import { sourceHash } from '../ff.mjs';
 import { assertEnvelope, hasCode, ROOT_DIR } from './helpers.mjs';
+import { chromePath } from '../chrome.mjs';
 const ensureLayout = d => { for (const sub of ['plan', 'plan/json', 'plan/style', 'plan/packets', 'finish', 'finish/json', 'bin', 'scenes']) fs.mkdirSync(path.join(d, sub), { recursive: true }); return d; };
 
 const ENGINE = path.join(ROOT_DIR, 'engine');
 const FIXTURE = path.join(ROOT_DIR, 'examples', 'fixture-net');
 const hasFF = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' }).status === 0;
-const chrome = [process.env.AST_CHROME, '/usr/sbin/chromium', '/usr/bin/chromium'].find(p => p && fs.existsSync(p));
+const chrome = chromePath();
 const can = hasFF && !!chrome;
 const tmp = () => ensureLayout(fs.mkdtempSync(path.join(os.tmpdir(), 'vc-net-')));
 const fresh = () => { const d = tmp(); fs.cpSync(FIXTURE, d, { recursive: true }); return d; };

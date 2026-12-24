@@ -247,6 +247,9 @@ sandbox_mode = "workspace-write"
 command = "npx"
 args = ["-y", "other-mcp"]
 `;
+  // host MCP discovery decides whether `workspace` created .codex/ already;
+  // create it explicitly so this test is hermetic on a clean CI runner.
+  fs.mkdirSync(path.join(ws, '.codex'), { recursive: true });
   fs.writeFileSync(path.join(ws, '.codex', 'config.toml'), existing);
   const r = run('workspace', ws, '--force', '--filmcraft-url', 'http://127.0.0.1:7600/mcp');
   assert.equal(r.status, 0, r.stderr);
@@ -275,6 +278,7 @@ test('workspace: garbage existing TOML for codex is left untouched (never clobbe
   const ws = path.join(dir, 'ws');
   assert.equal(run('workspace', ws, '--force').status, 0);
   const raw = 'this is not toml {{{'; // no TOML structure at all
+  fs.mkdirSync(path.join(ws, '.codex'), { recursive: true });
   fs.writeFileSync(path.join(ws, '.codex', 'config.toml'), raw);
   const r = run('workspace', ws, '--force', '--filmcraft-url', 'http://127.0.0.1:7600/mcp');
   assert.equal(r.status, 0, r.stderr);

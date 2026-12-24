@@ -30,6 +30,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { sourceHash } from './ff.mjs';
 import { installNet, netContext, netFindings } from './net.mjs';
+import { chromePath } from './chrome.mjs';
 
 // ---------- args ----------
 const argv = process.argv.slice(2);
@@ -45,15 +46,6 @@ const K = Math.max(1, +flag('subframes', 1));
 const crf = flag('crf', '18');
 
 // ---------- browser ----------
-function chromePath() {
-  if (process.env.AST_CHROME) return process.env.AST_CHROME;
-  for (const p of ['/usr/sbin/chromium', '/usr/bin/chromium', '/usr/bin/chromium-browser',
-    '/usr/bin/google-chrome-stable', '/usr/bin/google-chrome']) if (fs.existsSync(p)) return p;
-  const cache = path.join(process.env.HOME ?? '', '.cache/ms-playwright');
-  if (fs.existsSync(cache)) for (const d of fs.readdirSync(cache).reverse())
-    if (d.startsWith('chromium-')) { const x = path.join(cache, d, 'chrome-linux', 'chrome'); if (fs.existsSync(x)) return x; }
-  return null;
-}
 const exe = chromePath();
 if (!exe) { console.error('seek-render: no Chromium found (set AST_CHROME)'); process.exit(1); }
 

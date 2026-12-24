@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { assertEnvelope, hasCode, ROOT_DIR } from './helpers.mjs';
 import * as G from '../gates-lib.mjs';
+import { chromePath } from '../chrome.mjs';
 const ensureLayout = d => { for (const sub of ['plan', 'plan/json', 'plan/style', 'plan/packets', 'finish', 'finish/json', 'bin', 'scenes']) fs.mkdirSync(path.join(d, sub), { recursive: true }); return d; };
 
 const BIN = path.join(ROOT_DIR, Object.values(JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8')).bin)[0]);
@@ -15,7 +16,7 @@ const ENGINE = path.join(ROOT_DIR, 'engine');
 const FIXTURE = path.join(ROOT_DIR, 'examples', 'fixture');
 const NET_FIXTURE = path.join(ROOT_DIR, 'examples', 'fixture-net');
 const hasFF = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' }).status === 0;
-const chrome = [process.env.AST_CHROME, '/usr/sbin/chromium', '/usr/bin/chromium'].find(p => p && fs.existsSync(p));
+const chrome = chromePath();
 const can = hasFF && !!chrome;
 const tmp = () => ensureLayout(fs.mkdtempSync(path.join(os.tmpdir(), 'vc-plan-')));
 const fresh = (src = FIXTURE) => { const d = tmp(); fs.cpSync(src, d, { recursive: true }); return d; };
