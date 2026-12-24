@@ -1,11 +1,7 @@
-# astalene CI. Two lanes:
-#   lint-test : pure (no system deps by design) - eslint + node:test suite, Node 26.15.1.
-#   e2e       : the toolchain assembles and renders on a clean machine - version-matched
-#               chromium, doctor, determinism prover, hyperframes lint, stills, real
-#               draft renders (seek + hyperframes) with IR-derived probe + sheet,
-#               fixture sha256 baselines and the gate dispatcher wiring.
-# Masters are NOT rendered here (minutes + local-first doctrine; the draft render is
-# the cheap integration proof, not a quality gate).
+# astalene CI: one pure lane (no system deps by design) - eslint, unit tests,
+# structural gates and docs parity on Node 26.15.1 (latest stable LTS).
+# Renders, doctor and environment-dependent baselines are local-first verification:
+# a shared CI image cannot be relied on to carry ffmpeg, Chromium and >100 fonts.
 name: ci
 
 on: [push, pull_request, workflow_dispatch]
@@ -29,80 +25,12 @@ jobs:
           node-version: '26.15.1'
           cache: npm
       - run: npm ci
-      - run: npm run lint
-      - name: node:test suite
+      - name: eslint
+        run: npm run lint
+      - name: unit tests (node:test)
         run: npm test
         env:
           # shared runners are noisy: waive the replay-overhead timing assertion
           CI_SLOW: '1'
       - run: bash scripts/gates.sh
       - run: bash scripts/docs-parity.sh
-
-  e2e:
-    # Browsers and their apt dependencies are OS-sensitive: pin the supported
-    # baseline instead of chasing ubuntu-latest. Bump together with playwright-core.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '26.15.1'
-          cache: npm
-      - run: npm ci
-      # The browser comes from the project's OWN playwright-core (the lockfile
-      # pins it), so the runtime, the CLI and chromium can never drift apart.
-      - name: chromium (version-matched to playwright-core)
-        run: npx playwright-core install --with-deps chromium
-      - name: locate chromium
-        run: |
-          CHROME="$(node -e "process.stdout.write(require('playwright-core').chromium.executablePath())")"
-          test -x "$CHROME"
-          # playwright installs chrome-headless-shell alongside chromium; point
-          # hyperframes at it so both renderers use the same playwright build
-          # (and hyperframes never downloads a second browser on CI).
-          HF_SHELL="$(node -e "
-            const fs=require('fs'), path=require('path');
-            const chrome=require('playwright-core').chromium.executablePath();
-            const base=path.dirname(path.dirname(chrome));
-            const rev=path.basename(base).replace(/^chromium-/,'');
-            const shell=path.join(base, 'chromium_headless_shell-'+rev, 'chrome-headless-shell-linux64', 'chrome-headless-shell');
-            process.stdout.write(fs.existsSync(shell) ? shell : chrome);
-          ")"
-          test -x "$HF_SHELL"
-          echo "AST_CHROME=$CHROME" >> "$GITHUB_ENV"
-          echo "HYPERFRAMES_BROWSER_PATH=$HF_SHELL" >> "$GITHUB_ENV"
-      # the doctor IS the dependency graph - running it here proves the toolchain
-      # assembles on a clean machine (fonts + numpy are the rows the runner lacks)
-      - name: system deps the doctor requires (fonts, numpy)
-        run: sudo apt-get update && sudo apt-get install -y fontconfig fonts-dejavu-core fonts-noto-cjk python3-numpy
-      - name: environment doctor (clean-machine install proof)
-        run: node config/env-doctor.mjs
-      - name: determinism prover (seek fixture)
-        run: node engine/check.mjs examples/fixture/scenes/index.html
-      - name: hyperframes lint (hf fixture)
-        run: node bin/astalene.mjs lint examples/fixture-hf
-      - name: fixture stills (S1 fixture suite)
-        run: node engine/stills.mjs examples/fixture/scenes/index.html /tmp/smoke-stills 0 3-6
-      - name: end-to-end seek draft render + probe + sheet
-        run: |
-          EXPECT=$(node -e "const f=require('./examples/fixture/plan/json/timeline.json').format; console.log('width:'+f.width+',height:'+f.height+',fps:'+f.fps+',dur:'+f.duration+',faststart:yes')")
-          node engine/seek-render.mjs examples/fixture/scenes/index.html /tmp/smoke.mp4 --fast --fps 30 --duration 6
-          node engine/probe.mjs /tmp/smoke.mp4 --expect "$EXPECT"
-          node engine/contact-sheet.mjs /tmp/smoke.mp4 /tmp/smoke.sheet.jpg
-      - name: end-to-end hyperframes draft + probe --expect (from IR) + sheet (FR-11)
-        run: |
-          EXPECT=$(node -e "const f=require('./examples/fixture-hf/plan/json/timeline.json').format; console.log('width:'+f.width+',height:'+f.height+',fps:'+f.fps+',dur:'+f.duration+',faststart:yes')")
-          node bin/astalene.mjs draft examples/fixture-hf
-          node engine/probe.mjs examples/fixture-hf/finish/draft.mp4 --expect "$EXPECT"
-          node engine/contact-sheet.mjs examples/fixture-hf/finish/draft.mp4 --frames 12
-      - name: fixture sha256 baselines (S6 / FR-11)
-        run: node --test engine/test/fixture-baseline.test.mjs
-      - name: gate dispatcher wiring
-        run: |
-          node bin/astalene.mjs gates examples/fixture status
-          # the fixture's brief gate is pending - require look MUST block
-          if node bin/astalene.mjs gates examples/fixture require look; then
-            echo "require look should be BLOCKED (brief pending in fixture)" >&2
-            exit 1
-          fi

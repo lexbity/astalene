@@ -82,14 +82,14 @@ Before you request review:
 
 ## CI gates
 
-CI runs two lanes on every push and pull request (`.github/workflows/ci.yml`):
+CI runs one pure lane on every push and pull request (`.github/workflows/ci.yml`):
 
 | Lane | Node | What it runs |
 |---|---|---|
-| `lint-test` | 26.15.1 | `npm run lint`, `npm test`, `scripts/gates.sh`, `scripts/docs-parity.sh` |
-| `e2e` | 26.15.1 | Doctor on a clean machine, determinism prover, hyperframes lint, stills, real draft renders with probe and sheet, fixture baselines, gate dispatcher wiring |
+| `lint-test` | 26.15.1 | `npm run lint`, `npm test` (unit tests), `scripts/gates.sh`, `scripts/docs-parity.sh` |
 
-A pull request must pass both lanes.
+Environment-dependent verification (doctor, renders, fixture baselines) runs locally
+where ffmpeg, Chromium and fonts are installed; a pull request must pass `lint-test`.
 
 ## Reporting bugs and requesting features
 

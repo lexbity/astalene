@@ -106,17 +106,17 @@ bash scripts/docs-parity.sh
 
 ## CI
 
-`.github/workflows/ci.yml` runs two lanes:
+`.github/workflows/ci.yml` runs one pure lane:
 
 | Lane | Node | Commands |
 |---|---|---|
-| `lint-test` | 26.15.1 | `npm run lint`, `npm test`, `scripts/gates.sh`, `scripts/docs-parity.sh` |
-| `e2e` | 26.15.1 | Doctor, determinism prover, hyperframes lint, stills, real draft renders (seek + hyperframes) with probe + sheet, fixture baselines, gate dispatcher |
+| `lint-test` | 26.15.1 | `npm run lint`, `npm test` (unit tests), `scripts/gates.sh`, `scripts/docs-parity.sh` |
 
-The `lint-test` lane stays pure by design: no ffmpeg and no network assumptions.
-The `e2e` lane proves the toolchain assembles and renders on a clean machine; chromium
-comes from the project's own `playwright-core`, so browser and runtime never drift.
-Masters are not rendered in CI; the draft render is the cheap integration proof.
+The lane stays pure by design: no ffmpeg, Chromium, font or network assumptions, so
+it runs on any clean runner. Environment-dependent tests skip when their tool is
+absent. Toolchain assembly and real renders (`node config/env-doctor.mjs`,
+`node engine/check.mjs`, draft render + probe + sheet, `fixture-baseline.test.mjs`)
+are local-first verification, not remote CI gates.
 
 ## Coverage
 

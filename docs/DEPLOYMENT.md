@@ -105,8 +105,7 @@ Install commands are in [GETTING_STARTED.md](GETTING_STARTED.md).
 | Environment | Purpose | Node |
 |---|---|---|
 | Developer machine | Source checkout, full test suite | ≥22 |
-| CI `lint-test` | Pure checks | 26.15.1 |
-| CI `e2e` | Real render and toolchain proof | 26.15.1 |
+| CI `lint-test` | Pure checks (lint + unit tests) | 26.15.1 |
 | Release workflow | Qualify and package | 26.15.1 |
 
 ## Secrets

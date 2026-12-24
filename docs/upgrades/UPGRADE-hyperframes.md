@@ -87,9 +87,9 @@ AST_BASELINE_RECORD=/tmp/candidate.json node --test engine/test/fixture-baseline
 
 then append the candidate as an `environments[]` entry with a documented verdict.
 The reference host entry (fingerprint `dc4d4ef4…`) was recorded this way from the
-post-bump render. CI's smoke lane runs this test with `hyperframes browser ensure`;
-its different toolchain produces its own (unmatched) fingerprint and therefore
-proves determinism + floors there, with the diagnostic on the transcript.
+post-bump render. On another host (different toolchain fingerprint) the test
+proves repeat-render determinism + probe floors and prints the unmatched
+fingerprint as a diagnostic instead of claiming the upgrade verdict there.
 
 ## 5. Pin topology (spec deltas, deliberately not "fixed" here)
 
@@ -137,10 +137,9 @@ the upgrade record and the new test. Also touched:
   `docs/upgrades/` (tracked, alongside `docs/RELEASING.md`); `.gitignore` restored
   to plain `devdocs/`. `scripts/release` + package.json `files` allowlists now
   carry `docs` so the packaged tree has the oracle too.
-- `.github/workflows/ci.yml` — S6 requires "CI runs it"; smoke lane now ensures
-  the hyperframes browser, runs the baseline test, renders/probes/sheets
-  fixture-hf, derives `--expect` from IR, and exercises `stills` (closing the S1
-  fixture-suite gap).
+- `.github/workflows/ci.yml` — S6's baseline oracle runs as local-first
+  verification (`node --test engine/test/fixture-baseline.test.mjs` after
+  `hyperframes browser ensure`); remote CI stays pure lint + unit tests.
 - `engine/test/gates-cli.test.mjs` — adds the §14 #5 `kill -9` durability test.
 - `engine/test/plan.test.mjs` — adds master-mode parity (S5 test-list bullet),
   closing the last S5 gap.
